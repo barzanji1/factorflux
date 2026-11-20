@@ -2683,6 +2683,7 @@ export const carrierSubmissions = pgTable("carrier_submissions", {
   carrierId: integer("carrier_id").references(() => clients.id),
   portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id).notNull(),
   invoiceNumber: varchar("invoice_number"),
+  invoiceDate: date("invoice_date"),
   loadNumber: varchar("load_number"),
   loadType: varchar("load_type", { enum: LOAD_TYPES }),
   brokerId: integer("broker_id").references(() => brokers.id, { onDelete: "set null" }),
@@ -2766,6 +2767,21 @@ export const clientPushTokens = pgTable("client_push_tokens", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [index("client_push_tokens_user_idx").on(t.portalUserId, t.active)]);
+
+export const clientNotifications = pgTable("client_notifications", {
+  id: serial("id").primaryKey(),
+  eventKey: varchar("event_key").notNull(),
+  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }).notNull(),
+  carrierId: integer("carrier_id").references(() => clients.id, { onDelete: "cascade" }).notNull(),
+  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }).notNull(),
+  title: varchar("title").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+}, t => [
+  uniqueIndex("client_notifications_portal_user_id_event_key_key").on(t.portalUserId, t.eventKey),
+  index("client_notifications_inbox_idx").on(t.portalUserId, t.carrierId, t.id.desc()),
+]);
 
 export const clientPushDeliveries = pgTable("client_push_deliveries", {
   id: serial("id").primaryKey(),

@@ -11,6 +11,7 @@ import { clientDashboard, clientSubmissionPage, clientSubmissionDetail, createCl
 import { registerClientPushToken, unregisterClientPushToken } from "../services/clientPush";
 import { escapeEmailHtml } from "../emailTemplate.js";
 import { LOAD_TYPES } from "../../shared/load-types";
+import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
 
 type Dependencies = ClientIntakeChecks & {
   requireAuth: RequestHandler;
@@ -62,6 +63,19 @@ function intakeBody(req: any) {
 }
 export function registerClientApiRoutes(app: Express, deps: Dependencies, auth = createClientAuth()) {
   const router = Router();
+  // Native WebViews carry bearer credentials, never staff cookies. Restrict
+  // CORS to the bundled Capacitor origins rather than enabling it globally.
+  router.use((req, res, next) => {
+    const origin = req.get("origin");
+    if (origin && ["capacitor://localhost", "https://localhost", "http://localhost"].includes(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.vary("Origin");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+      if (req.method === "OPTIONS") return void res.sendStatus(204);
+    }
+    next();
+  });
   router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
   const verificationLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
@@ -88,6 +102,10 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     else res.json(result);
   }));
   router.use(requireClientJwt);
+  router.get("/profile", wrap(async (req, res) => res.json(await clientProfile(req.clientUser))));
+  router.get("/notifications", wrap(async (req, res) => res.json(await clientNotificationPage(req.clientUser, req.query.page))));
+  router.patch("/notifications/:id/read", wrap(async (req, res) =>
+    res.json(await readClientNotification(req.clientUser, clientId(req.params.id)))));
   router.get("/dashboard", wrap(async (req, res) => res.json(await clientDashboard(req.clientUser))));
   router.get("/submissions", wrap(async (req, res) => res.json(await clientSubmissionPage(req.clientUser, req.query.page))));
   router.post("/submissions", uploadLimit, receiveDocuments, wrap(async (req, res) => {

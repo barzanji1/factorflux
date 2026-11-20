@@ -1,0 +1,22 @@
+import type { CapacitorConfig } from "@capacitor/cli";
+
+const config: CapacitorConfig = {
+  appId: "com.truckingprosfinancial.factorflux",
+  appName: "FactorFlux",
+  webDir: "dist/public",
+  server: { androidScheme: "https" },
+  // FirebaseMessaging supplies FCM tokens on both platforms. Do not load the
+  // competing PushNotifications iOS delegate; its APNs token is not an FCM token.
+  includePlugins: [
+    "@capacitor/preferences", "@capacitor/camera", "@capacitor/filesystem",
+    "@capacitor/haptics", "@capacitor/status-bar", "@capacitor/splash-screen",
+    "@capacitor-firebase/messaging",
+  ],
+  plugins: {
+    CapacitorHttp: { enabled: true },
+    CapacitorCookies: { enabled: true },
+    SplashScreen: { launchAutoHide: true, backgroundColor: "#1a2744" },
+    FirebaseMessaging: { presentationOptions: ["badge", "sound"] },
+  },
+};
+export default config;

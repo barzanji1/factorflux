@@ -86,7 +86,14 @@ the portal account and its current carrier, including after reassignment.
 
 ## Dashboard and submissions
 
+Client profile and notification inbox are available through
+`GET /api/client/profile`, `GET /api/client/notifications?page=1`, and
+`PATCH /api/client/notifications/:id/read`. See
+`docs/capacitor-client-portal.md` for the additive notification migration,
+native setup, storage tradeoffs, and retained legacy portal entry points.
+
 - `GET /api/client/dashboard`: `activeSubmissionCount`, `pendingReviewCount`,
+  `fundedCount`, `totalFundedAmount` (all-time verified funding), and
   `fundedThisWeekCount`, `fundedThisWeekTotal`, `weekStartsAt`.
   Weeks start Monday UTC. Money is a decimal string, using verified net payouts,
   not invoice face value. Rejected submissions are excluded from active counts.
@@ -97,7 +104,8 @@ the portal account and its current carrier, including after reassignment.
 - `POST /api/client/submissions`: JSON or multipart with invoice intake fields:
   `invoiceNumber`, `loadNumber`, `loadType`, `brokerId`, `branchId`, `code`,
   `lumper` (`yes`/`no`), `driverName`, `bankAccountId`, positive two-decimal
-  `amount`, `paymentType` (`ACH`/`wire`), optional `instructionsSubject`,
+  `amount`, `paymentType` (`ACH`/`wire`), optional ISO `invoiceDate` (`YYYY-MM-DD`,
+  carrier-provided metadata only), optional `instructionsSubject`,
   `instructionsDetails`, and `acknowledgements:[{code,reason?}]`.
   It returns `201` with the new received submission and automatic receipt time.
 

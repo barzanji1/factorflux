@@ -68,3 +68,4 @@
 - [Broker Portal access](broker-portal-access-policy.md) — self-registration requires a verified, uniquely matching existing contact email; company names never authorize access.
 - [Atomic broker response capture](broker-activity-atomic-capture.md) — user approved a DB trigger, not an observer, to preserve action-time amounts without changing Phase 1 handlers.
 - [Client carrier access](client-carrier-access-policy.md) — verified existing contact email activates; unmatched needs admin approval; Funded tracking reflects completed payment, never initiates it.
+- [Capacitor portal scope](capacitor-portal-boundary.md) — same React/Vite codebase, not Expo or a separate project; preserve staff and legacy carrier access.

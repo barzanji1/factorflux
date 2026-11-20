@@ -21,6 +21,7 @@ export interface ClientIntakeChecks {
   };
 }
 const submissionInput = z.object({
+  invoiceDate: z.string().date().optional(),
   loadNumber: z.string().trim().min(1).max(100), invoiceNumber: z.string().trim().min(1).max(100),
   loadType: z.enum(LOAD_TYPES), brokerId: z.coerce.number().int().positive(), branchId: z.coerce.number().int().positive(),
   code: z.string().trim().min(1).max(100), lumper: z.enum(["yes", "no"]), driverName: z.string().trim().min(1).max(160),
@@ -30,7 +31,7 @@ const submissionInput = z.object({
   acknowledgements: z.array(z.object({ code: z.string().max(120), reason: z.string().max(2000).optional() })).max(100).default([]),
 }).strict();
 const documentType = z.enum(["rate_confirmation", "bol", "lumper_receipt", "other"]);
-const PUBLIC_FIELDS = `id,invoice_number AS "invoiceNumber",load_number AS "loadNumber",broker_name AS "brokerName",
+const PUBLIC_FIELDS = `id,invoice_number AS "invoiceNumber",invoice_date::text AS "invoiceDate",load_number AS "loadNumber",broker_name AS "brokerName",
  amount,status,submitted_at AS "submittedAt",funding_status AS "fundingStatus",step_1_received_at AS "step1ReceivedAt",
  step_2_reviewed_at AS "step2ReviewedAt",step_3_funded_at AS "step3FundedAt"`;
 export async function clientSubmissionPage(user: ClientIdentity, pageValue: unknown) {
@@ -52,15 +53,16 @@ export async function clientSubmissionDetail(user: ClientIdentity, id: number) {
 }
 export async function clientDashboard(user: ClientIdentity) {
   return (await pool.query(`WITH scope AS (SELECT * FROM carrier_submissions WHERE portal_user_id=$1 AND carrier_id=$2),
-    payments AS (SELECT DISTINCT i.id,p.net_payout FROM scope s
+    payments AS (SELECT DISTINCT i.id,p.net_payout,p.advance_paid_at FROM scope s
       JOIN invoices i ON i.id=s.funding_invoice_id AND i.client_id=s.carrier_id JOIN payouts p ON p.invoice_id=i.id
       WHERE s.funding_status='funded' AND i.funded_at IS NOT NULL AND p.advance_paid_at IS NOT NULL AND p.advance_paid_by IS NOT NULL
-      AND p.payment_status IN ('advance_paid','reserve_pending','reserve_released','complete')
-      AND p.advance_paid_at >= date_trunc('week',now() AT TIME ZONE 'UTC'))
+      AND p.payment_status IN ('advance_paid','reserve_pending','reserve_released','complete'))
     SELECT (SELECT count(*)::int FROM scope WHERE funding_status<>'funded' AND status<>'rejected') AS "activeSubmissionCount",
       (SELECT count(*)::int FROM scope WHERE funding_status='received' AND status<>'rejected') AS "pendingReviewCount",
-      (SELECT count(*)::int FROM payments) AS "fundedThisWeekCount",
-      (SELECT COALESCE(sum(net_payout),0)::numeric(14,2)::text FROM payments) AS "fundedThisWeekTotal",
+      (SELECT count(*)::int FROM payments) AS "fundedCount",
+      (SELECT COALESCE(sum(net_payout),0)::numeric(14,2)::text FROM payments) AS "totalFundedAmount",
+      (SELECT count(*)::int FROM payments WHERE advance_paid_at >= date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS "fundedThisWeekCount",
+      (SELECT COALESCE(sum(net_payout),0)::numeric(14,2)::text FROM payments WHERE advance_paid_at >= date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS "fundedThisWeekTotal",
       date_trunc('week',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS "weekStartsAt"`, [user.id, user.carrierId])).rows[0];
 }
 
@@ -160,6 +162,7 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
       if (duplicate.rowCount || duplicateInvoice.rowCount) throw new ClientApiError(409, "This invoice or load has already been submitted.");
       const [sub] = await tx.insert(carrierSubmissions).values({
         portalUserId: user.id, carrierId: user.carrierId, invoiceNumber: data.invoiceNumber, loadNumber: data.loadNumber,
+        invoiceDate: data.invoiceDate,
         loadType: data.loadType, brokerId: broker.id, brokerName: broker.name, branchId: branch.id, branchName: branch.branchName,
         code: data.code, lumper: data.lumper === "yes", driverName: data.driverName, bankAccountId: bank.id,
         amount: data.amount.toFixed(2), paymentType: data.paymentType, instructionsSubject: data.instructionsSubject,

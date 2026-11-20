@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FactorFlux</string>
+    <string name="title_activity_main">FactorFlux</string>
+    <string name="package_name">com.truckingprosfinancial.factorflux</string>
+    <string name="custom_url_scheme">com.truckingprosfinancial.factorflux</string>
+</resources>

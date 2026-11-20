@@ -53,6 +53,12 @@ export async function clientSubmissionForInvoice(invoiceId: number): Promise<num
   return matches.length === 1 ? matches[0].id : null;
 }
 export async function queueClientPush(tx: PoolClient, userId: number, submissionId: number, eventKey: string, body: string) {
+  // Persist the inbox even when there are no devices or push delivery fails.
+  // This shares the funding/note transaction, so no notification can precede it.
+  await tx.query(`INSERT INTO client_notifications(event_key,portal_user_id,carrier_id,submission_id,title,body)
+    SELECT $3,$1,s.carrier_id,s.id,'Trucking Pros Financial',$4 FROM carrier_submissions s
+    WHERE s.id=$2 AND s.portal_user_id=$1
+    ON CONFLICT(portal_user_id,event_key) DO NOTHING`, [userId, submissionId, eventKey, body]);
   await tx.query(`INSERT INTO client_push_deliveries(dedupe_key,portal_user_id,submission_id,token_id,title,body)
     SELECT $3||'/'||t.id,$1,$2,t.id,'Trucking Pros Financial',$4 FROM client_push_tokens t
     WHERE t.portal_user_id=$1 AND t.active ON CONFLICT(dedupe_key) DO NOTHING`, [userId, submissionId, eventKey, body]);

@@ -94,9 +94,21 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal((await fetch(base + "/api/client/dashboard", { headers: { "x-fixture-staff": admin } })).status, 401);
     assert.equal((await client("/api/client/dashboard", tokenA.slice(0, -3) + "bad")).status, 401);
     assert.equal((await client("/api/internal/submissions/1/step", tokenA, "PUT", {})).status, 401);
+    const profile = await (await client("/api/client/profile")).json();
+    assert.equal(profile.id, a.id);
+    assert.equal(profile.carrierId, carrierA);
+    assert.ok(!JSON.stringify(profile).includes("password"));
+    assert.ok(!JSON.stringify(profile).includes("encrypted"));
+    assert.equal((await client("/api/client/profile", "")).status, 401);
+    const nativePreflight = await fetch(base + "/api/client/notifications", { method: "OPTIONS",
+      headers: { Origin: "capacitor://localhost", "Access-Control-Request-Headers": "authorization" } });
+    assert.equal(nativePreflight.status, 204);
+    assert.equal(nativePreflight.headers.get("access-control-allow-origin"), "capacitor://localhost");
+    const foreignOrigin = await client("/api/client/profile");
+    assert.equal(foreignOrigin.headers.get("access-control-allow-credentials"), null);
 
     const submissionBody: any = { loadNumber: `LOAD-${suffix}`, invoiceNumber: `CINV-${suffix}`, loadType: "FTL", brokerId: broker,
-      branchId: branch, code: "STANDARD", lumper: "no", driverName: "Fictional Driver", bankAccountId: bank, amount: "1000.00", paymentType: "ACH" };
+      branchId: branch, code: "STANDARD", lumper: "no", driverName: "Fictional Driver", bankAccountId: bank, amount: "1000.00", paymentType: "ACH", invoiceDate: "2026-11-19" };
     // Use the app's supported load type, not a test-only invented enum member.
     const options = await (await client("/api/client/submission-options")).json();
     submissionBody.loadType = options.loadTypes[0];
@@ -106,6 +118,8 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
       created = await client("/api/client/submissions", tokenA, "POST", submissionBody); payload = await created.json();
     }
     assert.equal(created.status, 201, JSON.stringify(payload));
+    assert.equal(payload.invoiceDate, "2026-11-19");
+    assert.equal((await client("/api/client/submissions", tokenA, "POST", { ...submissionBody, invoiceDate: "2026-02-30" })).status, 400);
     const submissionId = payload.id;
     assert.equal(payload.driverName, submissionBody.driverName); assert.equal(payload.branchId, branch); assert.equal(payload.bankAccountId, bank);
     assert.equal(payload.fundingStatus, "received"); assert.ok(payload.step1ReceivedAt);
@@ -143,6 +157,20 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal((await client("/api/client/push-token", tokenA, "POST", { token: device, platform: "ios" })).status, 201);
     assert.equal((await client("/api/client/push-token", tokenB, "POST", { token: device, platform: "ios" })).status, 409);
     assert.equal((await staff(`/api/internal/submissions/${submissionId}/notes`, "POST", { message: "Client-visible staff reply" })).status, 201);
+    const inbox = await (await client("/api/client/notifications")).json();
+    assert.equal(inbox.items.length, 1);
+    assert.equal(inbox.unreadCount, 1);
+    assert.equal(inbox.items[0].submissionId, submissionId);
+    assert.equal(inbox.items[0].readAt, null);
+    assert.equal((await (await client("/api/client/notifications", tokenB)).json()).items.length, 0);
+    assert.equal((await client(`/api/client/notifications/${inbox.items[0].id}/read`, tokenB, "PATCH", {})).status, 404);
+    assert.equal((await (await client("/api/client/notifications")).json()).unreadCount, 1, "GET must not mark read");
+    const read = await (await client(`/api/client/notifications/${inbox.items[0].id}/read`, tokenA, "PATCH", {})).json();
+    assert.ok(read.readAt);
+    const reread = await (await client(`/api/client/notifications/${inbox.items[0].id}/read`, tokenA, "PATCH", {})).json();
+    assert.equal(reread.readAt, read.readAt);
+    assert.equal((await (await client("/api/client/notifications")).json()).unreadCount, 0);
+    assert.equal((await client("/api/client/notifications?page=0")).status, 400);
     const notes = await (await client(`/api/client/submissions/${submissionId}/notes`)).json();
     assert.equal(notes.items.length, 2); assert.ok(!JSON.stringify(notes).includes("PRIVATE STAFF NOTE"));
     assert.equal((await staff(`/api/internal/submissions/${submissionId}/step`, "PUT", { fundingStatus: "funded", expectedStatus: "received" })).status, 409);
@@ -162,6 +190,13 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal(progress.history[0].to, "funded"); assert.equal(progress.history.length, 2);
     const dashboard = await (await client("/api/client/dashboard")).json();
     assert.equal(dashboard.fundedThisWeekCount, 1); assert.equal(dashboard.fundedThisWeekTotal, "930.12");
+    assert.equal(dashboard.fundedCount, 1); assert.equal(dashboard.totalFundedAmount, "930.12");
+    await query("UPDATE payouts SET advance_paid_at=now()-interval '30 days' WHERE invoice_id=$1", [invoice]);
+    const historicalDashboard = await (await client("/api/client/dashboard")).json();
+    assert.equal(historicalDashboard.fundedThisWeekCount, 0);
+    assert.equal(historicalDashboard.fundedCount, 1);
+    assert.equal(historicalDashboard.totalFundedAmount, "930.12");
+    await query("UPDATE payouts SET advance_paid_at=now() WHERE invoice_id=$1", [invoice]);
     const privateDetail = await (await client(`/api/client/submissions/${submissionId}`)).json();
     assert.equal(privateDetail.progress.history, undefined); assert.equal(privateDetail.progress.stepChangedBy, undefined);
     await assert.rejects(changeClientFundingStep(submissionId, employee, { fundingStatus: "received", expectedStatus: "funded", reason: "no" }), /five characters/);
@@ -185,6 +220,8 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal((await client(`/api/client/submissions/${submissionId}/documents`, reassignedToken)).status, 404);
     assert.equal((await client(`/api/client/submissions/${submissionId}/notes`, reassignedToken, "POST", { message: "Wrong carrier" })).status, 404);
     assert.equal((await (await client("/api/client/submissions", reassignedToken)).json()).items.length, 0);
+    assert.equal((await (await client("/api/client/notifications", reassignedToken)).json()).items.length, 0);
+    assert.equal((await client(`/api/client/notifications/${inbox.items[0].id}/read`, reassignedToken, "PATCH", {})).status, 404);
     await staff(`/api/internal/submissions/${submissionId}/notes`, "POST", { message: "Old carrier note must not notify a reassigned account" });
     let wrongCarrierPushes = 0;
     await deliverClientPush(async () => { wrongCarrierPushes++; return "mock-only"; }, a.id);
