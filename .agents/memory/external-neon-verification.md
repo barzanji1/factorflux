@@ -9,6 +9,12 @@ This project’s application data uses its configured external Neon connection. 
 
 **How to apply:** For application-record verification, run a small project script through the existing database module and return only non-sensitive metadata. Never print connection strings, password hashes, or secret values.
 
+Treat changing connection-variable precedence as a database-selection change, not just a driver refactor.
+
+**Why:** The ambient managed `DATABASE_URL` and the existing explicit `NEON_DATABASE_URL` contained different account and business datasets. Prioritizing the former can make valid external staff accounts appear nonexistent.
+
+**How to apply:** Verify the intended production target before switching precedence or copying data. Preserve the existing explicit source when only replacing a driver, and keep account queries and session storage aligned with the confirmed target.
+
 Publish does not execute schema migrations against this external connection. Apply reviewed, authorized SQL migrations explicitly to the verified application database, using a transaction and bounded lock/statement timeouts.
 
 **Why:** Replit’s automatic publish-time schema diff covers managed databases, not this external Neon database. Having a migration file in the repository does not mean it has been applied there.
