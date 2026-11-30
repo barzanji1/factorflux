@@ -15,6 +15,12 @@ Railway Postgres needs a standard TCP driver; a PostgreSQL-format URL does not m
 
 **How to apply:** Verify the deployed source/build as well as the workspace when checking a driver migration. Replit-hosted servers need Railway's public database endpoint; Railway-internal hostnames are only reachable inside Railway.
 
+Verify primary/unique keys and duplicate IDs after external imports, not just column presence.
+
+**Why:** Imported Railway tables matched the expected columns but lacked referenced unique keys and contained matching duplicate row sets. Portal foreign-key creation failed with PostgreSQL `42830`.
+
+**How to apply:** Inspect constraints and compare full row values read-only before repairing imports. Do not drop foreign keys or choose between conflicting records to force migrations through. Removing even identical duplicate copies requires informed approval and a confirmed provider recovery point.
+
 Database callback results may come from a separate Replit-managed database and must not be treated as proof of external application state. The existing historical Neon connection can also contain a different dataset.
 
 **Why:** A managed-database query reported that the configured development admin was absent while the running app’s Neon database contained the account.
