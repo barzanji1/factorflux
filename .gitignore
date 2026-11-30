@@ -27,3 +27,4 @@ ios/App/App/GoogleService-Info.plist
 *.keystore
 *.jks
 *.mobileprovision
+.cache/
