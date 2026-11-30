@@ -10,6 +10,12 @@ currently served by the Replit deployment, so its server needs Railway's
    `DATABASE_PUBLIC_URL`. Do not rotate credentials or create another database.
 2. Save that value through Replit Secrets as `RAILWAY_DATABASE_URL`. Never paste
    the connection string into chat, source code, or a non-secret environment field.
+   If the saved URL uses Railway's private hostname, keep its credentials and
+   configure `RAILWAY_DATABASE_PUBLIC_ENDPOINT` in the **production** environment
+   to the TCP proxy confirmed for that same Postgres service. The verified
+   endpoint for the current service is `junction.proxy.rlwy.net:32037`.
+   This changes only host/port in memory, not the saved secret, database name,
+   credentials, or TLS parameters. It does not create a proxy or change Railway.
 3. Verify the target and its schema/account records using bounded read-only
    checks before publishing. The managed Replit SQL console does not query Railway.
 4. Publish only after the connection and required schema have been verified.

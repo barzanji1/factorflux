@@ -22,6 +22,33 @@ test("a shared Railway production secret does not redirect the development previ
   }).source, "DATABASE_URL");
 });
 
+test("a confirmed public proxy changes only the Railway host/port, not credentials or database", () => {
+  const config = databaseConfig({
+    NODE_ENV: "production",
+    RAILWAY_DATABASE_URL: "postgresql://fixture:fixture-password@postgres.railway.internal:5432/app?sslmode=require",
+    RAILWAY_DATABASE_PUBLIC_ENDPOINT: "public.proxy.example.test:32037",
+  });
+  const url = new URL(config.connectionString);
+  assert.equal(url.host, "public.proxy.example.test:32037");
+  assert.equal(url.username, "fixture");
+  assert.equal(url.password, "fixture-password");
+  assert.equal(url.pathname, "/app");
+  assert.equal(url.searchParams.get("sslmode"), "require");
+  assert.throws(() => databaseConfig({
+    NODE_ENV: "production",
+    RAILWAY_DATABASE_URL: "postgresql://fixture.example.test/app",
+    RAILWAY_DATABASE_PUBLIC_ENDPOINT: "https://not-an-endpoint.example.test",
+  }), /PUBLIC_ENDPOINT must be a public hostname:port/);
+});
+
+test("the public endpoint override does not alter the normal Railway-hosted DATABASE_URL", () => {
+  const url = "postgresql://postgres.railway.internal/app";
+  assert.equal(databaseConfig({
+    NODE_ENV: "production", DATABASE_URL: url,
+    RAILWAY_DATABASE_PUBLIC_ENDPOINT: "public.proxy.example.test:32037",
+  }).connectionString, url);
+});
+
 test("Railway-hosted services can use their regular DATABASE_URL without a Neon variable", () => {
   assert.equal(databaseConfig({ DATABASE_URL: "postgresql://postgres.railway.internal/app" }).source, "DATABASE_URL");
 });

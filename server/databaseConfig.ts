@@ -12,12 +12,25 @@ export function databaseConfig(env: NodeJS.ProcessEnv = process.env) {
   for (const source of keys) {
     const connectionString = env[source]?.trim();
     if (!connectionString) continue;
+    let url: URL;
     try {
-      const url = new URL(connectionString);
+      url = new URL(connectionString);
       if (!["postgres:", "postgresql:"].includes(url.protocol) || !url.hostname) throw new Error();
     } catch {
       // Do not let URL/driver exceptions include credential-bearing input.
       throw new Error(`${source} must be a valid PostgreSQL connection URL (postgres:// or postgresql://).`);
+    }
+    const endpoint = source === "RAILWAY_DATABASE_URL" ? env.RAILWAY_DATABASE_PUBLIC_ENDPOINT?.trim() : undefined;
+    if (endpoint) {
+      const match = /^([a-zA-Z0-9.-]+):([0-9]{1,5})$/.exec(endpoint);
+      if (!match || Number(match[2]) < 1 || Number(match[2]) > 65535) {
+        throw new Error("RAILWAY_DATABASE_PUBLIC_ENDPOINT must be a public hostname:port.");
+      }
+      // A confirmed TCP proxy can expose the same database outside Railway.
+      // Keep the supplied credentials, database name and TLS parameters intact.
+      url.hostname = match[1];
+      url.port = String(Number(match[2]));
+      return { source, connectionString: url.toString() };
     }
     return { source, connectionString };
   }
