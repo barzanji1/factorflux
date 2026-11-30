@@ -27,7 +27,19 @@ test("Railway-hosted services can use their regular DATABASE_URL without a Neon 
 });
 
 test("legacy configuration still works only when no explicit or default connection is configured", () => {
-  assert.equal(databaseConfig({ NODE_ENV: "production", RAILWAY_DATABASE_URL: " ", DATABASE_URL: "", NEON_DATABASE_URL: " legacy " }).connectionString, "legacy");
+  assert.equal(databaseConfig({ NODE_ENV: "production", RAILWAY_DATABASE_URL: " ", DATABASE_URL: "", NEON_DATABASE_URL: " postgresql://legacy.example.test/app " }).connectionString, "postgresql://legacy.example.test/app");
+});
+
+test("invalid Railway secrets fail without revealing their contents or falling back to managed data", () => {
+  for (const invalidValue of ["not-a-postgres-url", "https://railway.example.test/dashboard"]) {
+    assert.throws(() => databaseConfig({
+      NODE_ENV: "production",
+      RAILWAY_DATABASE_URL: invalidValue,
+      DATABASE_URL: "postgresql://managed.example.test/app",
+    }), error => error instanceof Error
+      && error.message.includes("RAILWAY_DATABASE_URL must be a valid PostgreSQL")
+      && !error.message.includes(invalidValue));
+  }
 });
 
 test("missing configuration fails without credentials or automatic database substitution", () => {
