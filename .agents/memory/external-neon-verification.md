@@ -9,6 +9,12 @@ The intended production database for factorflux.io is Railway PostgreSQL, not th
 
 **How to apply:** Do not restore Neon to make credentials work, copy accounts, or reset passwords as a workaround. Verify the Railway target and its actual staff records, then keep application queries and session storage aligned with that target.
 
+Railway Postgres needs a standard TCP driver; a PostgreSQL-format URL does not make Neon's WebSocket driver compatible.
+
+**Why:** Railway runtime failures attempted `wss://postgres.railway.internal/v2` and were refused. The working tree already used `pg`, while the actual deployed source still used the Neon driver.
+
+**How to apply:** Verify the deployed source/build as well as the workspace when checking a driver migration. Replit-hosted servers need Railway's public database endpoint; Railway-internal hostnames are only reachable inside Railway.
+
 Database callback results may come from a separate Replit-managed database and must not be treated as proof of external application state. The existing historical Neon connection can also contain a different dataset.
 
 **Why:** A managed-database query reported that the configured development admin was absent while the running app’s Neon database contained the account.

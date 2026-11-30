@@ -15,6 +15,7 @@ import { DOCUMENTS_BUCKET, operationsS3 } from "./operationsS3";
 import { backupFailureEmail, describeBackupFailure, pgDumpFailure, PgDumpFailure, type BackupFailure, type BackupStage } from "./backupDiagnostics";
 import { collectBackupRuntimeDiagnostics, redactBackupStderr, STDERR_LIMIT } from "./backupRuntimeDiagnostics";
 import { BACKUP_TIMEOUT_MS, dumpDatabaseSql } from "./sqlBackup";
+import { databaseConfig } from "../databaseConfig";
 
 export const BACKUP_PREFIX = "backups/db/";
 const BACKUP_PATTERN = /^backups\/db\/factorflux-\d{4}-\d{2}-\d{2}-\d{6}\.sql\.gz$/;
@@ -33,10 +34,8 @@ export function directBackupConnectionUrl(value: string): string {
 }
 
 function connectionUrl(): string {
-  // This app uses external Neon, not the separate Replit-managed DATABASE_URL.
-  const value = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-  if (!value) throw new Error("Database connection is not configured");
-  return directBackupConnectionUrl(value);
+  // Keep existing backup operations on the same confirmed target as the app.
+  return directBackupConnectionUrl(databaseConfig().connectionString);
 }
 
 export function backupKey(date: Date): string {
