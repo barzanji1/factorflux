@@ -1,9 +1,15 @@
 ---
-name: External Neon verification
-description: How to avoid checking the wrong database when validating application data.
+name: External database verification
+description: Railway is the intended production target; avoid confusing managed, historical Neon, and external application databases.
 ---
 
-This project’s application data uses its configured external Neon connection. Database callback results may come from a separate managed development database and must not be treated as proof of application state.
+The intended production database for factorflux.io is Railway PostgreSQL, not the historical Neon database.
+
+**Why:** The user explicitly chose “Railway database” when offered restoring the existing external connection versus using Railway.
+
+**How to apply:** Do not restore Neon to make credentials work, copy accounts, or reset passwords as a workaround. Verify the Railway target and its actual staff records, then keep application queries and session storage aligned with that target.
+
+Database callback results may come from a separate Replit-managed database and must not be treated as proof of external application state. The existing historical Neon connection can also contain a different dataset.
 
 **Why:** A managed-database query reported that the configured development admin was absent while the running app’s Neon database contained the account.
 

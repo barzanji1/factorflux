@@ -17,7 +17,7 @@
 - [Bulk invoice uniqueness](bulk-invoice-uniqueness.md) — one broker/carrier/ticket/load identity may produce only one bulk receivable across all batches.
 - [Invoice number provenance](invoice-number-provenance.md) — internal INV numbers and carrier invoice references are separate; never infer legacy carrier references from ambiguous identifiers.
 - [Fuel advance compatibility](fuel-advance-compatibility.md) — preserve legacy fuel-advance reads/API fields while normalized workflow fields are adopted.
-- [External Neon verification](external-neon-verification.md) — database callbacks may target a different managed DB; verify app data through the configured Neon connection.
+- [External database verification](external-neon-verification.md) — production target is Railway; managed database callbacks and historical Neon data are not proof of its records.
 - [Staff email identity](staff-email-identity.md) — ignore case/spaces at login; preserve legacy credentials and reject ambiguous identities rather than choosing a duplicate.
 - [Sentry privacy boundary](sentry-privacy-boundary.md) — opt out of SDK collection explicitly; allow-list error telemetry and avoid older SDK privacy/tracing options.
 - [Permission override semantics](permission-override-semantics.md) — one explicit permission row replaces all role defaults; never seed a single module permission for default-only users.
