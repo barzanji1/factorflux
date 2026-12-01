@@ -18,7 +18,6 @@ import { DASHBOARD_STALE_TIME } from "@/lib/dashboard-freshness";
 import { TeamActivityFeed } from "@/components/dashboard/TeamActivityFeed";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementBanner } from "@/components/team-announcements";
-import "@/styles/ff-financial-dashboard.css";
 
 const countKinds = [
   ["email_bounced", "Bounced email"],

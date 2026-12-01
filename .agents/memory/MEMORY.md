@@ -11,7 +11,7 @@
 - [Manager report scope](manager-report-scope.md) — until explicit teams exist, manager reporting scope is self plus active users created by that manager.
 - [Agent Dashboard policy](agent-dashboard-policy.md) — default work queue, not project management; managers see all queues, without broadening personnel-report permissions.
 - [Team Announcement policy](announcement-moderation-policy.md) — Chat-only authoring, 50-word direct posts, shared dashboard strips, and owner/admin removal.
-- [Institutional-finance scope](dashboard-visual-policy.md) — approved dashboard materials extend across authenticated pages; preserve geometry, workflows, and motion; exclude login/public pages.
+- [BackOffice visual scope](dashboard-visual-policy.md) — Tailwind Admin × Neon Glass staff redesign; actual FactorFlux metrics only; preserve workflows and exclude login/public pages.
 - [IT Support policy](it-support-policy.md) — software-only requests, single designated handler, and separate role-aware alerts; leave operational Tickets unchanged.
 - [Two-role factoring workflow](two-role-factoring-workflow.md) — agents create/correct/submit only; managers review, reject, fund, collect, and settle.
 - [Receivable report rules](carrier-broker-ar-aging.md) — funded-date aging, all-cash short pays, and independent chargeback report totals; zero-paid funded invoices belong in reconciliation.

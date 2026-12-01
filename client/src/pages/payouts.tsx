@@ -242,19 +242,8 @@ export default function Payouts() {
       })()
     : null;
 
-  // Live preview in settings modal
-  const watchAdvance = settingsForm.watch("advanceRate") ?? 80;
-  const watchFee = settingsForm.watch("feeRate") ?? 3;
-  const sampleAmt = 10000;
-  const settingsPreview = {
-    advance: +((sampleAmt * watchAdvance) / 100).toFixed(2),
-    fee: +((sampleAmt * watchFee) / 100).toFixed(2),
-    reserve: +((sampleAmt * (100 - watchAdvance)) / 100).toFixed(2),
-    net: +((sampleAmt * watchAdvance) / 100 - (sampleAmt * watchFee) / 100).toFixed(2),
-  };
-
   return (
-    <div className="funding-neu-page ff-payments-page flex h-screen bg-[#d4d0c8]">
+    <div className="funding-neu-page ff-payments-page flex h-[100dvh] min-h-[100dvh] bg-[#d4d0c8]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Payouts" subtitle="Advance disbursements and reserve management" group="Funding" neu />
@@ -292,28 +281,28 @@ export default function Payouts() {
               {[
                 {
                   label: "Total Advanced",
-                  value: fmt(totals.advanced),
+                  value: payoutsLoading ? "—" : fmt(totals.advanced),
                   icon: TrendingUp,
                   color: "text-blue-600 dark:text-blue-400",
                   bg: "bg-blue-50 dark:bg-blue-950/30",
                 },
                 {
                   label: "Total Fees",
-                  value: fmt(totals.fees),
+                  value: payoutsLoading ? "—" : fmt(totals.fees),
                   icon: DollarSign,
                   color: "text-amber-600 dark:text-amber-400",
                   bg: "bg-amber-50 dark:bg-amber-950/30",
                 },
                 {
                   label: "Reserve Held",
-                  value: fmt(totals.reserveHeld),
+                  value: payoutsLoading ? "—" : fmt(totals.reserveHeld),
                   icon: PiggyBank,
                   color: "text-violet-600 dark:text-violet-400",
                   bg: "bg-violet-50 dark:bg-violet-950/30",
                 },
                 {
                   label: "Fully Complete",
-                  value: totals.complete,
+                  value: payoutsLoading ? "—" : totals.complete,
                   icon: CheckCircle2,
                   color: "text-emerald-600 dark:text-emerald-400",
                   bg: "bg-emerald-50 dark:bg-emerald-950/30",
@@ -335,9 +324,6 @@ export default function Payouts() {
                 <Info className="h-4 w-4 text-blue-500 flex-shrink-0" />
                 <span className="text-blue-700 dark:text-blue-300">
                   Current rates — Advance: <strong>{settings.advanceRate}%</strong> · Fee: <strong>{settings.feeRate}%</strong> · Reserve: <strong>{(100 - Number(settings.advanceRate)).toFixed(2)}%</strong>
-                </span>
-                <span className="text-blue-500 dark:text-blue-400 text-xs ml-auto">
-                  On a $10,000 invoice: carrier receives {fmt((10000 * Number(settings.advanceRate)) / 100 - (10000 * Number(settings.feeRate)) / 100)} net, {fmt((10000 * (100 - Number(settings.advanceRate))) / 100)} in reserve
                 </span>
               </NeuNotice>
             )}
@@ -492,29 +478,8 @@ export default function Payouts() {
                 )} />
               </div>
 
-              {/* Live preview */}
-              <div className="ff-payments-surface border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-4 space-y-2">
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                  Live preview — $10,000 invoice
-                </p>
-                {[
-                  { label: "Advance amount", value: fmt(settingsPreview.advance), color: "text-blue-600 dark:text-blue-400" },
-                  { label: "Factoring fee", value: fmt(settingsPreview.fee), color: "text-amber-600 dark:text-amber-400" },
-                  { label: "Reserve held", value: fmt(settingsPreview.reserve), color: "text-violet-600 dark:text-violet-400" },
-                ].map(({ label, value, color }) => (
-                  <div key={label} className="flex justify-between text-sm">
-                    <span className="text-slate-500">{label}</span>
-                    <span className={`font-medium ${color}`}>{value}</span>
-                  </div>
-                ))}
-                <Separator />
-                <div className="flex justify-between text-sm font-bold">
-                  <span className="text-slate-700 dark:text-slate-300">Net payout to carrier</span>
-                  <span className="text-emerald-600 dark:text-emerald-400">{fmt(settingsPreview.net)}</span>
-                </div>
-                <p className="text-xs text-slate-400">
-                  Reserve = {(100 - watchAdvance).toFixed(2)}% · Released when debtor pays
-                </p>
+              <div className="ff-payments-surface rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
+                These rates apply to future payout records. Amounts are shown after an actual invoice is selected.
               </div>
 
               <div className="flex justify-end gap-2 pt-1">

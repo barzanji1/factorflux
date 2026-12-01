@@ -1,16 +1,16 @@
 ---
 name: Institutional-finance visual scope
-description: The approved Agent Dashboard is the visual reference across authenticated pages, with strict layout and behavior preservation.
+description: Staff BackOffice redesign scope, live-data integrity, and exclusions for login and public surfaces.
 ---
 
-Use the approved Agent Dashboard as the institutional-finance visual source of truth across authenticated Workspace, Communications, Funding, Operations, Risk, Recovery, and Admin pages, including nested details, forms, and dialogs. Do not introduce a different design direction.
+The user requested a staff BackOffice redesign: 80% modern Tailwind Admin and 20% premium Neon Glass, with layered navy surfaces, restrained cyan/teal/violet accents, and a compact hover-expanding sidebar. This supersedes the previous direction to preserve the older internal neumorphic appearance.
 
-**Why:** The user approved the dashboard and then explicitly expanded that exact visual language system-wide. This supersedes the earlier dashboard-only styling restriction.
+**Why:** The user explicitly requested this new application-wide visual direction while preserving financial calculations, authentication, permissions, and workflows.
 
-**How to apply:** Preserve existing layouts, dimensions, positioning, sidebar groupings, workflows, permissions, financial logic, charts, data behavior, and carousel/card-flip motion. Extend only visual materials and control styling. Keep the approved dashboard appearance intact, and leave the architectural-glass login and public/customer-facing output outside the internal theme.
+**How to apply:** Apply consistently across authenticated staff pages and shared controls. Preserve navigation continuity, responsive layouts, reduced-motion behavior, and saved theme handling. Keep architectural-glass login and public/customer-facing surfaces outside the internal redesign.
 
-Dark mode is a palette-only option, not permission to redesign the workspace. Preserve the light theme exactly, preserve neumorphic structure and shadow geometry in both themes, and retain status/accent hues. The user's saved choice must apply before the first paint and remain consistent across sidebar controls and Settings.
+Use actual FactorFlux data, never fabricated metrics.
 
-**Why:** The user explicitly required dark mode without light-theme regressions, layout changes, or a wrong-theme loading flash.
+**Why:** The user repeated this requirement explicitly during the redesign.
 
-**How to apply:** Extend the shared internal palette rather than modifying authentication, navigation behavior, APIs, or data. Check the financial dashboard's local palette and portaled controls as well as the global tokens; global tokens alone do not override locally declared colors.
+**How to apply:** Source every KPI, chart, gauge, and comparison from authorized real data and existing financial calculations. Missing or unavailable data must remain an explicit empty/unavailable state rather than sample values or a fabricated zero.

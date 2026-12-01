@@ -1,10 +1,13 @@
-import { useMemo, type ReactNode } from "react";
+import { useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -46,6 +49,18 @@ const compactCurrency = new Intl.NumberFormat(undefined, {
   notation: "compact",
   maximumFractionDigits: 1,
 });
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+function subscribeToMotionPreference(onChange: () => void) {
+  const media = window.matchMedia(reducedMotionQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+function getMotionPreference() {
+  return window.matchMedia(reducedMotionQuery).matches;
+}
+function useReducedMotionPreference() {
+  return useSyncExternalStore(subscribeToMotionPreference, getMotionPreference, () => true);
+}
 
 function shortMonth(value: string) {
   const [year, month] = value.split("-");
@@ -54,34 +69,42 @@ function shortMonth(value: string) {
 }
 
 export function CylinderBar(props: { x?: number; y?: number; width?: number; height?: number; fill?: string; value?: number }) {
+  const gradientId = `collections-cylinder-${useId().replace(/:/g, "")}`;
   const { x = 0, y = 0, width = 0, height = 0 } = props;
   if (height <= 0 || width <= 0 || (props.value !== undefined && props.value <= 0)) return null;
   const radius = Math.min(width / 2, 8);
-  const colorId = "collections-cylinder-gradient";
   return (
     <g aria-hidden="true">
       <defs>
-        <linearGradient id={colorId} x1="0" x2="1" y1="0" y2="0">
+        <linearGradient id={`${gradientId}-body`} x1="0" x2="1" y1="0" y2="0">
           <stop offset="0%" stopColor="#168a91" />
           <stop offset="42%" stopColor="#4fd1c5" />
           <stop offset="75%" stopColor="#27aab8" />
           <stop offset="100%" stopColor="#147d86" />
         </linearGradient>
-        <linearGradient id="collections-cylinder-cap" x1="0" x2="0" y1="0" y2="1">
+        <linearGradient id={`${gradientId}-cap`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="#79e0d4" />
           <stop offset="100%" stopColor="#2cb8b5" />
         </linearGradient>
       </defs>
-      <rect x={x} y={y + radius} width={width} height={Math.max(0, height - radius)} fill={`url(#${colorId})`} />
-      <ellipse cx={x + width / 2} cy={y + radius} rx={width / 2} ry={radius} fill="url(#collections-cylinder-cap)" />
+      <rect x={x} y={y + radius} width={width} height={Math.max(0, height - radius)} fill={`url(#${gradientId}-body)`} />
+      <ellipse cx={x + width / 2} cy={y + radius} rx={width / 2} ry={radius} fill={`url(#${gradientId}-cap)`} />
       <ellipse cx={x + width / 2} cy={y + height} rx={width / 2} ry={Math.max(1, radius * 0.52)} fill="#167f86" opacity="0.38" />
     </g>
   );
 }
 
 function FinancialCharts({ months }: { months: FinancialDashboardData["months"] }) {
+  const reducedMotion = useReducedMotionPreference();
+  const chartId = `financial-chart-${useId().replace(/:/g, "")}`;
   const plotData = useMemo(() => months.map(point => ({ ...point, label: shortMonth(point.month) })), [months]);
   const hasValues = plotData.length > 0;
+  const totals = useMemo(() => plotData.reduce(
+    (sum, point) => ({ invoiced: sum.invoiced + point.invoiced, collected: sum.collected + point.collected }),
+    { invoiced: 0, collected: 0 },
+  ), [plotData]);
+  const activityTotal = totals.invoiced + totals.collected;
+  const activityMixAvailable = hasValues && activityTotal > 0;
   return (
     <section className="mt-7" aria-labelledby="financial-overview-heading" data-testid="financial-overview">
       <div className="mb-4 flex items-end justify-between gap-3">
@@ -91,7 +114,7 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
         </div>
         {hasValues && <NeuBadge tone="accent" className="hidden sm:inline-flex">{plotData.length} months</NeuBadge>}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[1fr_1.15fr]">
+      <div className="grid gap-5 xl:grid-cols-[.95fr_1.2fr]">
         <NeuCard pressed className="ff-neu-chart-card">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div><p className="ff-neu-card-kicker">Monthly Collections</p><p className="ff-neu-chart-caption">Collected invoice value</p></div>
@@ -107,14 +130,64 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
                   <Tooltip
                     cursor={{ fill: "#27aab8", opacity: 0.08 }}
                     formatter={value => [currency.format(Number(value)), "Collected"]}
-                    labelStyle={{ color: "#55615d", fontWeight: 700 }}
-                    contentStyle={{ border: 0, borderRadius: 12, background: "#e0e0e0", boxShadow: "4px 4px 8px #c8c8c8, -4px -4px 8px #fff" }}
+                    labelStyle={{ color: "var(--ff-chart-ink)", fontWeight: 700 }}
+                    contentStyle={{ border: "1px solid var(--ff-chart-border)", borderRadius: 10, background: "var(--ff-chart-tooltip)", color: "var(--ff-chart-ink)", boxShadow: "0 12px 28px rgba(2, 12, 27, .28)" }}
                   />
-                  <Bar dataKey="collected" shape={<CylinderBar />} maxBarSize={34} />
+                  <Bar dataKey="collected" shape={<CylinderBar />} maxBarSize={34} isAnimationActive={!reducedMotion} animationDuration={650} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           ) : <p className="ff-neu-chart-empty">No monthly collections to display yet.</p>}
+        </NeuCard>
+        <NeuCard pressed className="ff-neu-chart-card">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <p className="ff-neu-card-kicker">Invoiced vs collected activity</p>
+              <p className="ff-neu-chart-caption">Separate invoice-date and payment-date volumes · not outstanding or collection rate</p>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-semibold text-[#8495a9]">
+                <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot invoiced" />Invoiced activity</span>
+                <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot activity-collected" />Collected activity</span>
+              </div>
+            </div>
+            <span className="ff-neu-chart-mark"><TrendingUp aria-hidden="true" /></span>
+          </div>
+          {activityMixAvailable ? (
+            <div className="relative h-[250px] w-full" role="img" aria-label={`Dated activity volume comparison. Invoiced ${currency.format(totals.invoiced)}; collected ${currency.format(totals.collected)}; combined activity denominator ${currency.format(activityTotal)}. These are not matched invoice cohorts.`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { name: "Invoiced activity (invoice date)", value: totals.invoiced },
+                      { name: "Collected activity (payment date)", value: totals.collected },
+                    ]}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius="69%"
+                    outerRadius="88%"
+                    paddingAngle={2}
+                    stroke="none"
+                    isAnimationActive={!reducedMotion}
+                    animationDuration={650}
+                  >
+                    <Cell fill="#42c7c1" />
+                    <Cell fill="#766c9d" />
+                  </Pie>
+                  <Tooltip
+                    formatter={(value, name) => [currency.format(Number(value)), name]}
+                    contentStyle={{ border: "1px solid var(--ff-chart-border)", borderRadius: 10, background: "var(--ff-chart-tooltip)", color: "var(--ff-chart-ink)", boxShadow: "0 12px 28px rgba(2, 12, 27, .28)" }}
+                    itemStyle={{ color: "var(--ff-chart-ink)" }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="ff-neu-donut-center" aria-hidden="true">
+                <strong>{compactCurrency.format(activityTotal)}</strong>
+                <span>combined activity</span>
+              </div>
+            </div>
+          ) : (
+            <p className="ff-neu-chart-empty">No monthly activity volumes are available to compare.</p>
+          )}
+          {activityMixAvailable && <p className="ff-neu-chart-caption ff-neu-donut-basis">Invoiced activity {currency.format(totals.invoiced)} + collected activity {currency.format(totals.collected)} = {currency.format(activityTotal)} combined activity</p>}
         </NeuCard>
         <NeuCard pressed className="ff-neu-chart-card">
           <div className="mb-3 flex items-start justify-between gap-2">
@@ -129,11 +202,11 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={plotData} margin={{ top: 12, right: 4, left: 0, bottom: 2 }}>
                   <defs>
-                    <linearGradient id="invoiced-area-fill" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#27aab8" stopOpacity={0.26} />
-                      <stop offset="95%" stopColor="#27aab8" stopOpacity={0} />
+                    <linearGradient id={`${chartId}-invoiced`} x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#9b8be8" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#9b8be8" stopOpacity={0} />
                     </linearGradient>
-                    <linearGradient id="collected-area-fill" x1="0" x2="0" y1="0" y2="1">
+                    <linearGradient id={`${chartId}-collected`} x1="0" x2="0" y1="0" y2="1">
                       <stop offset="0%" stopColor="#4fd1c5" stopOpacity={0.32} />
                       <stop offset="95%" stopColor="#4fd1c5" stopOpacity={0} />
                     </linearGradient>
@@ -143,11 +216,11 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
                   <YAxis tickFormatter={value => compactCurrency.format(Number(value))} tickLine={false} axisLine={false} width={54} tick={{ fill: "#888", fontSize: 10 }} />
                   <Tooltip
                     formatter={(value, name) => [currency.format(Number(value)), name === "invoiced" ? "Invoiced" : "Collected"]}
-                    labelStyle={{ color: "#55615d", fontWeight: 700 }}
-                    contentStyle={{ border: 0, borderRadius: 12, background: "#e0e0e0", boxShadow: "4px 4px 8px #c8c8c8, -4px -4px 8px #fff" }}
+                    labelStyle={{ color: "var(--ff-chart-ink)", fontWeight: 700 }}
+                    contentStyle={{ border: "1px solid var(--ff-chart-border)", borderRadius: 10, background: "var(--ff-chart-tooltip)", color: "var(--ff-chart-ink)", boxShadow: "0 12px 28px rgba(2, 12, 27, .28)" }}
                   />
-                  <Area type="monotone" dataKey="invoiced" stroke="#27aab8" strokeWidth={2.5} fill="url(#invoiced-area-fill)" />
-                  <Area type="monotone" dataKey="collected" stroke="#4fd1c5" strokeWidth={2.5} fill="url(#collected-area-fill)" />
+                  <Area type="monotone" dataKey="invoiced" stroke="#9b8be8" strokeWidth={2.25} fill={`url(#${chartId}-invoiced)`} isAnimationActive={!reducedMotion} animationDuration={650} />
+                  <Area type="monotone" dataKey="collected" stroke="#42c7c1" strokeWidth={2.5} fill={`url(#${chartId}-collected)`} isAnimationActive={!reducedMotion} animationDuration={650} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>

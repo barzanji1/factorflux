@@ -341,7 +341,8 @@ function DailyARTab() {
   const columns: ReportColumn[] = [{ key: "date", label: "Date" }, { key: "totalAR", label: "Total AR" }, { key: "outstanding", label: "Outstanding" }, { key: "collectedToday", label: "Collected today" }, { key: "newToday", label: "New today" }];
   const prefs = useReportColumns("daily-ar", user?.id, columns, {});
   const applyTemplate = (template: SavedTemplate) => { prefs.applyTemplate(template); };
-  const collectRate = data && data.totalAR > 0 ? (data.collectedToday / data.totalAR) * 100 : 0;
+  const arSharePercent = data && data.totalAR > 0 ? (data.collectedToday / data.totalAR) * 100 : undefined;
+  const gaugeCircumference = 2 * Math.PI * 44;
   const csvRow = data ? [Object.fromEntries(columns.filter(c => prefs.visible.includes(c.key)).map(c => [c.label, ({
     date: format(new Date(data.date), "yyyy-MM-dd"), totalAR: data.totalAR.toFixed(2), outstanding: data.outstanding.toFixed(2),
     collectedToday: data.collectedToday.toFixed(2), newToday: data.newToday.toFixed(2),
@@ -359,26 +360,51 @@ function DailyARTab() {
       {isLoading ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="ff-reports-surface h-28 bg-slate-100 dark:bg-slate-800 animate-pulse" />)}</div>
       ) : (
-        <>
+        !data ? (
+          <Card className="border border-slate-200 dark:border-slate-700">
+            <CardContent className="py-14 text-center text-sm text-slate-500">Daily AR data is unavailable.</CardContent>
+          </Card>
+        ) : <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {prefs.visible.includes("totalAR") && <StatTile label="Total AR" value={fmtShort(data?.totalAR ?? 0)} color="blue" />}
-            {prefs.visible.includes("outstanding") && <StatTile label="Outstanding" value={fmtShort(data?.outstanding ?? 0)} color="amber" />}
-            {prefs.visible.includes("collectedToday") && <StatTile label="Collected Today" value={fmtShort(data?.collectedToday ?? 0)} color="green" />}
-            {prefs.visible.includes("newToday") && <StatTile label="New Today" value={fmtShort(data?.newToday ?? 0)} color="slate" />}
+            {prefs.visible.includes("totalAR") && <StatTile label="Total AR" value={fmtShort(data.totalAR)} color="blue" />}
+            {prefs.visible.includes("outstanding") && <StatTile label="Outstanding" value={fmtShort(data.outstanding)} color="amber" />}
+            {prefs.visible.includes("collectedToday") && <StatTile label="Collected Today" value={fmtShort(data.collectedToday)} color="green" />}
+            {prefs.visible.includes("newToday") && <StatTile label="New Today" value={fmtShort(data.newToday)} color="slate" />}
           </div>
 
           <Card className="border border-slate-200 dark:border-slate-700">
             <CardContent className="p-5 space-y-3">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-slate-600 dark:text-slate-300">Collection rate today</span>
-                <span className={cn("font-bold text-lg", collectRate >= 10 ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400")}>{collectRate.toFixed(2)}%</span>
-              </div>
-              <div className="h-3 rounded-full bg-slate-100 dark:bg-slate-700">
-                <div className={cn("h-3 rounded-full transition-all", collectRate >= 10 ? "bg-emerald-500" : "bg-amber-400")} style={{ width: `${Math.min(collectRate, 100)}%` }} />
-              </div>
-              <div className="flex justify-between text-[11px] text-slate-400">
-                <span>{fmt(data?.collectedToday ?? 0)} collected</span>
-                <span>{fmt(data?.totalAR ?? 0)} total AR</span>
+              <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center sm:gap-8">
+                <div className="min-w-0 text-center sm:text-left">
+                  <p className="font-medium text-slate-600 dark:text-slate-300">Collected today / total AR snapshot</p>
+                  <p className="mt-1 text-xs text-slate-400">A volume comparison, not a matched-invoice collection rate. Full ring = 100% of the stated AR denominator.</p>
+                  <p className="mt-3 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                    {fmt(data.collectedToday)} collected today ÷ {fmt(data.totalAR)} total AR
+                  </p>
+                </div>
+                {arSharePercent !== undefined ? (
+                  <div className="ff-report-ar-gauge" role="img" aria-label={`Collected today ${fmt(data.collectedToday)} divided by total AR snapshot ${fmt(data.totalAR)} equals ${arSharePercent.toFixed(2)} percent.`}>
+                    <svg viewBox="0 0 112 112">
+                      <title>{`Collected today ${fmt(data.collectedToday)} / total AR snapshot ${fmt(data.totalAR)} = ${arSharePercent.toFixed(2)}%`}</title>
+                      <circle className="ff-report-ar-gauge-track" cx="56" cy="56" r="44" />
+                      <circle
+                        className="ff-report-ar-gauge-value"
+                        cx="56"
+                        cy="56"
+                        r="44"
+                        strokeDasharray={`${gaugeCircumference} ${gaugeCircumference}`}
+                        strokeDashoffset={gaugeCircumference * (1 - Math.min(arSharePercent / 100, 1))}
+                      />
+                    </svg>
+                    <strong>{arSharePercent.toFixed(2)}%</strong>
+                    <span>of total AR</span>
+                  </div>
+                ) : (
+                  <div className="ff-report-ar-gauge-unavailable" role="status">
+                    <strong>—</strong>
+                    <span>Total AR denominator is zero</span>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -391,7 +417,7 @@ function DailyARTab() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Collected today</p>
-                  <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmt(data?.collectedToday ?? 0)}</p>
+                  <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{fmt(data.collectedToday)}</p>
                 </div>
               </CardContent>
             </Card>}
@@ -402,7 +428,7 @@ function DailyARTab() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500">Outstanding</p>
-                  <p className="text-xl font-bold text-amber-600 dark:text-amber-400">{fmt(data?.outstanding ?? 0)}</p>
+                  <p className="text-xl font-bold text-amber-600 dark:text-amber-400">{fmt(data.outstanding)}</p>
                 </div>
               </CardContent>
             </Card>}
@@ -457,10 +483,10 @@ function MonthlyTab() {
       </div>
 
       <div className="grid grid-cols-4 gap-3">
-        <StatTile label="Total Volume"   value={fmtShort(totalVol)}      color="blue"  sub={String(year)} />
-        <StatTile label="Total Advanced" value={fmtShort(totalAdvanced)} color="green" />
-        <StatTile label="Total Fees"     value={fmtShort(totalFees)}     color="amber" />
-        <StatTile label="Total Invoices" value={String(totalInvoices)}   color="slate" />
+        <StatTile label="Total Volume"   value={data ? fmtShort(totalVol) : "—"}      color="blue"  sub={String(year)} />
+        <StatTile label="Total Advanced" value={data ? fmtShort(totalAdvanced) : "—"} color="green" />
+        <StatTile label="Total Fees"     value={data ? fmtShort(totalFees) : "—"}     color="amber" />
+        <StatTile label="Total Invoices" value={data ? String(totalInvoices) : "—"}   color="slate" />
       </div>
 
       <Card className="border border-slate-200 dark:border-slate-700">
@@ -468,21 +494,29 @@ function MonthlyTab() {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-4">Monthly Volume — {year}</p>
           {isLoading ? (
             <Card className="recovery-neu-chart flex h-32 items-end gap-2 rounded-xl px-3 pt-4 pb-2">
-              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="flex-1 bg-slate-200 dark:bg-slate-700 rounded animate-pulse" style={{ height: `${30 + Math.random() * 60}%` }} />)}
+              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="ff-report-chart-skeleton flex-1 rounded animate-pulse" />)}
             </Card>
+          ) : !data ? (
+            <div className="ff-report-chart-empty grid h-36 place-items-center text-sm">Monthly volume is unavailable.</div>
+          ) : !months.length ? (
+            <div className="ff-report-chart-empty grid h-36 place-items-center text-sm">No monthly volume recorded for {year}.</div>
           ) : (
             <Card className="recovery-neu-chart flex h-36 items-end gap-1.5 rounded-xl px-3 pt-4 pb-2">
               {months.map(m => {
                 const pct = (m.totalVolume / maxVol) * 100;
                 const isCur = m.month === curMonth && year === curYear;
                 return (
-                  <div key={m.month} className="flex-1 flex flex-col items-center gap-1 group relative">
-                    <div className="absolute bottom-6 hidden group-hover:flex bg-slate-800 text-white text-[10px] rounded px-1.5 py-0.5 whitespace-nowrap z-10">
-                      {m.label}: {fmtShort(m.totalVolume)}
+                  <div key={m.month} className="ff-report-month-bar flex-1 flex flex-col items-center gap-1 group relative">
+                    <div className="absolute bottom-6 hidden group-hover:flex group-focus-within:flex bg-slate-800 text-white text-[10px] rounded px-1.5 py-0.5 whitespace-nowrap z-10" role="tooltip">
+                      {m.label}: {fmt(m.totalVolume)}
                     </div>
                     <div
-                      className={cn("w-full rounded-t transition-all", isCur ? "bg-blue-500" : m.totalVolume > 0 ? "bg-blue-300 dark:bg-blue-700" : "bg-slate-100 dark:bg-slate-800")}
+                      className={cn("ff-report-month-bar-column w-full rounded-t transition-all", isCur ? "is-current" : m.totalVolume > 0 ? "has-value" : "is-empty")}
                       style={{ height: `${Math.max(pct, m.totalVolume > 0 ? 4 : 2)}%` }}
+                      aria-label={`${m.label}: ${fmt(m.totalVolume)}`}
+                      title={`${m.label}: ${fmt(m.totalVolume)}`}
+                      role="img"
+                      tabIndex={0}
                     />
                     <span className="text-[9px] text-slate-400">{m.label.slice(0, 3)}</span>
                   </div>
