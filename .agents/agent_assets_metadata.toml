@@ -302,3 +302,17 @@ mtime_ms = 1794498751324
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/6856d999-2291-4b00-8db4-98030bbe0b5f/a4f5c107-c858-4d1f-a9ee-dac43b6ebea3"
 storage_version_token = "1794498903420848"
 content_type = "text/html"
+
+[[outputs]]
+id = "X8JgTNd4QxO5ccKa2gFo4"
+uri = "file://generated-artifacts/backoffice-reference/dashboard.jpg"
+type = "image"
+title = "FactorFlux — verified signed-in dashboard"
+description = "Authenticated Chromium capture using actual FactorFlux data and the corrected shared navy/glass material."
+logical_id = "d7ff06cf-32d3-4978-9ff2-16e62d143bcc"
+content_hash = "sha256:15675bfa4cce61648db563e5b2889f6dc229e1615292a09e20e671f2e98e3b28"
+size = 96630
+mtime_ms = 1796166926867
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d7ff06cf-32d3-4978-9ff2-16e62d143bcc/c9b64ad9-c4d1-4d61-bd7b-cd17102498d0"
+storage_version_token = "1796167071936893"
+content_type = "image/jpeg"

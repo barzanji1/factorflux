@@ -142,50 +142,37 @@ test("legacy neutral table text adapts only inside staff pages and portals, neve
   assert.ok(dark.every(node => !node.selector.includes("347d69")));
 });
 
-test("financial dashboard neutrals are tokenized without changing light values or shadow measurements", async () => {
-  const root = await compile(
-    [
-      ".ff-financial-dashboard-shell .ff-neu-kpi-arrow {",
-      "  background: #f3f8f8;",
-      "  box-shadow: 0 3px 10px rgba(20, 46, 55, .067), inset 0 0 0 1px #dce9e9;",
-      "}",
-    ].join("\n"),
-    "/workspace/client/src/styles/ff-financial-dashboard.css",
-  );
-  const arrow = rule(root, ".ff-financial-dashboard-shell .ff-neu-kpi-arrow");
-  const lightTokens = rule(root, ":root");
-  const darkTokens = rule(root, ':root[data-theme="dark"], .dark');
-  const backgroundName = declaration(arrow, "background").value.match(/^var\(([^)]+)\)$/)[1];
-  const shadowValue = declaration(arrow, "box-shadow").value;
-  const shadowNames = [...shadowValue.matchAll(/var\((--ff-darkable-shadow-[^)]+)\)/g)].map(match => match[1]);
-
-  assert.equal(customProperty(lightTokens, backgroundName), "#f3f8f8");
-  assert.match(customProperty(darkTokens, backgroundName), /#242424/);
-  assert.match(shadowValue, /0 3px 10px var\(/);
-  assert.match(shadowValue, /inset 0 0 0 1px var\(/);
-  assert.deepEqual(shadowNames.map(name => customProperty(lightTokens, name)), [
-    "rgba(20, 46, 55, .067)",
-    "#dce9e9",
-  ]);
-  assert.deepEqual(shadowNames.map(name => customProperty(darkTokens, name)), [
-    "rgba(0,0,0,.067)",
-    "rgba(255,255,255,0.05)",
-  ]);
-});
-
-test("financial dashboard dark aliases set workspace, surface, ink, muted text and border while retaining teal", async () => {
+test("staff BackOffice owns one navy material regardless of the saved consumer theme", async () => {
   const stylesheet = fs.readFileSync(
     path.join(__dirname, "../ff-financial-dashboard.css"),
     "utf8",
   );
   const root = await compile(stylesheet, "/workspace/client/src/styles/ff-financial-dashboard.css");
-  const darkAliases = rule(root, ':is(:root[data-theme="dark"], .dark) .ff-financial-dashboard-shell');
-  const lightAliases = rule(root, ".ff-financial-dashboard-shell");
+  let tokens;
+  root.walkRules(candidate => {
+    if (candidate.selectors.some(selector => selector.startsWith(":root .ff-financial-dashboard-shell.ff-institutional-root"))) tokens = candidate;
+  });
+  assert.ok(tokens, "Canonical scoped token rule is present");
+  assert.equal(customProperty(tokens, "--ff-backoffice-bg"), "#081a2b");
+  assert.equal(customProperty(tokens, "--ff-backoffice-panel"), "#10243a");
+  assert.equal(customProperty(tokens, "--ff-backoffice-ink"), "#e5edf6");
+  assert.equal(customProperty(tokens, "--ff-backoffice-cyan"), "#54d3d2");
+  assert.doesNotMatch(stylesheet, /:root\[data-theme="light"\].*ff-financial-dashboard-shell/s);
+  assert.match(stylesheet, /--ff-institutional-workspace:\s*var\(--ff-backoffice-bg\)/);
+});
 
-  assert.equal(customProperty(darkAliases, "--ff-financial-workspace"), "#0d0d0d");
-  assert.equal(customProperty(darkAliases, "--ff-financial-porcelain"), "#1a1a1a");
-  assert.equal(customProperty(darkAliases, "--ff-financial-charcoal"), "#e8e8e8");
-  assert.equal(customProperty(darkAliases, "--ff-financial-slate"), "#a0a0a0");
-  assert.equal(customProperty(darkAliases, "--ff-financial-border"), "#333333");
-  assert.equal(customProperty(lightAliases, "--ff-financial-teal"), "#087f87");
+test("dashboard chart order, compact search, and action copy use the canonical staff tokens", async () => {
+  const root = await compile(
+    fs.readFileSync(path.join(__dirname, "../ff-financial-dashboard.css"), "utf8"),
+    "/workspace/client/src/styles/ff-financial-dashboard.css",
+  );
+  const layout = rule(root, '.ff-financial-dashboard-shell [data-testid="financial-overview"] > .grid');
+  const search = rule(root, ".ff-financial-dashboard-shell .ff-neu-top-search");
+  let actionTitle;
+  root.walkRules(candidate => {
+    if (candidate.selectors.includes(".ff-financial-dashboard-shell .ff-action-title")) actionTitle = candidate;
+  });
+  assert.equal(declaration(layout, "grid-template-columns").value, "repeat(2, minmax(0, 1fr))");
+  assert.equal(declaration(search, "background").value, "#0c2034");
+  assert.equal(declaration(actionTitle, "color").value, "var(--ff-backoffice-ink)");
 });

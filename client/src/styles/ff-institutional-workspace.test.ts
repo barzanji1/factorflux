@@ -17,15 +17,19 @@ function customProperties(sheet: postcss.Root, selector: string) {
   return values;
 }
 
-test("authenticated materials reuse the approved dashboard palette", () => {
-  const source = customProperties(dashboard, ".ff-financial-dashboard-shell");
-  const shared = customProperties(css, ".ff-institutional-root:not(:has(.ff-neu-dashboard))");
-  for (const [name, approved] of [
-    ["navy", "navy"], ["workspace", "workspace"], ["surface", "porcelain"],
-    ["teal", "teal"], ["ink", "charcoal"], ["muted", "slate"], ["border", "border"],
-  ]) {
-    assert.equal(shared.get(`--ff-institutional-${name}`), source.get(`--ff-financial-${approved}`), name);
-  }
+test("authenticated staff palette is owned by the single midnight material", () => {
+  const tokens = new Map<string, string>();
+  dashboard.walkRules(rule => {
+    if (!rule.selectors.some(selector => selector.startsWith(":root .ff-financial-dashboard-shell.ff-institutional-root"))) return;
+    rule.walkDecls(declaration => { tokens.set(declaration.prop, declaration.value); });
+  });
+  assert.equal(tokens.get("--ff-backoffice-bg"), "#081a2b");
+  assert.equal(tokens.get("--ff-backoffice-panel"), "#10243a");
+  assert.equal(tokens.get("--ff-backoffice-cyan"), "#54d3d2");
+  assert.equal(tokens.get("--ff-institutional-workspace"), "var(--ff-backoffice-bg)");
+  assert.equal(tokens.get("--ff-institutional-surface"), "var(--ff-backoffice-panel)");
+  assert.equal(tokens.get("--ff-institutional-ink"), "var(--ff-backoffice-ink)");
+  assert.doesNotMatch(dashboard.toString(), /:root\[data-theme="light"\]/);
 });
 
 test("the shared migration layer only changes paint, not geometry or interaction", () => {
@@ -45,7 +49,10 @@ test("the shared migration layer only changes paint, not geometry or interaction
 test("all new styling is authenticated-root scoped, including selected body portals", () => {
   css.walkRules(rule => {
     for (const selector of rule.selectors) {
-      assert.ok(selector.includes(".ff-institutional-root"), selector);
+      assert.ok(
+        selector.includes(".ff-institutional-root") || selector.includes(".ff-financial-dashboard-shell"),
+        selector,
+      );
       let bodyOnly = false;
       if (selector.startsWith("body:has(")) {
         let depth = 0;
@@ -88,11 +95,11 @@ test("button and badge semantic variants remain explicit rather than inferred fr
   const html = renderToStaticMarkup(createElement("div", null,
     createElement(NeuButton, { variant: "destructive", disabled: true, type: "submit" }, "Delete"),
     createElement(NeuButton, { variant: "accent" }, "Approve"),
-    createElement(NeuBadge, { tone: "danger" }, "Blocked"),
+    createElement(NeuBadge, { tone: "warning" }, "Needs review"),
   ));
   assert.match(html, /data-ff-neu-variant="destructive"/);
   assert.match(html, /data-ff-neu-variant="accent"/);
   assert.match(html, /type="submit"/);
   assert.match(html, /disabled=""/);
-  assert.match(html, /data-ff-neu-tone="danger"/);
+  assert.match(html, /data-ff-neu-tone="warning"/);
 });

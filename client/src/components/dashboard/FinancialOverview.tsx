@@ -141,6 +141,43 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
         </NeuCard>
         <NeuCard pressed className="ff-neu-chart-card">
           <div className="mb-3 flex items-start justify-between gap-2">
+            <div><p className="ff-neu-card-kicker">Invoiced vs Collected</p><p className="ff-neu-chart-caption">Monthly volume, side by side</p></div>
+            <div className="flex items-center gap-3 pt-1 text-[10px] font-semibold text-[#7b8783]">
+              <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot invoiced" />Invoiced</span>
+              <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot collected" />Collected</span>
+            </div>
+          </div>
+          {hasValues ? (
+            <div className="h-[250px] w-full" role="img" aria-label="Monthly invoiced and collected amounts shown as area lines">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={plotData} margin={{ top: 12, right: 4, left: 0, bottom: 2 }}>
+                  <defs>
+                    <linearGradient id={`${chartId}-invoiced`} x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#9ab3c4" stopOpacity={0.24} />
+                      <stop offset="95%" stopColor="#9ab3c4" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id={`${chartId}-collected`} x1="0" x2="0" y1="0" y2="1">
+                      <stop offset="0%" stopColor="#4fd1c5" stopOpacity={0.32} />
+                      <stop offset="95%" stopColor="#4fd1c5" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="#8c9995" strokeOpacity={0.18} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#888", fontSize: 11 }} dy={8} />
+                  <YAxis tickFormatter={value => compactCurrency.format(Number(value))} tickLine={false} axisLine={false} width={54} tick={{ fill: "#888", fontSize: 10 }} />
+                  <Tooltip
+                    formatter={(value, name) => [currency.format(Number(value)), name === "invoiced" ? "Invoiced" : "Collected"]}
+                    labelStyle={{ color: "var(--ff-chart-ink)", fontWeight: 700 }}
+                    contentStyle={{ border: "1px solid var(--ff-chart-border)", borderRadius: 10, background: "var(--ff-chart-tooltip)", color: "var(--ff-chart-ink)", boxShadow: "0 12px 28px rgba(2, 12, 27, .28)" }}
+                  />
+                  <Area type="monotone" dataKey="invoiced" stroke="#9ab3c4" strokeWidth={2.25} fill={`url(#${chartId}-invoiced)`} isAnimationActive={!reducedMotion} animationDuration={650} />
+                  <Area type="monotone" dataKey="collected" stroke="#54d3d2" strokeWidth={2.5} fill={`url(#${chartId}-collected)`} isAnimationActive={!reducedMotion} animationDuration={650} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          ) : <p className="ff-neu-chart-empty">No monthly financial history to display yet.</p>}
+        </NeuCard>
+        <NeuCard pressed className="ff-neu-chart-card">
+          <div className="mb-3 flex items-start justify-between gap-2">
             <div>
               <p className="ff-neu-card-kicker">Invoiced vs collected activity</p>
               <p className="ff-neu-chart-caption">Separate invoice-date and payment-date volumes · not outstanding or collection rate</p>
@@ -188,43 +225,6 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
             <p className="ff-neu-chart-empty">No monthly activity volumes are available to compare.</p>
           )}
           {activityMixAvailable && <p className="ff-neu-chart-caption ff-neu-donut-basis">Invoiced activity {currency.format(totals.invoiced)} + collected activity {currency.format(totals.collected)} = {currency.format(activityTotal)} combined activity</p>}
-        </NeuCard>
-        <NeuCard pressed className="ff-neu-chart-card">
-          <div className="mb-3 flex items-start justify-between gap-2">
-            <div><p className="ff-neu-card-kicker">Invoiced vs Collected</p><p className="ff-neu-chart-caption">Monthly volume, side by side</p></div>
-            <div className="flex items-center gap-3 pt-1 text-[10px] font-semibold text-[#7b8783]">
-              <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot invoiced" />Invoiced</span>
-              <span className="flex items-center gap-1.5"><i className="ff-neu-legend-dot collected" />Collected</span>
-            </div>
-          </div>
-          {hasValues ? (
-            <div className="h-[250px] w-full" role="img" aria-label="Monthly invoiced and collected amounts shown as area lines">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={plotData} margin={{ top: 12, right: 4, left: 0, bottom: 2 }}>
-                  <defs>
-                    <linearGradient id={`${chartId}-invoiced`} x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#9b8be8" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#9b8be8" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id={`${chartId}-collected`} x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#4fd1c5" stopOpacity={0.32} />
-                      <stop offset="95%" stopColor="#4fd1c5" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="#8c9995" strokeOpacity={0.18} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "#888", fontSize: 11 }} dy={8} />
-                  <YAxis tickFormatter={value => compactCurrency.format(Number(value))} tickLine={false} axisLine={false} width={54} tick={{ fill: "#888", fontSize: 10 }} />
-                  <Tooltip
-                    formatter={(value, name) => [currency.format(Number(value)), name === "invoiced" ? "Invoiced" : "Collected"]}
-                    labelStyle={{ color: "var(--ff-chart-ink)", fontWeight: 700 }}
-                    contentStyle={{ border: "1px solid var(--ff-chart-border)", borderRadius: 10, background: "var(--ff-chart-tooltip)", color: "var(--ff-chart-ink)", boxShadow: "0 12px 28px rgba(2, 12, 27, .28)" }}
-                  />
-                  <Area type="monotone" dataKey="invoiced" stroke="#9b8be8" strokeWidth={2.25} fill={`url(#${chartId}-invoiced)`} isAnimationActive={!reducedMotion} animationDuration={650} />
-                  <Area type="monotone" dataKey="collected" stroke="#42c7c1" strokeWidth={2.5} fill={`url(#${chartId}-collected)`} isAnimationActive={!reducedMotion} animationDuration={650} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          ) : <p className="ff-neu-chart-empty">No monthly financial history to display yet.</p>}
         </NeuCard>
       </div>
     </section>
@@ -285,10 +285,10 @@ export function FinancialSummary({ data, isLoading, error, onRetry, agentName, c
           error ? <NeuNotice severity="block" role="alert" className="flex items-center justify-between gap-3"><span>Financial summary could not be loaded.</span><NeuButton onClick={onRetry} className="!min-h-9 !px-3"><RotateCcw className="h-4 w-4" /> Retry</NeuButton></NeuNotice> :
           data && metricCards ? <KpiCarousel items={metricCards} speedPixelsPerSecond={30} /> : null}
       </section>
-      {children}
       {isLoading && <FinancialChartsLoading />}
       {data && <FinancialCharts months={data.months} />}
       {error && !isLoading && <section className="mt-7" role="status"><p className="ff-neu-eyebrow">Financial Overview</p><p className="mt-2 text-sm text-[#8a6558]">Financial charts are unavailable until the summary can be loaded.</p></section>}
+      {children}
     </>
   );
 }

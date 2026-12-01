@@ -1,32 +1,5 @@
-/* Local opt-in overrides: legacy Win95 normalization otherwise flattens shared Neu components. */
-[data-insights-entity][data-insights-entity][data-insights-entity] .insight-chart {
-  border: 0 !important;
-  border-radius: 16px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border, #dfe5e8), inset 0 2px 5px rgba(20, 46, 55, .045) !important;
-}
-[data-insights-entity][data-insights-entity][data-insights-entity] .insight-stat {
-  border: 0 !important;
-  border-radius: 16px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  box-shadow: var(--ff-institutional-shadow, -4px -4px 8px #fff, 4px 4px 8px #c8c8c8) !important;
-}
-[data-insights-entity][data-insights-entity][data-insights-entity] .insight-number {
-  color: var(--ff-institutional-teal, #27aab8) !important;
-  font-size: 28px !important;
-  font-weight: 700 !important;
-  line-height: 1.2 !important;
-}
+/* Keep the insights module dense; material is shared with the staff shell. */
 main:has([data-insights-entity]) :is(.gap-6, .gap-8) { gap: 1rem; }
 main:has([data-insights-entity]) :is(.space-y-6, .space-y-8) > :not([hidden]) ~ :not([hidden]) {
   margin-top: 1rem;
-}
-[data-table-pagination][data-table-pagination][data-table-pagination] button {
-  border: 0 !important;
-  border-radius: 12px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  box-shadow: 0 2px 5px rgba(22, 48, 58, .06), inset 0 0 0 1px var(--ff-institutional-border, #dfe5e8) !important;
-}
-[data-table-pagination][data-table-pagination][data-table-pagination] button:active:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border, #dfe5e8) !important;
 }
