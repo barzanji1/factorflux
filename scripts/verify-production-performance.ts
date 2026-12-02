@@ -12,6 +12,25 @@ const app = express();
 const timings: Array<{ endpoint: string; status: number; milliseconds: number; bytes: number }> = [];
 const measured = new Set(["/api/clients", "/api/brokers", "/api/invoices", "/api/documents", "/api/tasks", "/api/expenses"]);
 app.use(compression());
+// Optional read-only comparison with the exact currently published frontend.
+// Only public HTML/assets come from this origin; /api ALWAYS uses development.
+// This is a finite verification process, never an application runtime setting.
+const publishedOrigin = process.env.VERIFY_PUBLISHED_ASSET_ORIGIN
+  ? new URL(process.env.VERIFY_PUBLISHED_ASSET_ORIGIN).origin : null;
+if (publishedOrigin && !publishedOrigin.startsWith("https://")) throw new Error("Published asset comparison requires HTTPS");
+const publishedAssets = new Map<string, { status: number; type: string; body: Buffer }>();
+if (publishedOrigin) app.get("/assets/*", async (req, res) => {
+  try {
+    let asset = publishedAssets.get(req.path);
+    if (!asset) {
+      const response = await fetch(new URL(req.path, publishedOrigin));
+      asset = { status: response.status, type: response.headers.get("content-type") || "application/octet-stream",
+        body: Buffer.from(await response.arrayBuffer()) };
+      publishedAssets.set(req.path, asset);
+    }
+    res.status(asset.status).type(asset.type).send(asset.body);
+  } catch { res.status(502).send("Published asset comparison unavailable"); }
+});
 serveStaticAssets(app);
 app.use("/api", async (req, res) => {
   const start = performance.now();
@@ -46,7 +65,12 @@ app.use("/api", async (req, res) => {
     res.status(502).json({ message: "Production verification upstream unavailable" });
   }
 });
-serveStatic(app);
+if (publishedOrigin) {
+  const response = await fetch(new URL("/login", publishedOrigin));
+  if (!response.ok) throw new Error("Published HTML comparison unavailable");
+  const html = await response.text();
+  app.get("*", (_req, res) => res.type("html").send(html));
+} else serveStatic(app);
 const server = app.listen(0, "0.0.0.0");
 await new Promise<void>(resolve => server.once("listening", resolve));
 const port = (server.address() as { port: number }).port;

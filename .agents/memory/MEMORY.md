@@ -64,6 +64,7 @@
 - [Login entry policy](login-transition-boundary.md) — no fullscreen success ripple or cloned-card overlay; show login directly and prepare the destination before navigation.
 - [Login sizing feedback](login-sizing-feedback.md) — smaller means a real proportional reduction, not only recentering or retaining a superseded pixel target.
 - [Navigation loading continuity](navigation-loading-policy.md) — prevent large gray placeholder flashes; preserve recognizable page structure and test pending frames during real sidebar clicks.
+- [Navigation release parity](navigation-release-parity.md) — compare served asset versions before another workaround; fresh no-cache HTML can still point to an older published frontend.
 - [Performance audit safety](performance-audit-safety.md) — verify implicit JSX/build usage before deleting code; report complete route startup separately from whole-site bundle size.
 - [Contractor payroll](contractor-payroll-policy.md) — 1099-only Pay Statements; admin-run payroll, own-statement rates visible, immutable issuance and audited corrections.
 - [Broker Portal access](broker-portal-access-policy.md) — self-registration requires a verified, uniquely matching existing contact email; company names never authorize access.
