@@ -344,3 +344,31 @@ mtime_ms = 1796170593703
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f39d2a18-75be-487c-9591-bba2c46a1bfe/24c51d90-9de9-475c-ae63-8730c640e43b"
 storage_version_token = "1796170688911604"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "GYUog_jPnHpodgR678Y9H"
+uri = "file://generated-artifacts/legacy-ui-cleanup/interactive-time-clock-open.jpg"
+type = "image"
+title = "Updated Time Clock"
+description = "Verified navy surfaces, readable text, and the restored primary action styling."
+logical_id = "de315f91-0f90-4c4f-a61b-71eab0448ac5"
+content_hash = "sha256:5da46768333343f2e9732ed5db9fdd816f22325c3ed19f687eb8c4e382ebdabb"
+size = 106910
+mtime_ms = 1796174983916
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/de315f91-0f90-4c4f-a61b-71eab0448ac5/4782c540-e610-4b83-9bf7-d7983d6bf899"
+storage_version_token = "1796175102993498"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "VUtlhSMexL0RB_KVqkQ1G"
+uri = "file://generated-artifacts/legacy-ui-cleanup/state-create-invoice.jpg"
+type = "image"
+title = "Updated Create Invoice"
+description = "Verified the invoice dialog, upload panel, fields, buttons, and close control without submitting an invoice."
+logical_id = "73752e63-e3e9-4b09-a92b-a5b24edb6335"
+content_hash = "sha256:6e76e8c6e01dc74fd27bf029fb435ed31a046dc1dfcb8b523191d1927a474d09"
+size = 93546
+mtime_ms = 1796174976688
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/73752e63-e3e9-4b09-a92b-a5b24edb6335/f20ea9d8-a5df-4f68-8c6c-35e0c8e417db"
+storage_version_token = "1796175103757538"
+content_type = "image/jpeg"

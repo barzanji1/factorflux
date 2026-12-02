@@ -227,9 +227,8 @@ function StageCard({
           </div>
 
           {/* Step number */}
-          <div className={cn(
+          <div data-ff-surface="step" data-ff-state={stage.enabled ? "active" : "pending"} className={cn(
              "ff-workflow-stage-number flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
-             stage.enabled ? "" : "opacity-50",
           )}>
             {stage.enabled ? enabledSeq : <EyeOff className="h-3 w-3" />}
           </div>

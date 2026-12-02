@@ -162,7 +162,7 @@ export default function TimeClock() {
           aria-expanded={open}
           data-testid="time-clock-trigger"
           data-clocked-in={isClockedIn}
-          className={`ff-time-clock-trigger relative h-10 min-h-10 gap-2 rounded-xl px-3 text-[#53605b] ${isClockedIn ? "is-active" : ""}`}
+          className="ff-time-clock-trigger relative h-10 min-h-10 gap-2 rounded-xl px-3"
         >
           <Clock3 className="h-[17px] w-[17px] shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap text-xs font-semibold">
@@ -181,18 +181,18 @@ export default function TimeClock() {
         collisionPadding={12}
         className="ff-time-clock-popover w-[min(370px,calc(100vw-24px))] max-h-[min(680px,calc(100dvh-24px))] overflow-y-auto border-0 bg-transparent p-0 shadow-none"
       >
-        <Card className="ff-time-clock-card rounded-2xl p-4 sm:p-[18px]">
+        <Card className="p-4 sm:p-[18px]">
           <header className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <p className="ff-time-clock-eyebrow">Your shift</p>
-              <h2 id={titleId} className="mt-1 text-[17px] font-semibold tracking-[-.03em] text-[#394541]">
+              <h2 id={titleId} className="mt-1 text-[17px] font-semibold tracking-[-.03em] text-[var(--ff-backoffice-ink)]">
                 Time clock
               </h2>
             </div>
             <span className={`ff-time-clock-indicator ${isClockedIn ? "is-on" : ""}`} aria-hidden="true" />
           </header>
 
-          <section className="ff-time-clock-summary mt-4" data-testid="time-clock-status" aria-live="polite">
+          <section className="ff-time-clock-summary mt-4" data-ff-surface="card" data-testid="time-clock-status" aria-live="polite">
             {isLoading ? (
               <div className="space-y-2" aria-label="Loading time clock status">
                 <div className="ff-time-clock-skeleton h-4 w-32" />
@@ -201,12 +201,12 @@ export default function TimeClock() {
             ) : isError ? (
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-[#9a6252]">Time clock unavailable</p>
-                  <p className="mt-1 text-xs text-[#8b9691]">{error instanceof Error ? error.message : "Try again in a moment."}</p>
+                  <p className="text-sm font-semibold text-[var(--ff-backoffice-danger)]">Time clock unavailable</p>
+                  <p className="mt-1 text-xs text-[var(--ff-backoffice-muted)]">{error instanceof Error ? error.message : "Try again in a moment."}</p>
                 </div>
                 <Button
                   type="button"
-              variant="ghost"
+              variant="accent"
                   aria-label="Retry time clock status"
                   onClick={() => refetch()}
                   disabled={isFetching}
@@ -219,25 +219,25 @@ export default function TimeClock() {
               <>
                 <div className="flex min-w-0 items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-[#48534f]">
+                    <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">
                       {isClockedIn ? "Clocked In" : "Clocked Out"}
                       {isClockedIn && timeStatus?.currentEntry && (
-                        <span className="font-normal text-[#87928d]"> since {formatClockTime(new Date(timeStatus.currentEntry.clockInTime))}</span>
+                        <span className="font-normal text-[var(--ff-backoffice-muted)]"> since {formatClockTime(new Date(timeStatus.currentEntry.clockInTime))}</span>
                       )}
                     </p>
-                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[#8a9690]" data-testid="time-clock-live">
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--ff-backoffice-muted)]" data-testid="time-clock-live">
                       Local time · {formatClockTime(currentTime)}
                     </p>
                   </div>
                   {isClockedIn && (
-                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-[#168f99]">
+                    <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-[var(--ff-backoffice-success)]">
                       {activeDuration}
                     </span>
                   )}
                 </div>
                 <div className="ff-time-clock-total mt-3 flex items-center justify-between">
-                  <span className="text-[11px] font-medium text-[#87928d]">Today</span>
-                  <span className="font-mono text-[12px] font-semibold tabular-nums text-[#53605b]" data-testid="time-clock-total">
+                  <span className="text-[11px] font-medium text-[var(--ff-backoffice-muted)]">Today</span>
+                  <span className="font-mono text-[12px] font-semibold tabular-nums text-[var(--ff-backoffice-ink)]" data-testid="time-clock-total">
                     {timeStatus?.todayHours?.toFixed(2) ?? "0.00"} hrs
                   </span>
                 </div>
@@ -264,24 +264,24 @@ export default function TimeClock() {
           {isError ? (
             <Button
               type="button"
-                  variant="ghost"
+              variant="accent"
               onClick={() => refetch()}
               disabled={isFetching || isSubmitting}
               data-testid="time-clock-action"
               data-clock-action="retry"
-              className="ff-time-clock-action mt-3 w-full !min-h-11 !rounded-xl !text-white"
+              className="ff-time-clock-action mt-3 w-full !min-h-11"
             >
               {isFetching ? "Retrying…" : "Retry status"}
             </Button>
           ) : (
             <Button
               type="button"
-              variant="ghost"
+              variant={isClockedIn ? "secondary" : "accent"}
               onClick={clockAction}
               disabled={!userId || isLoading || isError || isSubmitting}
               data-testid="time-clock-action"
               data-clock-action={isClockedIn ? "clock-out" : "clock-in"}
-              className="ff-time-clock-action mt-3 w-full !min-h-11 !rounded-xl !text-white"
+              className="ff-time-clock-action mt-3 w-full !min-h-11"
             >
               {isSubmitting ? "Updating…" : isClockedIn ? (
                 <><Square className="h-3.5 w-3.5" />Clock Out</>
@@ -294,7 +294,7 @@ export default function TimeClock() {
           <section className="mt-5" aria-label="Today's time entries">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="ff-time-clock-eyebrow">Recent today</h3>
-              <span className="text-[10px] text-[#9aa39f]">Latest 3</span>
+              <span className="text-[10px] text-[var(--ff-backoffice-muted)]">Latest 3</span>
             </div>
             {isLoading ? (
               <div className="space-y-2" aria-label="Loading recent entries">
@@ -302,19 +302,19 @@ export default function TimeClock() {
                 <div className="ff-time-clock-entry-skeleton" />
               </div>
             ) : isError ? (
-              <p className="py-3 text-xs text-[#8b9691]">Entries will appear when status is available.</p>
+              <p className="py-3 text-xs text-[var(--ff-backoffice-muted)]">Entries will appear when status is available.</p>
             ) : entries.length ? (
               <ul className="space-y-1.5">
                 {entries.map(entry => (
                   <li key={entry.id} data-testid="time-clock-recent-entry" className="ff-time-clock-entry">
                     <span className="min-w-0">
-                      <span className="font-mono text-[11px] tabular-nums text-[#58645f]">{formatClockTime(new Date(entry.clockInTime))}</span>
-                      <span className="mx-1.5 text-[#b0b8b4]">→</span>
-                      <span className="font-mono text-[11px] tabular-nums text-[#87928d]">
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ff-backoffice-copy)]">{formatClockTime(new Date(entry.clockInTime))}</span>
+                      <span className="mx-1.5 text-[var(--ff-backoffice-muted)]">→</span>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--ff-backoffice-muted)]">
                         {entry.clockOutTime ? formatClockTime(new Date(entry.clockOutTime)) : "In progress"}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#87928d]">
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ff-backoffice-muted)]">
                       {formatEntryDuration(entry, currentTime)}
                     </span>
                   </li>

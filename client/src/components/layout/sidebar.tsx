@@ -358,8 +358,8 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
       <div className="ff-neu-sidebar-brand">
         <FactorFluxLogo markSrc="/images/ff-logo-emboss.png" showWordmark={expanded} />
         {expanded && <div className="min-w-0 pl-11">
-          <p className="truncate text-[10px] text-[#747e7a]">Freight Factoring OS</p>
-          <p className="truncate text-[8px] font-semibold uppercase tracking-[0.08em] text-[#87918d]">Trucking Pros Financial</p>
+          <p className="truncate text-[10px] text-[var(--ff-backoffice-muted)]">Freight Factoring OS</p>
+          <p className="truncate text-[8px] font-semibold uppercase tracking-[0.08em] text-[var(--ff-backoffice-muted)]">Trucking Pros Financial</p>
         </div>}
       </div>
 
@@ -370,7 +370,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
             <img
               src={user.profileImageUrl}
               alt={`${user.firstName} ${user.lastName}`}
-              className="h-7 w-7 shrink-0 rounded-full border border-[#808080] object-cover"
+              className="h-7 w-7 shrink-0 rounded-full border border-[var(--ff-backoffice-line-strong)] object-cover"
             />
           ) : (
               <div className="ff-neu-sidebar-initials">
@@ -378,14 +378,14 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
             </div>
           )}
           {expanded && <div className="min-w-0 flex-1">
-             <p className="truncate text-[12px] font-semibold text-[#1a1a1a] leading-none">
+              <p className="truncate text-[12px] font-semibold text-[var(--ff-backoffice-ink)] leading-none">
               {user.firstName} {user.lastName}
             </p>
-             <p className="truncate text-[10px] text-[#444] mt-0.5">
+              <p className="truncate text-[10px] text-[var(--ff-backoffice-muted)] mt-0.5">
               {user.jobTitle || "Employee"}
             </p>
           </div>}
-          {expanded && <div className="h-2 w-2 shrink-0 rounded-full bg-[#27aab8]" />}
+          {expanded && <div className="h-2 w-2 shrink-0 rounded-full bg-[var(--ff-backoffice-cyan)]" />}
         </div>
       </div>
 
@@ -431,16 +431,10 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
                       className={cn(
                           "ff-neu-sidebar-button group flex min-h-10 w-full items-center gap-2 text-left transition-colors duration-100",
                           expanded ? "px-3 py-2" : "justify-center px-1 py-2",
-                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]",
-                        active
-                           ? "text-[#1a1a1a]"
-                           : "text-[#1f1f1f]"
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ff-backoffice-cyan)]",
                       )}
                     >
-                      {pendingPath === item.href ? <RotateCcw className="h-[14px] w-[14px] shrink-0 animate-spin" aria-label="Opening page" /> : <Icon className={cn(
-                        "h-[14px] w-[14px] shrink-0 transition-colors",
-                         active ? "text-[#087c8d]" : "text-[#454545] group-hover:text-[#087c8d]"
-                      )} />}
+                       {pendingPath === item.href ? <RotateCcw className="h-[14px] w-[14px] shrink-0 animate-spin" aria-label="Opening page" /> : <Icon className="h-[14px] w-[14px] shrink-0 transition-colors" />}
                        {expanded && <span className="truncate text-[13px] font-semibold leading-none tracking-[-0.01em]">
                         {item.name}
                       </span>}
@@ -488,10 +482,10 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
         </button>
         {expanded && <div className="mt-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-             <div className="h-1.5 w-1.5 rounded-full bg-[#098b9f]" />
-             <span className="text-[9.5px] text-[#444]">Systems nominal</span>
+              <div className="h-1.5 w-1.5 rounded-full bg-[var(--ff-backoffice-success)]" />
+              <span className="text-[9.5px] text-[var(--ff-backoffice-muted)]">Systems nominal</span>
           </div>
-           <span className="text-[9.5px] font-mono text-[#444]">v2.0</span>
+            <span className="text-[9.5px] font-mono text-[var(--ff-backoffice-muted)]">v2.0</span>
         </div>}
       </div>
     </aside>

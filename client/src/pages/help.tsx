@@ -887,7 +887,7 @@ export default function HelpPage() {
         <section className="rounded-[28px] bg-[#e0e0e0] p-5 shadow-[-7px_-7px_16px_#ffffff,7px_7px_16px_#b8b8b8] sm:p-7">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#27aab8] text-white shadow-[-5px_-5px_12px_#ffffff,5px_5px_12px_#b8b8b8]">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#27aab8] text-white">
                 <HelpCircle className="h-8 w-8" />
               </div>
 

@@ -137,12 +137,16 @@ test("legacy neutral table text adapts only inside staff pages and portals, neve
     "/workspace/client/src/index.css",
   );
   assert.equal(declaration(rule(root, ".text-\\[\\#394541\\]"), "color").value, "#394541");
-  const dark = root.nodes.filter(node => node.type === "rule" && node.selector.includes('data-theme="dark"'));
+  const dark = [];
+  root.walkRules(node => {
+    if (node.selector.includes('data-theme="dark"')) dark.push(node);
+  });
   assert.equal(dark.length, 2);
   assert.match(dark[0].selector, /\.ff-institutional-root/);
   assert.match(dark[0].selector, /role="dialog"/);
-  assert.equal(declaration(dark[0], "color").value, "var(--ff-text-0)");
-  assert.equal(declaration(dark[1], "color").value, "var(--ff-text-1)");
+  assert.equal(declaration(dark[0], "color").value, "var(--ff-backoffice-ink, var(--ff-text-0))");
+  assert.equal(declaration(dark[1], "color").value, "var(--ff-backoffice-muted, var(--ff-text-1))");
+  assert.ok(dark.every(node => node.parent.name === "media" && node.parent.params === "screen"));
   assert.ok(dark.every(node => !node.selector.includes("347d69")));
 });
 
@@ -184,4 +188,20 @@ test("dashboard chart order, compact search, and action copy use the canonical s
   assert.equal(declaration(layout, "grid-template-columns").value, "repeat(2, minmax(0, 1fr))");
   assert.match(declaration(field, "background").value, /var\(--ff-control-field/);
   assert.equal(declaration(actionTitle, "color").value, "var(--ff-backoffice-ink)");
+});
+
+test("legacy dark inks remain readable in either staff theme without recoloring accents or print", async () => {
+  const root = await compile(String.raw`
+    .text-\[\#263f48\] { color: #263f48; }
+    .text-\[\#087f8e\] { color: #087f8e; }
+  `, "/workspace/client/src/index.css");
+  const staffRules = [];
+  root.walkRules(candidate => {
+    if (candidate.selector?.includes(":root:has(.ff-neu-sidebar)")) staffRules.push(candidate);
+  });
+  assert.equal(staffRules.length, 1);
+  assert.equal(staffRules[0].parent.name, "media");
+  assert.equal(staffRules[0].parent.params, "screen");
+  assert.match(declaration(staffRules[0], "color").value, /--ff-backoffice-ink/);
+  assert.doesNotMatch(staffRules[0].selector, /087f8e/);
 });

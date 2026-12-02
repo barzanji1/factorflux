@@ -57,7 +57,7 @@ export function LoadTypeToggleGroup({
 }) {
   const selected = displayLoadType(value);
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Load type">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Load type" data-ff-control="segmented">
       {LOAD_TYPES.map((type) => {
         const active = selected === type;
         return (

@@ -27,8 +27,8 @@ type ModalButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 function Button({ variant = "default", className, ...props }: ModalButtonProps) {
   return (
     <NeuButton
-      variant={variant === "accent" ? "accent" : "default"}
-      className={cn(variant === "ghost" && "text-[#666666]", className)}
+      variant={variant === "accent" ? "accent" : variant}
+      className={className}
       {...props}
     />
   );
@@ -124,19 +124,20 @@ function PaperworkDropzone({
       onDragOver={event => { event.preventDefault(); setDragging(true); }}
       onDragLeave={() => setDragging(false)}
       onDrop={event => { event.preventDefault(); setDragging(false); void (async () => { for (const file of Array.from(event.dataTransfer.files)) await validate(file); })(); }}
-      className={cn("rounded-xl border border-dashed p-3 transition-colors shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#ffffff]", dragging ? "border-[#27aab8] bg-[#d8eeee] ring-2 ring-[#27aab8]" : files.length ? "border-emerald-400" : "border-[#aaa] hover:border-[#27aab8]")}
+      data-ff-upload-state={dragging ? "dragging" : files.length ? "complete" : undefined}
+      className="rounded-xl border border-dashed p-3 transition-colors"
     >
       <input ref={inputRef} type="file" multiple className="hidden" accept="application/pdf,.pdf" onClick={event => event.stopPropagation()} onChange={event => {
         const selected = Array.from(event.target.files ?? []);
         void (async () => { for (const file of selected) await validate(file); })();
         event.currentTarget.value = "";
       }} />
-      <div className="mb-2 flex items-center gap-2.5"><Upload className="h-5 w-5 text-slate-500" /><span className="text-xs font-medium">{label}{required && <span data-required-mark> *</span>} · Add PDFs</span></div>
+      <div className="mb-2 flex items-center gap-2.5"><Upload className="h-5 w-5 text-[var(--ff-backoffice-muted)]" /><span className="text-xs font-medium">{label}{required && <span data-required-mark> *</span>} · Add PDFs</span></div>
       {files.map((file, index) => (
         <div key={index} className="flex items-center gap-2 py-1">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-          <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{file.name}</p><p className="text-[11px] text-slate-500">{formatFileSize(file.size)}</p></div>
-          <button type="button" aria-label={`Remove ${file.name}`} className="rounded p-1 text-slate-500 hover:bg-white" onClick={event => { event.stopPropagation(); onRemove(index); }}><X className="h-4 w-4" /></button>
+           <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{file.name}</p><p className="text-[11px] text-[var(--ff-backoffice-muted)]">{formatFileSize(file.size)}</p></div>
+           <button type="button" aria-label={`Remove ${file.name}`} className="rounded p-1 text-[var(--ff-backoffice-muted)]" onClick={event => { event.stopPropagation(); onRemove(index); }}><X className="h-4 w-4" /></button>
         </div>
       ))}
     </div>
@@ -159,7 +160,7 @@ function SearchSelect<T extends { id: number; name: string }>({
     <div className="relative space-y-1.5">
       <Label>{label}{required && <span data-required-mark> *</span>}</Label>
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ff-backoffice-muted)]" />
         <Input
           value={open ? query : selected?.name ?? ""}
           placeholder={placeholder}
@@ -169,7 +170,7 @@ function SearchSelect<T extends { id: number; name: string }>({
         />
         {selected && !open && (
           <button type="button" aria-label={`Clear ${label}`} onClick={() => setOpen(true)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700">
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ff-backoffice-muted)]">
             <X className="h-4 w-4" />
           </button>
         )}
@@ -179,11 +180,11 @@ function SearchSelect<T extends { id: number; name: string }>({
           {filtered.length ? filtered.map(item => (
             <button key={item.id} type="button"
               onClick={() => { onSelect(item); setOpen(false); setQuery(""); }}
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm">
               <span className="font-medium">{item.name}</span>
-              <span className="text-xs capitalize text-slate-400">{(item as any).status ?? ""}</span>
+              <span className="text-xs capitalize text-[var(--ff-backoffice-muted)]">{(item as any).status ?? ""}</span>
             </button>
-          )) : <p className="px-3 py-4 text-center text-xs text-slate-500">No matches found</p>}
+          )) : <p className="px-3 py-4 text-center text-xs text-[var(--ff-backoffice-muted)]">No matches found</p>}
         </div>
       )}
     </div>
@@ -198,16 +199,16 @@ function StatusPanel({ kind, record }: { kind: "carrier" | "broker"; record?: Ca
   return (
       <NeuCard className="rounded-2xl p-4">
       <div className="mb-4 flex items-center gap-2">
-        <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl", isCarrier ? "bg-blue-100 text-blue-700" : "bg-violet-100 text-violet-700")}>
+        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]">
           {isCarrier ? <Truck className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
         </div>
         <div>
           <p className="text-sm font-semibold">{isCarrier ? "Carrier Status" : "Broker Status"}</p>
-          <p className="text-xs text-slate-500">Selection review</p>
+          <p className="text-xs text-[var(--ff-backoffice-muted)]">Selection review</p>
         </div>
       </div>
       {!record ? (
-        <p className="rounded-xl border border-dashed border-[#aaa] px-3 py-6 text-center text-xs text-slate-500">
+        <p className="rounded-md border border-dashed border-[var(--ff-backoffice-line-strong)] px-3 py-6 text-center text-xs text-[var(--ff-backoffice-muted)]">
           Select a {kind} to view status and messages.
         </p>
       ) : (
@@ -219,8 +220,8 @@ function StatusPanel({ kind, record }: { kind: "carrier" | "broker"; record?: Ca
             </NeuBadge>
           </div>
           {!isCarrier && (
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
-              <span className="text-xs text-slate-500">Credit grade</span>
+            <div className="flex items-center justify-between rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-3 py-2">
+              <span className="text-xs text-[var(--ff-backoffice-muted)]">Credit grade</span>
                <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", brokerRecord?.creditGrade === "A" ? "bg-emerald-100 text-emerald-700" : brokerRecord?.creditGrade === "B" ? "bg-teal-100 text-teal-700" : brokerRecord?.creditGrade === "C" ? "bg-yellow-100 text-yellow-700" : brokerRecord?.creditGrade === "D" ? "bg-orange-100 text-orange-700" : brokerRecord?.creditGrade === "F" ? "bg-red-100 text-red-700" : "bg-slate-100 text-slate-500")}>{brokerRecord?.creditGrade ?? "Not rated"}{brokerRecord?.creditScore != null && ` · ${brokerRecord.creditScore}`}</span>
             </div>
           )}
@@ -231,7 +232,7 @@ function StatusPanel({ kind, record }: { kind: "carrier" | "broker"; record?: Ca
                  : "This broker has a poor credit rating. Proceed with caution."}
              </NeuNotice>
           )}
-          <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <div className="space-y-1.5 text-xs text-[var(--ff-backoffice-muted)]">
             <p>MC#: <strong>{record.mcNumber || "Not recorded"}</strong></p>
             {isCarrier ? (
               <>
@@ -424,7 +425,7 @@ export default function CreateInvoiceModal({
     const source = ocrSources[field];
     if (!source) return null;
     return (
-      <span data-testid={`invoice-ocr-source-${field}`} className="block text-[11px] font-normal text-slate-600">
+      <span data-testid={`invoice-ocr-source-${field}`} className="block text-[11px] font-normal text-[var(--ff-backoffice-muted)]">
         Source: {source.filename} · {source.docType.replace(/_/g, " ")} · {Math.round(source.confidence <= 1 ? source.confidence * 100 : source.confidence)}% confidence
       </span>
     );
@@ -926,12 +927,12 @@ export default function CreateInvoiceModal({
         <DialogClose asChild>
           <NeuButton
             aria-label="Close"
-            className="absolute right-4 top-4 h-8 min-h-8 w-8 rounded-full p-0 text-[#666666] shadow-[-3px_-3px_7px_#ffffff,3px_3px_7px_#c1c1c1] hover:text-[#27aab8]"
+            className="absolute right-4 top-4 h-8 min-h-8 w-8 rounded-md p-0"
           >
             <X className="h-4 w-4" />
           </NeuButton>
         </DialogClose>
-        <DialogHeader className="border-b border-[#c6c6c6] px-6 py-5 pr-16">
+        <DialogHeader className="border-b border-[var(--ff-backoffice-line)] px-6 py-5 pr-16">
           <DialogTitle className="text-xl">Create Invoice</DialogTitle>
           <DialogDescription>Enter the load details. The invoice enters Pending Review unless placed on hold.</DialogDescription>
         </DialogHeader>
@@ -946,7 +947,7 @@ export default function CreateInvoiceModal({
             <section className="space-y-3" aria-labelledby="ocr-upload-heading">
               <div>
                 <h3 id="ocr-upload-heading" className="text-sm font-semibold">Staff intake · document set</h3>
-                <p className="mt-0.5 text-xs text-slate-600">Drop the rate confirmation, carrier invoice, and BOL/POD together. Up to 20 PDFs, 135MB each. Multiple files of each type are welcome. Large PDFs are compressed automatically.</p>
+                <p className="mt-0.5 text-xs text-[var(--ff-backoffice-muted)]">Drop the rate confirmation, carrier invoice, and BOL/POD together. Up to 20 PDFs, 135MB each. Multiple files of each type are welcome. Large PDFs are compressed automatically.</p>
               </div>
               <input
                 ref={ocrInputRef}
@@ -976,9 +977,10 @@ export default function CreateInvoiceModal({
                   setOcrDragActive(false);
                   void stageOcrFiles(Array.from(event.dataTransfer.files));
                 }}
+                data-ff-surface="upload"
+                data-ff-upload-state={ocrDragActive ? "dragging" : ocrFiles.length ? "complete" : undefined}
                 className={cn(
-                  "w-full rounded-2xl border border-dashed border-[#aaa] bg-[#e0e0e0] px-4 py-5 text-left text-sm text-[#333] shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#ffffff] focus:outline-none focus:ring-2 focus:ring-blue-500",
-                  ocrDragActive && "border-blue-500 bg-blue-50 ring-2 ring-blue-500",
+                  "w-full rounded-md border border-dashed px-4 py-5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ff-backoffice-cyan)]",
                 )}
               >
                 <span className="block font-semibold">Drop PDF documents here</span>
@@ -988,20 +990,20 @@ export default function CreateInvoiceModal({
                 <Button type="button" variant="accent" disabled={!ocrFiles.length || ["uploading", "queued", "processing"].includes(ocrStatus)} onClick={() => void uploadOcrBatch(ocrFiles)}>
                   {ocrStatus === "failed" || ocrDocuments.some(document => document.status === "failed") ? "Retry / reupload set" : ocrStatus === "completed" ? "Process replacement set" : "Process document set"}
                 </Button>
-                {ocrFiles.length > 0 && <span className="text-xs text-slate-600">{ocrFiles.length} PDF{ocrFiles.length === 1 ? "" : "s"} staged</span>}
+                {ocrFiles.length > 0 && <span className="text-xs text-[var(--ff-backoffice-muted)]">{ocrFiles.length} PDF{ocrFiles.length === 1 ? "" : "s"} staged</span>}
               </div>
               {ocrFiles.map(file => {
                 const document = ocrDocuments.find(item => item.filename === file.name);
                 return (
-                  <div key={`${file.name}-${file.size}-${file.lastModified}`} data-testid={document ? `invoice-ocr-document-row-${document.documentId}` : "invoice-ocr-staged-row"} className="flex min-w-0 flex-wrap items-center gap-2 border border-[#777] bg-white px-2 py-1.5 text-xs">
+                  <div key={`${file.name}-${file.size}-${file.lastModified}`} data-testid={document ? `invoice-ocr-document-row-${document.documentId}` : "invoice-ocr-staged-row"} data-ff-surface="card" className="flex min-w-0 flex-wrap items-center gap-2 px-2 py-1.5 text-xs">
                     <span className="min-w-0 flex-1 truncate font-semibold">{file.name}</span>
-                    <span className="shrink-0 text-slate-600">{document?.docType?.replace(/_/g, " ") || (document ? document.status : formatFileSize(file.size))}</span>
-                    {document?.status && <span className={cn("shrink-0", document.status === "failed" ? "text-red-700" : "text-slate-600")}>{document.status}</span>}
+                    <span className="shrink-0 text-[var(--ff-backoffice-muted)]">{document?.docType?.replace(/_/g, " ") || (document ? document.status : formatFileSize(file.size))}</span>
+                    {document?.status && <span className={cn("shrink-0", document.status === "failed" ? "text-red-700" : "text-[var(--ff-backoffice-muted)]")}>{document.status}</span>}
                     {document?.error && <span role="alert" className="basis-full text-red-700">{document.error}</span>}
                     <button
                       type="button"
                       aria-label={`Remove ${file.name}`}
-                      className="shrink-0 border border-[#777] px-1 text-black hover:bg-slate-100"
+                      className="shrink-0 rounded border border-[var(--ff-backoffice-line)] px-1 text-[var(--ff-backoffice-muted)]"
                       onClick={() => {
                         stopOcrRequest();
                         clearOcrPrefill();
@@ -1049,7 +1051,7 @@ export default function CreateInvoiceModal({
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="carrierInvoiceNumber">Carrier Invoice Number <span className="text-xs font-normal text-slate-500">(optional)</span></Label>
+                <Label htmlFor="carrierInvoiceNumber">Carrier Invoice Number <span className="text-xs font-normal text-[var(--ff-backoffice-muted)]">(optional)</span></Label>
                 <Input id="carrierInvoiceNumber" maxLength={100} value={values.carrierInvoiceNumber} onChange={e => { invalidatePreflightAcknowledgements(); setValues(v => ({ ...v, carrierInvoiceNumber: e.target.value })); }} onBlur={() => void runPreflight({}, false)} placeholder="Enter carrier's invoice number" />
                 {renderOcrSource("invoice_number")}
               </div>
@@ -1096,7 +1098,7 @@ export default function CreateInvoiceModal({
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="lumperTotal">Lumper Total <span className="text-xs font-normal text-slate-500">(optional)</span></Label>
+                <Label htmlFor="lumperTotal">Lumper Total <span className="text-xs font-normal text-[var(--ff-backoffice-muted)]">(optional)</span></Label>
                 <Input id="lumperTotal" min="0" step="0.01" type="number" value={values.lumperTotal} onChange={e => setValues(v => ({ ...v, lumperTotal: e.target.value }))} placeholder="0.00" />
                 {lumperTotalInvalid && <p role="alert" className="text-xs text-red-700">Lumper Total must be a nonnegative amount.</p>}
               </div>
@@ -1124,12 +1126,12 @@ export default function CreateInvoiceModal({
                <div className="relative space-y-1.5">
                   <Label>Broker <span data-required-mark>*</span></Label>
                  <div className="relative">
-                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ff-backoffice-muted)]" />
                     <Input className="h-11 pl-9" value={brokerOpen ? brokerSearch : broker?.name ?? ""} placeholder={brokerLoading ? "Loading broker..." : "Search brokers..."} onFocus={() => { setBrokerOpen(true); setBrokerSearch(""); }} onChange={event => { setBrokerSearch(event.target.value); setBrokerOpen(true); }} />
-                     {values.brokerId && !brokerOpen && <button type="button" aria-label="Clear Broker" onClick={() => { invalidatePreflightAcknowledgements(); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); setValues(v => ({ ...v, brokerId: "", branchId: "" })); setBrokerOpen(true); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X className="h-4 w-4" /></button>}
+                     {values.brokerId && !brokerOpen && <button type="button" aria-label="Clear Broker" onClick={() => { invalidatePreflightAcknowledgements(); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); setValues(v => ({ ...v, brokerId: "", branchId: "" })); setBrokerOpen(true); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ff-backoffice-muted)]"><X className="h-4 w-4" /></button>}
                  </div>
                   {brokerOpen && <div className="ff-create-invoice-search-popup absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border p-1" data-ff-surface="menu">
-                      {brokers.length ? brokers.map(item => <button key={item.id} type="button" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["/api/brokers", String(item.id)] }, { cancelRefetch: false }); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); const next = { ...values, brokerId: String(item.id), branchId: "" }; invalidatePreflightAcknowledgements(); setValues(next); setBrokerSearch(""); setBrokerOpen(false); void runPreflight(next, true); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span className="font-medium">{item.name}</span><span className="text-xs capitalize text-slate-400">{item.status}</span></button>) : <p className="px-3 py-4 text-center text-xs text-slate-500">No matches found</p>}
+                      {brokers.length ? brokers.map(item => <button key={item.id} type="button" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["/api/brokers", String(item.id)] }, { cancelRefetch: false }); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); const next = { ...values, brokerId: String(item.id), branchId: "" }; invalidatePreflightAcknowledgements(); setValues(next); setBrokerSearch(""); setBrokerOpen(false); void runPreflight(next, true); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm"><span className="font-medium">{item.name}</span><span className="text-xs capitalize text-[var(--ff-backoffice-muted)]">{item.status}</span></button>) : <p className="px-3 py-4 text-center text-xs text-[var(--ff-backoffice-muted)]">No matches found</p>}
                  </div>}
                </div>
               <div className="space-y-1.5">
@@ -1175,11 +1177,11 @@ export default function CreateInvoiceModal({
                 <div className="flex items-center gap-2">
                   <Checkbox id="holdForManagerReview" checked={values.holdForManagerReview}
                     onCheckedChange={checked => setValues(v => ({ ...v, holdForManagerReview: checked === true }))}
-                    className="rounded-md border-[#999] data-[state=checked]:border-[#168894] data-[state=checked]:bg-[#168894] data-[state=checked]:text-white" />
+                    className="rounded-md border-[var(--ff-backoffice-line-strong)] data-[state=checked]:border-[var(--ff-backoffice-cyan)] data-[state=checked]:bg-[var(--ff-backoffice-cyan)] data-[state=checked]:text-[var(--ff-backoffice-rail)]" />
                   <Label htmlFor="holdForManagerReview">Place on hold</Label>
                 </div>
                 {values.holdForManagerReview && (
-                  <div className="space-y-4 border-t border-[#aaa] pt-3">
+                  <div className="space-y-4 border-t border-[var(--ff-backoffice-line)] pt-3">
                     <div className="space-y-1.5">
                         <Label htmlFor="holdReason">Reason for hold <span data-required-mark>*</span></Label>
                       <Select value={values.holdReason} onValueChange={holdReason => setValues(v => ({ ...v, holdReason }))}>
@@ -1194,7 +1196,7 @@ export default function CreateInvoiceModal({
                     </div>
                     <fieldset className="space-y-2">
                       <legend className="text-sm font-medium">Held for <span data-required-mark>*</span></legend>
-                      {holdRecipientsLoading && <p role="status" className="text-xs text-slate-700">Loading current hold recipients…</p>}
+                      {holdRecipientsLoading && <p role="status" className="text-xs text-[var(--ff-backoffice-muted)]">Loading current hold recipients…</p>}
                       {holdRecipientsError && <p role="alert" className="text-xs font-medium text-red-700">Unable to load hold recipients. Close and reopen the invoice form to retry; held submission is unavailable until this list loads.</p>}
                       {!holdRecipientsLoading && !holdRecipientsError && holdRecipients.length === 0 && (
                         <p role="alert" className="text-xs text-red-700">No hold recipients are currently available.</p>
@@ -1203,10 +1205,12 @@ export default function CreateInvoiceModal({
                         {holdRecipients.map(option => {
                           const checked = values.heldFor.includes(option.value);
                           return (
-                            <label key={option.value} className={cn(
-                              "flex items-start gap-2 rounded-xl bg-[#e0e0e0] px-3 py-2 text-sm shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#ffffff]",
-                              !option.available && "cursor-not-allowed bg-[#d8d8d8] text-slate-500 opacity-75",
-                            )}>
+                            <label
+                              key={option.value}
+                              data-ff-surface="card"
+                              aria-disabled={!option.available || undefined}
+                              className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
+                            >
                               <Checkbox
                                 checked={checked && option.available}
                                 disabled={!option.available || holdRecipientsLoading || holdRecipientsError}
@@ -1220,7 +1224,7 @@ export default function CreateInvoiceModal({
                               <span className="min-w-0">
                                 <span className="block font-medium">{option.label}</span>
                                 {!option.available && option.unavailableReason && (
-                                  <span className="block text-xs text-slate-500">{option.unavailableReason}</span>
+                                  <span className="block text-xs text-[var(--ff-backoffice-muted)]">{option.unavailableReason}</span>
                                 )}
                               </span>
                             </label>
@@ -1259,7 +1263,7 @@ export default function CreateInvoiceModal({
                 </div>
                 <div className="border-t pt-4">
                   <h3 className="text-sm font-semibold">Paperwork Uploads</h3>
-                   <p className="mt-1 text-xs text-slate-600">Multiple PDFs per slot, up to 20 total ({paperworkCount}/20). 135MB per file. Large files are compressed automatically before storage.</p>
+                   <p className="mt-1 text-xs text-[var(--ff-backoffice-muted)]">Multiple PDFs per slot, up to 20 total ({paperworkCount}/20). 135MB per file. Large files are compressed automatically before storage.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                      {PAPERWORK.map(({ key, label, required }) => (
                        <div key={key} className="space-y-1">
@@ -1334,19 +1338,19 @@ export default function CreateInvoiceModal({
           showCloseButton={false}
           className="ff-create-invoice-dialog max-h-[85vh] max-w-lg overflow-y-auto p-0"
         >
-          <div className="flex items-center justify-between border-b border-[#c6c6c6] px-5 py-4">
+          <div className="flex items-center justify-between border-b border-[var(--ff-backoffice-line)] px-5 py-4">
             <DialogTitle className="text-sm font-bold">Add Broker Branch</DialogTitle>
             <button
               type="button"
               aria-label="Close add branch"
               disabled={branchMutation.isPending}
               onClick={() => setBranchDialogOpen(false)}
-              className="rounded-lg bg-[#e0e0e0] px-2 font-bold leading-5 text-[#555] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#ffffff] disabled:opacity-50"
+              className="rounded-md px-2 font-bold leading-5"
             >×</button>
           </div>
           <DialogDescription className="sr-only">Add a branch to the selected broker. Only the branch name is required.</DialogDescription>
           <form
-            className="space-y-3 bg-[#e0e0e0] p-5"
+            className="space-y-3 p-5"
             onSubmit={event => {
               event.preventDefault();
               const brokerId = values.brokerId;
@@ -1355,7 +1359,7 @@ export default function CreateInvoiceModal({
               branchMutation.mutate({ brokerId, fields: branchForm });
             }}
           >
-            <p className="rounded-xl bg-[#e0e0e0] px-3 py-2 text-xs text-[#555] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#ffffff]">
+            <p data-ff-surface="card" className="rounded-md px-3 py-2 text-xs text-[var(--ff-backoffice-muted)]">
               Adding branch for <strong>{broker?.name ?? "selected broker"}</strong>. Name is required; all other details are optional.
             </p>
             {branchCreateError && <NeuNotice severity="block" className="text-xs">{branchCreateError}</NeuNotice>}
@@ -1370,7 +1374,7 @@ export default function CreateInvoiceModal({
                 ["email", "Email", false],
                 ["phone", "Phone", false],
               ] as const).map(([key, label, required]) => (
-                <label key={key} className="space-y-1 text-xs font-semibold text-[#222]">
+                <label key={key} className="space-y-1 text-xs font-semibold text-[var(--ff-backoffice-ink)]">
                   <span>{label}{required ? <span data-required-mark> *</span> : ""}</span>
                   <Input
                     autoComplete="off"
@@ -1383,7 +1387,7 @@ export default function CreateInvoiceModal({
                 </label>
               ))}
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#888] pt-3">
+            <div className="flex justify-end gap-2 border-t border-[var(--ff-backoffice-line)] pt-3">
               <Button
                 type="button"
                 disabled={branchMutation.isPending}
@@ -1402,13 +1406,13 @@ export default function CreateInvoiceModal({
       </Dialog>
       <Dialog open={preflightOpen} onOpenChange={setPreflightOpen}>
         <DialogContent showCloseButton={false} className="ff-create-invoice-dialog max-h-[80vh] max-w-xl overflow-y-auto p-0">
-          <div className="flex items-center justify-between border-b border-[#c6c6c6] px-5 py-4">
+          <div className="flex items-center justify-between border-b border-[var(--ff-backoffice-line)] px-5 py-4">
             <DialogTitle className="text-sm font-bold">Invoice Preflight Alerts</DialogTitle>
-            <NeuButton type="button" onClick={() => setPreflightOpen(false)} aria-label="Close preflight alerts" className="h-8 min-h-8 w-8 rounded-full p-0 text-[#666] hover:text-[#27aab8]">×</NeuButton>
+            <NeuButton type="button" variant="ghost" onClick={() => setPreflightOpen(false)} aria-label="Close preflight alerts" className="h-8 min-h-8 w-8 rounded-md p-0">×</NeuButton>
           </div>
           <DialogDescription className="sr-only">Review carrier and broker alerts before submitting this invoice.</DialogDescription>
-          <div className="space-y-3 bg-[#e0e0e0] p-5 text-sm">
-            {preflightLoading && <p className="rounded-xl px-3 py-2 shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#ffffff]">Checking carrier and broker records…</p>}
+          <div className="space-y-3 p-5 text-sm">
+            {preflightLoading && <p data-ff-surface="card" className="rounded-md px-3 py-2">Checking carrier and broker records…</p>}
             {preflightError && <NeuNotice severity="block">{preflightError}</NeuNotice>}
             {preflightError && <Button type="button" disabled={preflightLoading} onClick={() => void runPreflight()}>Retry preflight checks</Button>}
             {preflightAlerts.filter(alert => alert.severity === "info").map(alert => (

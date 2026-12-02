@@ -67,7 +67,7 @@ export const NeuButton = forwardRef<HTMLButtonElement, NeuButtonProps>(
                   ? "bg-transparent text-[#168d99] shadow-none underline-offset-4 hover:underline"
                   : "bg-[#e0e0e0] text-[#333333] hover:text-[#168d99]",
         variant !== "ghost" && variant !== "link" ? [neuTokenClasses.button, neuTokenClasses.buttonPressed] : "",
-        "active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0",
+        "active:translate-y-px disabled:cursor-not-allowed disabled:opacity-100 disabled:active:translate-y-0",
         neuTokenClasses.focus,
         "ff-institutional-neu-button",
         className,
@@ -85,7 +85,7 @@ export const NeuInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
     <input
       ref={ref}
       className={cn(
-        "ff-institutional-neu-field min-h-11 w-full !rounded-xl !border-0 !bg-[#e0e0e0] px-4 py-2.5 text-sm !text-[#333333] placeholder:text-[#888888]",
+        "ff-institutional-neu-field min-h-11 w-full !rounded-xl !border-0 !bg-[var(--ff-control-field,#e0e0e0)] px-4 py-2.5 text-sm !text-[var(--ff-backoffice-ink,#333333)] placeholder:text-[var(--ff-backoffice-muted,#888888)]",
         neuTokenClasses.input,
         neuTokenClasses.focus,
         className,
@@ -102,7 +102,7 @@ export const NeuTextarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribute
     <textarea
       ref={ref}
       className={cn(
-        "ff-institutional-neu-field min-h-24 w-full !rounded-xl !border-0 !bg-[#e0e0e0] px-4 py-3 text-sm !text-[#333333] placeholder:text-[#888888]",
+        "ff-institutional-neu-field min-h-24 w-full !rounded-xl !border-0 !bg-[var(--ff-control-field,#e0e0e0)] px-4 py-3 text-sm !text-[var(--ff-backoffice-ink,#333333)] placeholder:text-[var(--ff-backoffice-muted,#888888)]",
         neuTokenClasses.input,
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]",
         className,
@@ -130,7 +130,7 @@ export const NeuSelect = forwardRef<HTMLSelectElement, NeuSelectProps>(
     <select
       ref={ref}
       className={cn(
-        "ff-institutional-neu-field min-h-11 w-full appearance-auto !rounded-xl !border-0 !bg-[#e0e0e0] px-4 py-2.5 pr-10 text-sm !text-[#333333]",
+        "ff-institutional-neu-field min-h-11 w-full appearance-auto !rounded-xl !border-0 !bg-[var(--ff-control-field,#e0e0e0)] px-4 py-2.5 pr-10 text-sm !text-[var(--ff-backoffice-ink,#333333)]",
         neuTokenClasses.input,
         neuTokenClasses.focus,
         className,

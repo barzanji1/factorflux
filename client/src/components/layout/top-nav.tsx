@@ -389,7 +389,7 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
       <header className={cn(
         "ff-top-nav sticky top-0 z-30 px-4 py-3",
         neu
-          ? "ff-neu-top-nav border-0 bg-[#e0e0e0]"
+          ? "ff-neu-top-nav"
           : "border-b-2 border-[#808080] !bg-[#c0c0c0]",
       )}>
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -411,19 +411,19 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
               </Button>}
               <div className="min-w-0">
                 {group && (
-                    <div className={cn("mb-1 flex items-center gap-1 text-[11px] font-medium", neu ? "text-[#7c8983]" : "text-[#444]")}>
+                    <div className={cn("mb-1 flex items-center gap-1 text-[11px] font-medium", neu ? "text-[var(--ff-backoffice-muted)]" : "text-[#444]")}>
                     <span>{group}</span>
                     <ChevronRight className="h-3 w-3" />
-                     <span className={neu ? "text-[#394541]" : "text-[#1a1a1a]"}>{title}</span>
+                      <span className={neu ? "text-[var(--ff-backoffice-ink)]" : "text-[#1a1a1a]"}>{title}</span>
                   </div>
                 )}
-                <h1 className={cn("truncate text-xl font-bold tracking-tight", neu ? "text-[#394541]" : "text-[#1a1a1a]")}>{title}</h1>
-                 {subtitle && <p className={cn("mt-0.5 truncate text-sm", neu ? "text-[#7d8883]" : "text-[#444]")}>{subtitle}</p>}
+                <h1 className={cn("truncate text-xl font-bold tracking-tight", neu ? "text-[var(--ff-backoffice-ink)]" : "text-[#1a1a1a]")}>{title}</h1>
+                  {subtitle && <p className={cn("mt-0.5 truncate text-sm", neu ? "text-[var(--ff-backoffice-muted)]" : "text-[#444]")}>{subtitle}</p>}
               </div>
             </div>
 
             <div className="relative w-full max-w-2xl lg:ml-4" ref={searchRef}>
-               <Search className={cn("pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2", neu ? "text-[#8b9691]" : "text-[#666]")} />
+               <Search className={cn("pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2", neu ? "text-[var(--ff-backoffice-muted)]" : "text-[#666]")} />
               {neu ? <NeuInput
                 type="text"
                 placeholder="Search carriers, load ledger, counterparties..."
@@ -456,7 +456,7 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                 className="qc-topbar-search h-12 w-full pl-11 pr-4 text-sm"
               />}
               {showSearchResults && (
-                  <div id="global-search-results" className={cn("ff-top-nav-menu absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden", neu ? "ff-neu-menu rounded-2xl bg-[#e0e0e0] shadow-[7px_7px_16px_#c1c5c2,-7px_-7px_16px_#fff]" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
+                  <div id="global-search-results" data-ff-surface="menu" className={cn("ff-top-nav-menu absolute left-0 right-0 top-full z-40 overflow-hidden", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
                   <div className="custom-scrollbar max-h-96 overflow-y-auto p-2">
                     {isSearching ? (
                       <div className="px-4 py-8 text-center text-sm text-slate-500">Searching...</div>
@@ -478,11 +478,11 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                                     onMouseEnter={() => setActiveSearchIndex(resultIndex)}
                                     onClick={() => handleSearchItemClick(item)}
                                     className={cn(
-                                      "flex w-full items-start gap-3 rounded-sm px-3 py-3 text-left hover:bg-[#dff5f6]",
-                                      activeSearchIndex === resultIndex && "bg-[#dff5f6]",
+                                       "flex w-full items-start gap-3 rounded-sm px-3 py-3 text-left",
+                                       activeSearchIndex === resultIndex && "bg-[var(--ff-backoffice-cyan-soft)]",
                                     )}
                                   >
-                                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-[#c0c0c0] bg-[#dff5f6] text-[#098b9f]">
+                                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]">
                                       <Search className="h-4 w-4" />
                                     </div>
                                     <div className="min-w-0">
@@ -508,8 +508,8 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
 
           <div className="flex flex-wrap items-center justify-end gap-3">
             {showHomeButton && (
-              neu ? <NeuButton onClick={() => setLocation("/")}
-                className="h-11 px-4 text-[#27aab8] transition-colors duration-200 hover:bg-[#27aab8] hover:text-white">
+                neu ? <NeuButton onClick={() => setLocation("/")}
+                className="h-11 px-4">
                 <Home className="mr-2 h-4 w-4" />
                 Home
               </NeuButton> : <Button variant="outline" size="sm" onClick={() => setLocation("/")}
@@ -529,7 +529,7 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                   <ChevronDown className="ml-2 h-4 w-4" />
                 </Button>}
               </DropdownMenuTrigger>
-               <DropdownMenuContent align="end" className={cn("w-56 p-2", neu ? "ff-neu-menu rounded-2xl bg-[#e0e0e0] shadow-[7px_7px_16px_#c1c5c2,-7px_-7px_16px_#fff]" : "rounded-sm border-2 border-[#808080] bg-[#fff] shadow-[2px_2px_0_#404040]")}>
+                <DropdownMenuContent align="end" className={cn("w-56 p-2", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-[#fff] shadow-[2px_2px_0_#404040]")}>
                 {quickActions.map((action) => (
                    <DropdownMenuItem key={action.label} onClick={action.action} className="cursor-pointer rounded-sm px-3 py-2.5">
                     <action.icon className="mr-2 h-4 w-4" />
@@ -548,8 +548,8 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                     aria-label="Notifications"
                     aria-haspopup="menu"
                     aria-expanded={notificationMenuOpen}
-                    className="relative h-10 w-10 rounded-xl p-0 text-[#53605b] shadow-[4px_4px_9px_#c1c5c2,-4px_-4px_9px_#fff]">
-                    <Bell className="h-5 w-5 text-[#53605b]" />
+                    className="relative h-10 w-10 rounded-xl p-0">
+                    <Bell className="h-5 w-5" />
                      {unreadCount > 0 && <span role="status" aria-label={`${unreadCount} unread notifications`} className="ff-neu-notification-count absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-[10px]">{unreadCount > 99 ? "99+" : unreadCount}</span>}
                   </NeuButton> : <Button variant="ghost" size="sm"
                     aria-label="Notifications"
@@ -567,7 +567,7 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                 </Button>}
               </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end" className={cn("ff-notification-panel w-[min(380px,calc(100vw-1rem))] p-0", neu ? "ff-neu-menu rounded-2xl bg-[#e0e0e0] shadow-[7px_7px_16px_#c1c5c2,-7px_-7px_16px_#fff]" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
+                <DropdownMenuContent align="end" className={cn("ff-notification-panel w-[min(380px,calc(100vw-1rem))] p-0", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
                   <div>
@@ -589,16 +589,15 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                 </div>
 
                 {/* Filter tabs */}
-                <div className="flex gap-1 border-b border-slate-100 dark:border-slate-800 px-3 py-2">
+                <div className="flex gap-1 border-b border-slate-100 px-3 py-2" data-ff-control="segmented">
                   {(["all", "unread"] as const).map((f) => (
                     <button
                       key={f}
                       onClick={() => setNotifFilter(f)}
+                      aria-pressed={notifFilter === f}
                       className={cn(
                         "rounded-lg px-3 py-1 text-xs font-medium capitalize transition-colors",
-                        notifFilter === f
-                          ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
-                          : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
+                        notifFilter !== f && "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300"
                       )}
                     >
                       {f}
@@ -626,9 +625,9 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                       return (
                         <button
                           key={notification.id}
+                          data-ff-unread={!notification.read || undefined}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800",
-                            !notification.read && "bg-blue-50/50 dark:bg-blue-950/10",
+                            "flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors",
                             notification.entityType === "chat_mention" && "border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20"
                           )}
                           onClick={() => handleNotificationClick(notification)}
@@ -656,8 +655,8 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                     })
                   ) : (
                     <div className="flex flex-col items-center justify-center py-10 text-center">
-                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
-                        <Bell className="h-6 w-6 text-slate-300 dark:text-slate-600" />
+                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-md bg-[var(--ff-backoffice-panel-raised)]">
+                        <Bell className="h-6 w-6 text-[var(--ff-backoffice-muted)]" />
                       </div>
                       <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
                         {notifFilter === "unread" ? "No unread notifications" : "No notifications yet"}
@@ -677,18 +676,18 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 {neu ? <NeuButton
-                  className="h-10 rounded-xl px-2 pr-3 text-[#53605b] shadow-[4px_4px_9px_#c1c5c2,-4px_-4px_9px_#fff]">
-                  <div className="ff-neu-profile-avatar mr-2 flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[#27aab8] text-[10px] font-bold text-white">
+                  className="h-10 rounded-xl px-2 pr-3">
+                  <div className="ff-neu-profile-avatar mr-2 flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[var(--ff-backoffice-cyan)] text-[10px] font-bold text-[var(--ff-backoffice-rail)]">
                     {avatarSrc ? <img src={avatarSrc} alt="User Profile" className="h-full w-full object-cover" /> : initials}
                   </div>
                   <div className="hidden text-left md:block">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold text-[#394541]">{fullName}</p>
-                      {authUser?.verified && <BadgeCheck className="h-4 w-4 flex-shrink-0 text-[#168f99]" />}
+                      <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">{fullName}</p>
+                      {authUser?.verified && <BadgeCheck className="h-4 w-4 flex-shrink-0 text-[var(--ff-backoffice-cyan)]" />}
                     </div>
-                    <p className="text-xs capitalize text-[#7d8883]">{userRole}</p>
+                    <p className="text-xs capitalize text-[var(--ff-backoffice-muted)]">{userRole}</p>
                   </div>
-                  <ChevronDown className="ml-2 h-4 w-4 text-[#7d8883]" />
+                  <ChevronDown className="ml-2 h-4 w-4 text-[var(--ff-backoffice-muted)]" />
                 </NeuButton> : <Button variant="ghost"
                   className="h-9 rounded-sm border-2 border-[#808080] bg-white px-2 pr-3 hover:bg-[#dff5f6]">
                   <div className="mr-2 flex h-7 w-7 items-center justify-center overflow-hidden rounded-sm border border-[#808080] bg-[#098b9f] text-[10px] font-bold text-white">
@@ -704,7 +703,7 @@ export default function TopNav({ title, subtitle, group, neu = true, actions }: 
                   <ChevronDown className="ml-2 h-4 w-4 text-slate-500" />
                 </Button>}
               </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className={cn("w-56 p-2", neu ? "ff-neu-menu rounded-2xl bg-[#e0e0e0] shadow-[7px_7px_16px_#c1c5c2,-7px_-7px_16px_#fff]" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
+                <DropdownMenuContent align="end" className={cn("w-56 p-2", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
                 <div className="px-3 py-2">
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{fullName}</p>
                   <p className="text-xs capitalize text-slate-500 dark:text-slate-400">{userRole}</p>

@@ -201,6 +201,13 @@ try {
   assert.equal(uncaught, 0, "Uncaught browser exceptions");
   assert.ok(report.pages.every(page => page.paleSurfaces.length === 0), "Legacy pale staff surfaces remain; see results.json");
   assert.equal(report.systemAudit?.paleStates.length ?? 0, 0, "Legacy surfaces remain in the route/state inventory; see system-audit.json");
+  assert.equal(report.systemAudit?.whiteGlowStates.length ?? 0, 0, "White legacy shadows remain in interactive states");
+  assert.equal(report.systemAudit?.missingPaintStates.length ?? 0, 0, "An interactive paint check did not find its staff surface");
+  for (const preference of report.systemAudit?.themeRoundTrip ?? []) {
+    assert.equal(preference.actual, preference.expected, "Theme toggle did not apply");
+    assert.equal(preference.saved, preference.expected, "Theme preference did not persist");
+    assert.equal(preference.staffBackground, "rgb(8, 26, 43)", "Staff palette must remain navy in both modes");
+  }
   console.log(JSON.stringify(report));
 } catch (error) {
   try { await screenshot("failure"); } catch {}

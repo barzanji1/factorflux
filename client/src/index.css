@@ -1627,97 +1627,43 @@ div:has(> table.ff-data-table) {
 
 .ff-payroll-action-paid { color: #3d7453 !important; }
 
-.ff-expenses-surface,
-.ff-expenses-page .ff-card {
-  border: 0 !important;
-  border-radius: 16px !important;
-  background: #e0e0e0 !important;
-  box-shadow: -4px -4px 8px #fff, 4px 4px 8px #c8c8c8 !important;
-}
-
-.ff-expenses-surface > :first-child,
-.ff-expenses-page .ff-card > :first-child {
-  border-top-left-radius: 10px !important;
-  border-top-right-radius: 10px !important;
-}
-
-.ff-expenses-surface > :last-child,
-.ff-expenses-page .ff-card > :last-child {
-  border-bottom-right-radius: 10px !important;
-  border-bottom-left-radius: 10px !important;
-}
-
-.ff-expenses-page .ff-card {
-  background: #e0e0e0;
-}
-
-.ff-expenses-page .ff-data-table tbody tr:nth-child(odd),
-.ff-expenses-page .ff-data-table tbody tr:nth-child(even) { background: transparent; }
-.ff-expenses-page .ff-data-table tbody tr:hover { background: #d7e5e2 !important; }
-
-.ff-expenses-page input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-.ff-expenses-page textarea,
-.ff-expenses-page [role="combobox"],
-.ff-expenses-surface input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-.ff-expenses-surface textarea,
-.ff-expenses-surface [role="combobox"] {
-  border: 0 !important;
-  border-radius: 12px !important;
-  background: #e0e0e0 !important;
-  box-shadow: inset 2px 2px 4px #c8c8c8, inset -2px -2px 4px #fff !important;
-}
-
 .ff-expenses-category-travel {
-  border-color: #b8d4ce;
-  background: #d9e8e4;
-  color: #27635e;
+  border-color: var(--ff-backoffice-line-strong);
+  background: var(--ff-backoffice-cyan-soft);
+  color: var(--ff-backoffice-cyan);
 }
 
 .ff-expenses-category-other {
-  border-color: #ccd2ce;
-  background: #e0e0e0;
-  color: #596a64;
+  border-color: var(--ff-backoffice-line);
+  background: var(--ff-backoffice-panel-raised);
+  color: var(--ff-backoffice-copy);
 }
 
 .ff-expenses-status-reimbursed {
-  border-color: #b8d4c0;
-  background: #dcebe0;
-  color: #3d7453;
-}
-
-.ff-expenses-upload {
-  padding: 10px;
-  border: 1px dashed #9eafaa;
-  border-radius: 14px;
-  background: #e0e0e0;
-  box-shadow: inset 3px 3px 6px #c8c8c8, inset -3px -3px 6px #fff;
-}
-
-.ff-expenses-upload input[type="file"] {
-  margin-top: 6px;
-  border: 0;
-  border-radius: 10px;
-  background: #e0e0e0;
-  box-shadow: inset 2px 2px 4px #c8c8c8, inset -2px -2px 4px #fff;
+  border-color: color-mix(in srgb, var(--ff-backoffice-success) 36%, transparent);
+  background: color-mix(in srgb, var(--ff-backoffice-success) 12%, var(--ff-backoffice-panel));
+  color: var(--ff-backoffice-success);
 }
 
 .ff-expenses-approve {
-  background: #e0e0e0 !important;
-  color: #168d99 !important;
-  box-shadow: -3px -3px 6px #fff, 3px 3px 6px #c8c8c8;
+  border: 1px solid var(--ff-backoffice-line) !important;
+  background: var(--ff-backoffice-cyan-soft) !important;
+  color: var(--ff-backoffice-cyan) !important;
+  box-shadow: none !important;
 }
 
 .ff-expenses-reject {
-  background: #e0e0e0 !important;
-  color: #a3483e !important;
-  box-shadow: -3px -3px 6px #fff, 3px 3px 6px #c8c8c8;
+  border: 1px solid color-mix(in srgb, var(--ff-backoffice-danger) 30%, transparent) !important;
+  background: color-mix(in srgb, var(--ff-backoffice-danger) 12%, var(--ff-backoffice-panel)) !important;
+  color: var(--ff-backoffice-danger) !important;
+  box-shadow: none !important;
 }
 .ff-expenses-page a.bevel-button {
-  border: 0 !important;
-  border-radius: 10px !important;
-  background: #e0e0e0 !important;
-  color: #168d99 !important;
-  box-shadow: -3px -3px 6px #fff, 3px 3px 6px #c8c8c8 !important;
+  border: 1px solid var(--ff-backoffice-line) !important;
+  border-radius: 5px !important;
+  background: var(--ff-backoffice-panel-raised) !important;
+  color: var(--ff-backoffice-cyan) !important;
+  box-shadow: none !important;
 }
 
 .ff-vault-surface,
@@ -1894,12 +1840,6 @@ div:has(> table.ff-data-table) {
   box-shadow: inset 2px 2px 4px #c8c8c8, inset -2px -2px 4px #fff !important;
 }
 
-.ff-workflow-stage-number {
-  border: 0;
-  background: #d7e9e6;
-  color: #147c82;
-  box-shadow: inset 2px 2px 4px #b3ceca, inset -2px -2px 4px #f6ffff;
-}
 
 .ff-workflow-stage-icon {
   border: 0;

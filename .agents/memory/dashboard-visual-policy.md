@@ -9,9 +9,9 @@ The user requested a staff BackOffice redesign: 80% modern Tailwind Admin and 20
 
 **How to apply:** Apply consistently across authenticated staff pages and shared controls. Preserve navigation continuity, responsive layouts, reduced-motion behavior, and saved theme handling. Keep architectural-glass login and public/customer-facing surfaces outside the internal redesign.
 
-The supplied BackOffice reference, not the older pale FactorFlux theme, defines the staff appearance: compact navy workspace, translucent bordered panels, narrow hover rail, and charts visible near the top. The staff material must remain navy even when a legacy light preference is saved.
+The supplied BackOffice reference, not the older pale FactorFlux theme, defines the staff appearance: compact navy workspace, translucent bordered panels, narrow hover rail, and charts visible near the top. The staff material must remain navy even when a legacy light preference is saved. When asked to resolve light-mode behavior, the user explicitly chose “Keep navy in both modes.”
 
-**Why:** The user rejected the first redesign as nearly identical and explicitly required a noticeable structural/material transformation, not toggling dark mode or recoloring isolated cards.
+**Why:** The user rejected the first redesign as nearly identical and explicitly required a noticeable structural/material transformation, not toggling dark mode or recoloring isolated cards. They confirmed that preserving light-mode functionality does not require a light staff palette.
 
 **How to apply:** Consolidate competing legacy palettes rather than appending another skin. Verify computed paint after real navigation on both the dashboard and non-dashboard routes: lazy stylesheet loading and route-specific selectors can restore an older palette even when the dashboard looks correct.
 

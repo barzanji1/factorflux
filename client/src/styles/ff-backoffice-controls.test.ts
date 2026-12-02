@@ -32,7 +32,7 @@ test("shared control rules are staff-scoped, including portal descendants", () =
   let count = 0;
   controls.walkRules(rule => {
     for (const selector of rule.selectors) {
-      assert.ok(selector.includes(".ff-financial-dashboard-shell"), selector);
+      assert.ok(selector.includes(".ff-financial-dashboard-shell") || selector.includes(".ff-neu-sidebar"), selector);
       count++;
     }
   });
@@ -69,4 +69,29 @@ test("invoice modal changes expose shared material and keep native business hand
   assert.match(edit, /aria-pressed=\{active\}/);
   assert.match(create, /onSubmit/);
   assert.match(edit, /onSubmit/);
+});
+
+test("Time Clock consumes staff tokens instead of legacy light paint and glow", () => {
+  const clock = read("client/src/components/time-tracking/time-clock.css");
+  assert.match(clock, /--ff-backoffice-panel/);
+  assert.match(clock, /--ff-backoffice-muted/);
+  assert.doesNotMatch(clock, /#(?:fff(?:fff)?|e0e0e0|c8c8c8)\b/i);
+  assert.doesNotMatch(clock, /ff-time-clock-breathe|--clock-convex/);
+});
+
+test("legacy badge and workflow-step states share semantic staff tokens", () => {
+  const css = controls.toString();
+  assert.match(css, /\.ff-badge-funded[^}]*--ff-backoffice-success/);
+  assert.match(css, /\.ff-badge-rejected[^}]*--ff-backoffice-danger/);
+  assert.match(css, /data-ff-surface="step"/);
+  assert.match(css, /data-ff-state="active"/);
+  assert.doesNotMatch(read("client/src/index.css"), /\.ff-workflow-stage-number\s*\{/);
+});
+
+test("email forms cannot restore a private important palette over shared controls", () => {
+  const email = postcss.parse(read("client/src/components/client-email/email-neu.css"));
+  email.walkDecls(declaration => {
+    assert.ok(!/^(background(?:-color)?|box-shadow|color|text-shadow)$/.test(declaration.prop),
+      `Email layout stylesheet must not own ${declaration.prop}`);
+  });
 });

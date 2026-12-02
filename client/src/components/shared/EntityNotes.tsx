@@ -191,7 +191,7 @@ function EntityNotesContent({ entityType, entityId, focusNoteId, onFocused }: En
       {adding && (
         <NeuCard pressed className="ff-entity-notes__composer">
           <label htmlFor={`entity-note-draft-${entityType}-${entityId}`}>Add context for your team</label>
-          <textarea id={`entity-note-draft-${entityType}-${entityId}`} maxLength={10000} value={draft} onChange={event => setDraft(event.target.value)}
+          <textarea id={`entity-note-draft-${entityType}-${entityId}`} data-ff-control="field" maxLength={10000} value={draft} onChange={event => setDraft(event.target.value)}
             placeholder="What should the next person know?" rows={4} autoFocus />
           <div className="ff-entity-notes__controls">
             <NeuButton onClick={() => { setAdding(false); setDraft(""); setError(""); }}><X className="h-4 w-4" />Cancel</NeuButton>
@@ -258,7 +258,7 @@ function EntityNotesContent({ entityType, entityId, focusNoteId, onFocused }: En
                 </div>
                 {editingId === note.id ? (
                   <div className="ff-entity-note__edit" onClick={event => event.stopPropagation()}>
-                    <textarea aria-label="Edit note" maxLength={10000} value={editDraft} onChange={event => setEditDraft(event.target.value)} rows={4} autoFocus />
+                    <textarea aria-label="Edit note" data-ff-control="field" maxLength={10000} value={editDraft} onChange={event => setEditDraft(event.target.value)} rows={4} autoFocus />
                     <div className="ff-entity-notes__controls">
                       <NeuButton onClick={() => { setEditingId(null); setEditDraft(""); setError(""); }}><X className="h-4 w-4" />Cancel</NeuButton>
                       <NeuButton variant="accent" disabled={!editDraft.trim() || updateNote.isPending}

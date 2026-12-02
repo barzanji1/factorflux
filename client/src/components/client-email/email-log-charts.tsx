@@ -53,38 +53,38 @@ export function EmailLogCharts({ data, loading, error, onRetry, from, to }: {
   return <div className="grid gap-4 lg:grid-cols-2" data-testid="email-log-charts">
     <NeuCard pressed className="min-w-0 p-4" data-testid="email-log-weekly-chart">
       <header className="mb-4 flex items-center gap-2">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e0e0e0] text-[#168f9b] shadow-[-3px_-3px_7px_#fff,3px_3px_7px_#b8b8b8]"><BarChart3 size={17} /></span>
-        <div><h2 className="text-sm font-bold text-[#354345]">Delivery Rate</h2><p className="text-[11px] text-[#737e80]">Weekly counts, not percentages · {from} to {to} · weeks labeled by Monday UTC</p></div>
+        <span className="grid h-9 w-9 place-items-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]"><BarChart3 size={17} /></span>
+        <div><h2 className="text-sm font-bold text-[var(--ff-backoffice-ink)]">Delivery Rate</h2><p className="text-[11px] text-[var(--ff-backoffice-muted)]">Weekly counts, not percentages · {from} to {to} · weeks labeled by Monday UTC</p></div>
       </header>
-      <div className="mb-3 flex gap-4 text-[10px] font-semibold text-[#697477]"><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#27aab8]" />Delivered</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[#bd6258]" />Bounced + failed</span></div>
-      {loading ? <div className="h-[220px] animate-pulse rounded-xl bg-[#d8d8d8]" aria-label="Loading weekly chart" />
+      <div className="mb-3 flex gap-4 text-[10px] font-semibold text-[var(--ff-backoffice-muted)]"><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--ff-backoffice-cyan)]" />Delivered</span><span className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full bg-[var(--ff-backoffice-danger)]" />Bounced + failed</span></div>
+      {loading ? <div className="h-[220px] animate-pulse rounded-md bg-[var(--ff-backoffice-panel-hover)]" aria-label="Loading weekly chart" />
         : error ? <NeuNotice severity="block" role="alert" className="grid min-h-[220px] place-items-center text-center text-xs"><div><AlertTriangle className="mx-auto mb-2 h-5 w-5" /><p>Weekly delivery summary unavailable</p><NeuButton onClick={onRetry} className="mt-2 min-h-8 px-3 text-xs">Retry</NeuButton></div></NeuNotice>
           : weeks.length ? <ResponsiveContainer width="100%" height={220}>
             <BarChart data={weeks} margin={{ top: 8, right: 6, bottom: 0, left: -20 }} barCategoryGap="25%">
-              <CartesianGrid vertical={false} stroke="#c7caca" strokeDasharray="3 5" />
+              <CartesianGrid vertical={false} stroke="var(--ff-chart-grid)" strokeDasharray="3 5" />
               <XAxis dataKey="week" tickFormatter={weekLabel} tick={{ fill: "#7d8789", fontSize: 10 }} axisLine={false} tickLine={false} />
               <YAxis allowDecimals={false} tick={{ fill: "#7d8789", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <Tooltip labelFormatter={(label) => `Week of ${weekLabel(String(label))}`} contentStyle={{ borderRadius: 12, border: "1px solid #d0d2d2", background: "#e0e0e0", boxShadow: "3px 3px 8px #b8b8b8" }} />
+              <Tooltip labelFormatter={(label) => `Week of ${weekLabel(String(label))}`} />
               <Bar dataKey="delivered" name="Delivered" shape={<CylinderBar tone="delivered" />} maxBarSize={32} isAnimationActive={false} />
               <Bar dataKey="unsuccessful" name="Bounced + failed" shape={<CylinderBar tone="unsuccessful" />} maxBarSize={32} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
-            : <div className="grid h-[220px] place-items-center text-xs text-[#818b8d]">{empty ? "No email activity for this period" : "No weekly data in the selected range"}</div>}
+            : <div className="grid h-[220px] place-items-center text-xs text-[var(--ff-backoffice-muted)]">{empty ? "No email activity for this period" : "No weekly data in the selected range"}</div>}
     </NeuCard>
     <NeuCard pressed className="min-w-0 p-4" data-testid="email-log-entity-chart">
       <header className="mb-4 flex items-center gap-2">
-        <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#e0e0e0] text-[#168f9b] shadow-[-3px_-3px_7px_#fff,3px_3px_7px_#b8b8b8]"><PieChartIcon size={17} /></span>
-        <div><h2 className="text-sm font-bold text-[#354345]">Volume by Type</h2><p className="text-[11px] text-[#737e80]">Messages in the selected range · {from} to {to}</p></div>
+        <span className="grid h-9 w-9 place-items-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]"><PieChartIcon size={17} /></span>
+        <div><h2 className="text-sm font-bold text-[var(--ff-backoffice-ink)]">Volume by Type</h2><p className="text-[11px] text-[var(--ff-backoffice-muted)]">Messages in the selected range · {from} to {to}</p></div>
       </header>
-      {loading ? <div className="mx-auto h-[190px] w-[190px] animate-pulse rounded-full bg-[#d8d8d8]" aria-label="Loading entity chart" />
+      {loading ? <div className="mx-auto h-[190px] w-[190px] animate-pulse rounded-full bg-[var(--ff-backoffice-panel-hover)]" aria-label="Loading entity chart" />
         : error ? <NeuNotice severity="block" role="alert" className="grid min-h-[220px] place-items-center text-center text-xs"><div><AlertTriangle className="mx-auto mb-2 h-5 w-5" /><p>Entity summary unavailable</p><NeuButton onClick={onRetry} className="mt-2 min-h-8 px-3 text-xs">Retry</NeuButton></div></NeuNotice>
           : entities.length && entities.some((item) => item.value) ? <div className="grid min-h-[220px] items-center gap-2 sm:grid-cols-[minmax(160px,1fr)_minmax(120px,.8fr)]">
             <ResponsiveContainer width="100%" height={210}>
-              <PieChart><Pie data={entities} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={3} stroke="#e0e0e0" strokeWidth={3} isAnimationActive={false}>{entities.map((item, index) => <Cell key={`${item.name}-${index}`} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #d0d2d2", background: "#e0e0e0", boxShadow: "3px 3px 8px #b8b8b8" }} /></PieChart>
+              <PieChart><Pie data={entities} dataKey="value" nameKey="name" innerRadius={58} outerRadius={82} paddingAngle={3} stroke="var(--ff-backoffice-panel)" strokeWidth={3} isAnimationActive={false}>{entities.map((item, index) => <Cell key={`${item.name}-${index}`} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip /></PieChart>
             </ResponsiveContainer>
-            <ul className="space-y-2">{entities.map((item, index) => <li key={`${item.name}-${index}`} className="flex items-center justify-between gap-3 text-[11px] capitalize text-[#626e70]"><span className="flex min-w-0 items-center gap-2"><i className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} /><span className="truncate">{item.name}</span></span><strong className="font-mono text-[#394648]">{item.value.toLocaleString()}</strong></li>)}</ul>
+            <ul className="space-y-2">{entities.map((item, index) => <li key={`${item.name}-${index}`} className="flex items-center justify-between gap-3 text-[11px] capitalize text-[var(--ff-backoffice-muted)]"><span className="flex min-w-0 items-center gap-2"><i className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} /><span className="truncate">{item.name}</span></span><strong className="font-mono text-[var(--ff-backoffice-ink)]">{item.value.toLocaleString()}</strong></li>)}</ul>
           </div>
-            : <div className="grid h-[220px] place-items-center text-xs text-[#818b8d]">{empty ? "No entity activity for this period" : "No entity data in the selected range"}</div>}
+            : <div className="grid h-[220px] place-items-center text-xs text-[var(--ff-backoffice-muted)]">{empty ? "No entity activity for this period" : "No entity data in the selected range"}</div>}
     </NeuCard>
   </div>;
 }

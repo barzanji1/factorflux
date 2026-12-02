@@ -52,8 +52,8 @@ const DropdownMenuSubContent = React.forwardRef<
     ref={ref}
     className={cn(
       [
-        "z-50 min-w-[10rem] overflow-hidden rounded-2xl border border-[hsl(var(--border))]",
-        "bg-popover p-2 text-popover-foreground shadow-[0_18px_40px_rgba(15,23,42,0.14)]",
+        "z-50 min-w-[10rem] overflow-hidden rounded-xl border border-[hsl(var(--border))]",
+        "bg-popover p-2 text-popover-foreground shadow-sm",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
         "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
         "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
@@ -63,6 +63,7 @@ const DropdownMenuSubContent = React.forwardRef<
       ].join(" "),
       className
     )}
+    data-ff-surface="menu"
     {...props}
   />
 ));
@@ -80,8 +81,8 @@ const DropdownMenuContent = React.forwardRef<
       className={cn(
         [
         "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem]",
-          "overflow-y-auto overflow-x-hidden rounded-sm border-2 border-[#808080]",
-          "bg-white p-1 text-[#1a1a1a] shadow-[2px_2px_0_#404040,-2px_-2px_0_#fff]",
+          "overflow-y-auto overflow-x-hidden rounded-sm border border-border",
+          "bg-popover p-1 text-popover-foreground shadow-sm",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
           "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",

@@ -77,17 +77,17 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div data-ff-surface="card" className="rounded-[24px] border border-slate-200/80 bg-white/80 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] dark:border-slate-800 dark:bg-slate-900/40">
+    <div data-ff-surface="card" className="rounded-[24px] p-5">
       <div className="mb-5 flex items-start gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900">
+        <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]">
           {icon}
         </div>
         <div className="min-w-0">
-          <h3 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+          <h3 className="text-base font-semibold tracking-tight text-[var(--ff-backoffice-ink)]">
             {title}
           </h3>
           {description ? (
-            <p className="mt-1 text-sm leading-6 text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-sm leading-6 text-[var(--ff-backoffice-muted)]">
               {description}
             </p>
           ) : null}
@@ -119,10 +119,7 @@ function PremiumPillGroup<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "rounded-full border px-4 py-2 text-sm font-medium transition-all",
-              active
-                ? "border-blue-600 bg-blue-600 text-white shadow-[0_8px_20px_rgba(37,99,235,0.22)]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+              "rounded-full border px-4 py-2 text-sm font-medium transition-colors"
             )}
           >
             {opt.label}
@@ -158,13 +155,9 @@ function PremiumUploadTile({
     <div
       data-ff-surface="upload"
       className={cn(
-        "group relative rounded-[22px] border border-dashed p-4 transition-all cursor-pointer select-none",
-        dragOver
-          ? "border-blue-400 bg-blue-50 shadow-[0_10px_24px_rgba(37,99,235,0.12)] dark:border-blue-500 dark:bg-blue-950/20"
-          : file
-          ? "border-emerald-300 bg-emerald-50 shadow-[0_10px_24px_rgba(16,185,129,0.10)] dark:border-emerald-700 dark:bg-emerald-950/20"
-          : "border-slate-200 bg-slate-50/80 hover:border-slate-300 hover:bg-white hover:shadow-sm dark:border-slate-700 dark:bg-slate-900/40 dark:hover:border-slate-600 dark:hover:bg-slate-900"
+        "group relative cursor-pointer select-none rounded-[22px] border border-dashed p-4 transition-colors"
       )}
+      data-ff-upload-state={dragOver ? "dragging" : file ? "complete" : undefined}
       onClick={() => !file && inputRef.current?.click()}
       onDragOver={(e) => {
         e.preventDefault();
@@ -191,15 +184,15 @@ function PremiumUploadTile({
 
       {file ? (
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+          <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-success)]">
             <CheckCircle2 className="h-5 w-5" />
           </div>
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+            <p className="truncate text-sm font-semibold text-[var(--ff-backoffice-success)]">
               {file.name}
             </p>
-            <p className="mt-0.5 text-xs text-emerald-600/90 dark:text-emerald-500">
+            <p className="mt-0.5 text-xs text-[var(--ff-backoffice-muted)]">
               {(file.size / 1024).toFixed(1)} KB
             </p>
           </div>
@@ -210,20 +203,20 @@ function PremiumUploadTile({
               e.stopPropagation();
               onRemove();
             }}
-            className="rounded-xl p-2 text-emerald-600 transition hover:bg-emerald-100 dark:hover:bg-emerald-900/30"
+            className="rounded-md p-2 text-[var(--ff-backoffice-muted)] transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       ) : (
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-500 shadow-sm dark:bg-slate-800 dark:text-slate-300">
+          <div className="flex h-11 w-11 items-center justify-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]">
             <Upload className="h-5 w-5" />
           </div>
 
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{label}</p>
-            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+            <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">{label}</p>
+            <p className="mt-1 text-xs leading-5 text-[var(--ff-backoffice-muted)]">
               {hint} · PDF, JPG, PNG · Max 135 MB; large files auto-compressed
             </p>
           </div>
@@ -577,21 +570,21 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[92vh] w-[95vw] max-w-6xl flex-col border-slate-200/80 bg-[linear-gradient(to_bottom,_rgba(255,255,255,0.97),_rgba(248,250,252,0.98))] p-0 shadow-[0_30px_80px_rgba(15,23,42,0.18)] dark:border-slate-800 dark:bg-[hsl(var(--background))]">
-        <DialogHeader className="shrink-0 border-b border-slate-200/70 px-8 pb-6 pt-8 dark:border-slate-800">
+      <DialogContent className="flex max-h-[92vh] w-[95vw] max-w-6xl flex-col p-0 shadow-none">
+        <DialogHeader className="shrink-0 border-b border-[var(--ff-backoffice-line)] px-8 pb-6 pt-8">
           <div className="mb-4 flex items-center gap-3">
             <div>
-              <div className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300">
+              <div className="rounded-full border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-cyan-soft)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ff-backoffice-cyan)]">
                 Invoice workflow
               </div>
             </div>
           </div>
 
-          <DialogTitle className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          <DialogTitle className="text-2xl font-semibold tracking-tight text-[var(--ff-backoffice-ink)]">
             {invoice ? "Edit Invoice" : "Create New Invoice"}
           </DialogTitle>
 
-          <DialogDescription className="mt-2 max-w-2xl text-sm leading-6 text-slate-500 dark:text-slate-400">
+          <DialogDescription className="mt-2 max-w-2xl text-sm leading-6 text-[var(--ff-backoffice-muted)]">
             {invoice
               ? "Update invoice details, shipment information, and billing references."
               : "Upload documents or enter shipment details manually with a cleaner premium workflow."}
@@ -609,7 +602,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                 {invoice && (
                   <div className="mb-5">
                     {docsLoading ? (
-                      <div className="flex items-center gap-2 py-3 text-sm text-slate-500">
+                      <div className="flex items-center gap-2 py-3 text-sm text-[var(--ff-backoffice-muted)]">
                         <Loader2 className="h-4 w-4 animate-spin" />
                         Loading documents...
                       </div>
@@ -618,17 +611,18 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                         {invoiceDocuments.map((doc) => (
                           <div
                             key={doc.id}
-                            className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/50"
+                            data-ff-surface="card"
+                            className="flex items-center justify-between gap-3 rounded-md px-4 py-3"
                           >
                             <div className="flex min-w-0 items-center gap-3">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]">
                                 <FileText className="h-4 w-4" />
                               </div>
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                                <p className="truncate text-sm font-medium text-[var(--ff-backoffice-ink)]">
                                   {doc.originalName}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
+                                <p className="text-xs capitalize text-[var(--ff-backoffice-muted)]">
                                   {doc.documentType?.replace(/_/g, " ")} &middot; {(doc.size / 1024).toFixed(0)} KB
                                 </p>
                                 <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
@@ -639,7 +633,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-xl border-slate-200 px-3 text-xs dark:border-slate-700"
+                                 className="h-8 gap-1.5 rounded-md px-3 text-xs"
                                 onClick={() => window.open(`/api/documents/${doc.id}/view`, "_blank")}
                               >
                                 <Eye className="h-3.5 w-3.5" />
@@ -649,7 +643,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-xl border-slate-200 px-3 text-xs dark:border-slate-700"
+                                 className="h-8 gap-1.5 rounded-md px-3 text-xs"
                                 onClick={() => {
                                   const a = document.createElement("a");
                                   a.href = `/api/documents/${doc.id}/download`;
@@ -665,9 +659,9 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                         ))}
                       </div>
                     ) : (
-                      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-5 dark:border-slate-700 dark:bg-slate-800/20">
-                        <Paperclip className="h-5 w-5 text-slate-400" />
-                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                      <div data-ff-surface="card" className="flex items-center gap-3 rounded-md border-dashed px-4 py-5">
+                        <Paperclip className="h-5 w-5 text-[var(--ff-backoffice-muted)]" />
+                        <p className="text-sm text-[var(--ff-backoffice-muted)]">
                           No documents attached to this invoice yet.
                         </p>
                       </div>
@@ -697,7 +691,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   {invoice ? (
                     <FormItem>
-                      <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                         System Invoice Number
                       </FormLabel>
                       <Input
@@ -705,19 +699,19 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                         readOnly
                         aria-readonly="true"
                         data-testid="input-invoice-number"
-                        className="h-12 rounded-2xl border-slate-200 bg-slate-100 text-[15px] shadow-sm dark:border-slate-700 dark:bg-slate-800"
+                         className="h-12 text-[15px]"
                       />
-                      <p className="text-xs text-slate-500">Generated by the system and cannot be changed.</p>
+                       <p className="text-xs text-[var(--ff-backoffice-muted)]">Generated by the system and cannot be changed.</p>
                     </FormItem>
                   ) : (
                     <FormItem>
-                      <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                         System Invoice Number
                       </FormLabel>
-                      <div className="flex h-12 items-center rounded-2xl border border-slate-200 bg-slate-100 px-3 text-sm text-slate-500 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+                      <div data-ff-surface="card" className="flex h-12 items-center rounded-md px-3 text-sm text-[var(--ff-backoffice-muted)]">
                         Generated automatically after creation
                       </div>
-                      <p className="text-xs text-slate-500">Assigned by the system and cannot be entered manually.</p>
+                      <p className="text-xs text-[var(--ff-backoffice-muted)]">Assigned by the system and cannot be entered manually.</p>
                     </FormItem>
                   )}
 
@@ -726,8 +720,8 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="carrierInvoiceNumber"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                          Carrier Invoice Number <span className="font-normal text-slate-500">(optional)</span>
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
+                          Carrier Invoice Number <span className="font-normal text-[var(--ff-backoffice-muted)]">(optional)</span>
                         </FormLabel>
                         <FormControl>
                           <Input
@@ -735,7 +729,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                             {...field}
                             value={field.value ?? ""}
                             data-testid="input-carrier-invoice-number"
-                            className="h-12 rounded-2xl border-slate-200 bg-white text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                             className="h-12 text-[15px]"
                           />
                         </FormControl>
                         <FormMessage />
@@ -748,7 +742,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="status"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           Status
                         </FormLabel>
                         <FormControl>
@@ -778,7 +772,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="loadType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           Load Type
                         </FormLabel>
                         <FormControl>
@@ -807,7 +801,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="pickupLocation"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           From (Pickup Location)
                         </FormLabel>
                         <FormControl>
@@ -815,7 +809,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                             placeholder="City, State"
                             {...field}
                             data-testid="input-pickup-location"
-                            className="h-12 rounded-2xl border-slate-200 bg-white text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                            className="h-12 text-[15px]"
                           />
                         </FormControl>
                         <FormMessage />
@@ -828,7 +822,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="deliveryLocation"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           To (Delivery Location)
                         </FormLabel>
                         <FormControl>
@@ -836,7 +830,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                             placeholder="City, State"
                             {...field}
                             data-testid="input-delivery-location"
-                            className="h-12 rounded-2xl border-slate-200 bg-white text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                            className="h-12 text-[15px]"
                           />
                         </FormControl>
                         <FormMessage />
@@ -852,24 +846,25 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                 description="Search and assign the client tied to this invoice."
               >
                 <div className="space-y-3">
-                  <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                     Client
                   </FormLabel>
 
                   <div className="relative">
                     {selectedClient ? (
                       <div
-                        className="flex h-12 items-center rounded-2xl border-2 border-[#27aab8] bg-white px-3 shadow-sm dark:border-[#098b9f] dark:bg-slate-950"
+                        data-ff-surface="card"
+                        className="flex h-12 items-center rounded-md px-3"
                         data-testid="selected-client-field"
                         aria-label={`Selected client: ${selectedClient.name}`}
                       >
-                        <div className="flex min-w-0 max-w-full items-center gap-2 rounded-xl bg-[#e5f7f8] px-3 py-1.5 text-[#075f6c] dark:bg-[#073b43] dark:text-[#74d4dc]">
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#098b9f] dark:text-[#27aab8]" />
+                        <div className="flex min-w-0 max-w-full items-center gap-2 rounded-md bg-[var(--ff-backoffice-cyan-soft)] px-3 py-1.5 text-[var(--ff-backoffice-cyan)]">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ff-backoffice-cyan)]" />
                           <span className="truncate text-sm font-bold">{selectedClient.name}</span>
                           <button
                             type="button"
                             onClick={clearClientSelection}
-                            className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#098b9f] transition hover:bg-[#c8ecef] hover:text-[#064e59] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#098b9f] dark:text-[#65cbd4] dark:hover:bg-[#0a5660]"
+                            className="ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[var(--ff-backoffice-cyan)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ff-backoffice-cyan)]"
                             aria-label={`Remove ${selectedClient.name}`}
                             title="Change client"
                           >
@@ -879,7 +874,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                       </div>
                     ) : (
                       <>
-                        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ff-backoffice-muted)]" />
                         <Input
                           placeholder="Search client by name, email, or phone..."
                           value={clientSearch}
@@ -888,27 +883,27 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                             setShowClientDropdown(true);
                           }}
                           onFocus={() => setShowClientDropdown(true)}
-                          className="h-12 rounded-2xl border-slate-200 bg-white pl-11 text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                          className="h-12 pl-11 text-[15px]"
                           data-testid="input-client-search"
                         />
                       </>
                     )}
 
                     {!selectedClient && showClientDropdown && clientSearch && filteredClients.length > 0 && (
-                      <div className="absolute z-[9999] mt-2 w-full overflow-hidden rounded-[20px] border border-slate-200 bg-white shadow-[0_20px_40px_rgba(15,23,42,0.12)] dark:border-slate-700 dark:bg-slate-900">
+                      <div data-ff-surface="menu" className="absolute z-[9999] mt-2 w-full overflow-hidden rounded-md border">
                         <div className="max-h-72 overflow-auto py-2">
                           {filteredClients.map((client) => (
                             <button
                               key={client.id}
                               type="button"
-                              className="flex w-full flex-col items-start px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800"
+                              className="flex w-full flex-col items-start px-4 py-3 text-left transition-colors"
                               onClick={() => handleClientSelect(client)}
                               data-testid={`client-option-${client.id}`}
                             >
-                              <span className="font-medium text-slate-900 dark:text-white">
+                              <span className="font-medium text-[var(--ff-backoffice-ink)]">
                                 {client.name}
                               </span>
-                              <span className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                              <span className="mt-1 text-sm text-[var(--ff-backoffice-muted)]">
                                 {client.email || "No email"} • {client.phone || "No phone"}
                               </span>
                             </button>
@@ -919,7 +914,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                   </div>
 
                   {selectedClient && (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-[var(--ff-backoffice-muted)]">
                       {selectedClient.email && (
                         <span className="flex min-w-0 items-center gap-1.5">
                           <Mail className="h-3.5 w-3.5 shrink-0" />
@@ -954,19 +949,19 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           Amount
                         </FormLabel>
                         <FormControl>
                           <div className="relative">
-                            <CircleDollarSign className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <CircleDollarSign className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ff-backoffice-muted)]" />
                             <Input
                               placeholder="0.00"
                               type="number"
                               step="0.01"
                               {...field}
                               data-testid="input-amount"
-                              className="h-12 rounded-2xl border-slate-200 bg-white pl-11 text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                              className="h-12 pl-11 text-[15px]"
                             />
                           </div>
                         </FormControl>
@@ -980,7 +975,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                     name="bolNumber"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        <FormLabel className="text-sm font-medium text-[var(--ff-backoffice-ink)]">
                           BOL Number
                         </FormLabel>
                         <FormControl>
@@ -988,7 +983,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                             placeholder="Bill of Lading #"
                             {...field}
                             data-testid="input-bol-number"
-                            className="h-12 rounded-2xl border-slate-200 bg-white text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                            className="h-12 text-[15px]"
                           />
                         </FormControl>
                         <FormMessage />
@@ -1017,7 +1012,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
                           name={field.name}
                           ref={field.ref}
                           data-testid="textarea-notes"
-                          className="min-h-[130px] rounded-[22px] border-slate-200 bg-white text-[15px] shadow-sm focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-950"
+                           className="min-h-[130px] text-[15px]"
                         />
                       </FormControl>
                       <FormMessage />
@@ -1031,14 +1026,14 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
           {invoice && <EntityNotes key={`invoice:${invoice.id}`} entityType="invoice" entityId={invoice.id} />}
         </div>
 
-        <div className="shrink-0 border-t border-slate-200/80 bg-white/90 px-8 py-4 backdrop-blur-xl dark:border-slate-800 dark:bg-[hsl(var(--background))]/90">
+        <div data-ff-surface-part="footer" className="shrink-0 border-t border-[var(--ff-backoffice-line)] px-8 py-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
             <Button
               type="button"
               variant="outline"
               onClick={onClose}
               data-testid="button-cancel"
-              className="h-11 rounded-2xl border-slate-200 px-5 dark:border-slate-700"
+              className="h-11 rounded-md px-5"
             >
               Cancel
             </Button>
@@ -1048,7 +1043,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
               form="invoice-form"
               disabled={isSaving}
               data-testid="button-submit"
-              className="h-11 rounded-2xl bg-blue-600 px-5 text-white shadow-[0_12px_24px_rgba(37,99,235,0.22)] hover:bg-blue-700"
+              className="h-11 rounded-md px-5"
             >
               {isSaving ? "Saving..." : invoice ? "Update Invoice" : "Create Invoice"}
             </Button>

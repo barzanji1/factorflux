@@ -208,7 +208,7 @@ export default function CalendarPage() {
                   <div
                     key={dateKey}
                     onDoubleClick={() => openCreate(d)}
-                    className={`min-w-0 border-b border-r border-[#c9c9c9]/75 p-1.5 shadow-[inset_2px_2px_4px_#c8c8c8,inset_-2px_-2px_4px_#f4f4f4] sm:p-2.5 ${view === "month" ? "min-h-[112px] sm:min-h-[146px]" : view === "week" ? "min-h-[240px] md:min-h-[430px]" : "min-h-[430px]"} ${outsideMonth ? "bg-[#d9d9d9]/65" : ""}`}
+                    className={`min-w-0 border-b border-r border-[var(--ff-backoffice-line)] p-1.5 sm:p-2.5 ${view === "month" ? "min-h-[112px] sm:min-h-[146px]" : view === "week" ? "min-h-[240px] md:min-h-[430px]" : "min-h-[430px]"} ${outsideMonth ? "bg-[var(--ff-backoffice-panel-raised)]" : ""}`}
                   >
                     <div className={`mb-2 flex items-center ${view === "month" ? "justify-between" : "justify-between border-b border-[#c9c9c9]/70 pb-2"}`}>
                       <div className="flex min-w-0 items-center gap-2">

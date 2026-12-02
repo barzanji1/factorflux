@@ -71,11 +71,8 @@ function PayoutPipeline({ status }: { status: string }) {
           return (
             <div key={s} className="flex flex-1 flex-col items-center gap-2">
               <div className="flex w-full items-center">
-                <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-all",
-                  done   ? "border-0 bg-[#d4eeee] text-[#168d99] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"
-                  : active ? "border-0 bg-[#e0e0e0] text-[#168d99] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]"
-                  : "border-0 bg-[#e0e0e0] text-[#888] shadow-[-3px_-3px_7px_#fff,3px_3px_7px_#c1c1c1]",
-                )}>
+                <div data-ff-surface="step" data-ff-state={done ? "done" : active ? "active" : "pending"}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold transition-all">
                   {done ? <CheckCircle2 className="h-4 w-4" /> : <span>{idx + 1}</span>}
                 </div>
                 <div className={cn("h-0.5 flex-1", isLast ? "invisible" : done ? "bg-[#27aab8]" : "bg-[#c9c9c9]")} />

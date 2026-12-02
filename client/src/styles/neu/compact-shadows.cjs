@@ -171,7 +171,8 @@ function compactNeumorphicShadows() {
     OnceExit(root) {
       // Legacy arbitrary neutral text utilities are used by page-local labels
       // and table cells, not just shared components. Adapt their paint only in
-      // the staff workspace (including portals); leave light and login alone.
+      // the staff workspace (including portals). Staff navy is independent of
+      // the saved theme; public light styles and printed documents stay intact.
       const neutralTextRules = [];
       root.walkRules(rule => {
         const match = rule.selector?.replace(/\\/g, "").match(/(?:^|[.:])!?text-\[(#[a-f\d]{3,6})\]/i);
@@ -179,17 +180,24 @@ function compactNeumorphicShadows() {
         const parsed = parseNeutralColor(match[1]);
         if (!parsed) return;
         const rgb = parsed.channels;
-        if (Math.max(...rgb) - Math.min(...rgb) > 30 || Math.min(...rgb) > 245) return;
+        if (Math.max(...rgb) - Math.min(...rgb) > 40 || Math.min(...rgb) > 245) return;
         const luminance = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
         neutralTextRules.push({
           selector: [
             `:root[data-theme="dark"] .ff-institutional-root ${rule.selector}`,
             `:root[data-theme="dark"] body:has(.ff-institutional-root) :is([role="dialog"],[role="menu"],[role="listbox"],[role="alertdialog"]) ${rule.selector}`,
+             `:root:has(.ff-neu-sidebar) .ff-institutional-root ${rule.selector}`,
+             `:root:has(.ff-neu-sidebar) body :is([role="dialog"],[role="menu"],[role="listbox"],[role="alertdialog"]) ${rule.selector}`,
           ].join(","),
-          nodes: [{ prop: "color", value: `var(${luminance < 100 ? "--ff-text-0" : "--ff-text-1"})`, important: true }],
+          nodes: [{ prop: "color", value: luminance < 100
+            ? "var(--ff-backoffice-ink, var(--ff-text-0))"
+            : "var(--ff-backoffice-muted, var(--ff-text-1))", important: true }],
         });
       });
-      for (const rule of neutralTextRules) root.append(rule);
+      if (neutralTextRules.length) {
+        root.append({ name: "media", params: "screen", nodes: [] });
+        for (const rule of neutralTextRules) root.last.append(rule);
+      }
       if (!tokenValues.size) return;
       const light = [...tokenValues].map(([name, token]) => `${name}: ${token.light};`).join("\n");
       const dark = [...tokenValues].map(([name, token]) => `${name}: ${token.dark};`).join("\n");

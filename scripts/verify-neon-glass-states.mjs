@@ -1,12 +1,15 @@
 // Inventory-driven, read-only audit. No synthetic business data or save actions.
 import { readFile, writeFile } from "node:fs/promises";
+import { createInteractiveAudit } from "./verify-neon-glass-interactions.mjs";
 
 export async function auditStaffSystem({ evaluate, send, click, screenshot, sleep, output }) {
   const source = await readFile("client/src/App.tsx", "utf8");
   const registered = [...source.matchAll(/<Route\s+path="([^"]+)"/g)].map(match => match[1]);
   const excluded = registered.filter(route => route === "*" || /^\/(?:portal(?:\/|$)|login$|landing$|download$|neu-preview$)/.test(route));
-  const routes = [...new Set(registered.filter(route => !excluded.includes(route)))];
+  const selectedRoutes = process.env.BACKOFFICE_STATE_AUDIT_ROUTES?.split(",");
+  const routes = [...new Set(registered.filter(route => !excluded.includes(route) && (!selectedRoutes || selectedRoutes.includes(route))))];
   const report = { routes: [], states: [], excluded, blocked: [] };
+  const interactive = createInteractiveAudit({ evaluate, send, click, screenshot, sleep });
   const identifiers = new Map();
   const slug = value => value.replaceAll(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "dashboard";
   // These labels were reviewed as local form-open actions, not mutations.
@@ -21,7 +24,6 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
     "/bank-transfers": ["^(?:Add|New) (?:Bank )?Transfer$"],
     "/admin": ["^Add Agent$"],
     "/document-rules": ["^Add Rule$"],
-    "/it-support": ["^(?:Submit|New) Request$"],
     "/chat": ["^New DM$", "^Create Channel$"],
   };
   async function navigate(route) {
@@ -82,6 +84,7 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
     const sample = await evaluate(inspect);
     report.routes.push({ route: pattern, actualRoute: route, ...sample });
     await screenshot(`route-${slug(pattern)}`);
+    await interactive.route(pattern);
     console.log(JSON.stringify({ route: pattern, paleSurfaces: sample.pale?.length, controls: sample.controlCount, unavailable: sample.missing || sample.accessDenied || sample.notFound || false }));
     // Open existing declarative Radix menus/popovers without committing actions.
     // Exclude record mutations, transactions, notifications, and downloads.
@@ -111,7 +114,7 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
     for (const expression of openers[pattern] ?? []) {
       const selector = await evaluate(`(()=>{
         const re=new RegExp(${JSON.stringify(expression)},'i');
-        const e=[...document.querySelectorAll('main button')].find(e=>!e.disabled&&re.test(e.textContent.trim()));
+        const e=[...document.querySelectorAll('main button')].find(e=>!e.disabled&&(re.test(e.textContent.trim())||re.test(e.getAttribute('aria-label')||'')));
         if(!e)return null;e.setAttribute('data-audit-trigger','form-open');return '[data-audit-trigger="form-open"]';
       })()`);
       if (!selector) {
@@ -125,6 +128,11 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
         if (!state.overlay) report.blocked.push({ route: pattern, reason: "Reviewed form trigger did not expose a dialog in the current record state" });
         await evaluate(`document.querySelector('[role="dialog"] input:not([type=hidden]):not([type=file])')?.focus()`);
         await recordState(`${pattern}-form-focus-${slug(expression)}`);
+        // This legacy local picker has a Close control rather than a Radix
+        // Escape handler. Close it explicitly before testing channel creation.
+        if (pattern === "/chat" && expression === "^New DM$") {
+          await click('button[aria-label="Close teammate picker"]');
+        }
         await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
         await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
       } catch {
@@ -147,6 +155,7 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
   const creationOpen = await evaluate(`!!document.querySelector('.ff-create-invoice-dialog[role="dialog"]')`);
   if (!creationOpen) report.blocked.push({ route: "/invoices", reason: "Create Invoice dialog did not open" });
   if (creationOpen) {
+    await interactive.snapshot("create-invoice-disabled-and-placeholders", '.ff-create-invoice-dialog');
     await evaluate(`document.querySelector('.ff-create-invoice-dialog input:not([type=hidden]):not([type=file])')?.focus()`);
     await recordState("create-invoice-field-focus");
     const select = await evaluate(`(()=>{
@@ -172,15 +181,40 @@ export async function auditStaffSystem({ evaluate, send, click, screenshot, slee
     await click('button[title="View Invoice"]');
     await sleep(300);
     await recordState("edit-invoice");
+    await interactive.snapshot("edit-invoice-controls", '[role="dialog"]');
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
   } else report.blocked.push({ route: "/invoices", reason: "No existing invoice editor action was available" });
   await navigate("/");
+  await interactive.clock();
+  report.themeRoundTrip = [];
+  for (const expected of ["dark", "light"]) {
+    const actual = await evaluate("document.documentElement.dataset.theme");
+    if (actual !== expected) await click('aside button[aria-label="Dark mode"]');
+    await sleep(250);
+    report.themeRoundTrip.push(await evaluate(`({
+      expected:${JSON.stringify(expected)},actual:document.documentElement.dataset.theme,
+      saved:localStorage.getItem('theme'),
+      staffBackground:getComputedStyle(document.querySelector('.ff-institutional-root')).backgroundColor
+    })`));
+    await interactive.snapshot(`staff-${expected}-preference`);
+    await click('[data-testid="time-clock-trigger"]');
+    await sleep(180);
+    await interactive.snapshot(`time-clock-${expected}-preference`, '[data-testid="time-clock-popover"]');
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
+  }
+  report.interactions = interactive.states;
   await send("Emulation.setEmulatedMedia", { media: "print" });
   report.printMaterialInactive = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--ff-backoffice-panel').trim()===''`);
   await send("Emulation.setEmulatedMedia", { media: "screen" });
   await writeFile(`${output}/system-audit.json`, JSON.stringify(report, null, 2));
   return { routeCount: report.routes.length, stateCount: report.states.length, blocked: report.blocked,
+    interactiveStateCount: report.interactions.length,
+    themeRoundTrip: report.themeRoundTrip,
+    contrastReviewCount: report.interactions.reduce((sum, state) => sum + state.lowContrast.length, 0),
+    missingPaintStates: report.interactions.filter(state => state.missing).map(state => state.name),
+    whiteGlowStates: report.interactions.filter(state => state.whiteGlows.length).map(state => state.name),
     printMaterialInactive: report.printMaterialInactive,
     paleStates: [...report.routes, ...report.states].filter(state => state.pale?.length).map(state => state.name || state.route) };
 }
