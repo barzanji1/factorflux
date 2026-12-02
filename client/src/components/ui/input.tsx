@@ -18,6 +18,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
           ].join(" "),
           className
         )}
+        data-ff-control="field"
         ref={ref}
         {...props}
       />

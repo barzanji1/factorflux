@@ -22,6 +22,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           "resize-y",
           className
         )}
+        data-ff-control="field"
         {...props}
       />
     )

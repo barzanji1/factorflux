@@ -24,6 +24,7 @@ const SheetOverlay = React.forwardRef<
       "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
+    data-ff-surface="overlay"
     {...props}
   />
 ))
@@ -80,6 +81,7 @@ const SheetContent = React.forwardRef<
         "p-0",
         className
       )}
+      data-ff-surface="dialog"
       {...props}
     >
       {children}
@@ -90,6 +92,7 @@ const SheetContent = React.forwardRef<
           "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
           "ring-offset-background disabled:pointer-events-none"
         )}
+        data-ff-control="close"
       >
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>

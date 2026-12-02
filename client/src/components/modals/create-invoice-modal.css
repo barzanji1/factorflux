@@ -1,19 +1,10 @@
 .ff-create-invoice-dialog {
-  border: 0 !important;
-  border-radius: 20px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  color: var(--ff-institutional-ink, #333) !important;
-  box-shadow: var(--ff-institutional-shadow, -4px -4px 8px #fff, 4px 4px 8px #c8c8c8) !important;
+  border-radius: 6px;
 }
 
 .ff-create-invoice-dialog textarea,
 .ff-create-invoice-dialog .ff-create-invoice-select-trigger {
   min-height: 2.75rem;
-  border: 0 !important;
-  border-radius: 12px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  color: var(--ff-institutional-ink, #333) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border, #c9d1ce), 0 1px 2px rgba(20,46,55,.025) !important;
 }
 
 .ff-create-invoice-dialog textarea {
@@ -23,24 +14,20 @@
 .ff-create-invoice-select-trigger:focus-visible,
 .ff-create-invoice-dialog input:focus-visible,
 .ff-create-invoice-dialog textarea:focus-visible {
-  outline: 2px solid #27aab8;
+  outline: 2px solid var(--ff-backoffice-cyan, #27aab8);
   outline-offset: 2px;
 }
 
 .ff-create-invoice-select-content,
 .ff-create-invoice-search-popup {
   overflow: hidden;
-  border: 0 !important;
-  border-radius: 14px !important;
-  background: var(--ff-institutional-surface, #e0e0e0) !important;
-  color: var(--ff-institutional-ink, #333) !important;
-  box-shadow: var(--ff-institutional-shadow, -4px -4px 8px #fff, 4px 4px 8px #c8c8c8) !important;
+  border-radius: 5px;
 }
 
 .ff-create-invoice-select-content [data-highlighted],
 .ff-create-invoice-search-popup button:hover {
-  background: var(--ff-institutional-tint, #d3e8e7) !important;
-  color: var(--ff-institutional-teal, #247d85) !important;
+  background: var(--ff-backoffice-cyan-soft) !important;
+  color: var(--ff-backoffice-cyan) !important;
 }
 
 .ff-create-invoice-search-popup {
@@ -56,7 +43,7 @@
 }
 
 .ff-create-invoice-dialog [data-required-mark] {
-  color: #168894 !important;
+  color: var(--ff-backoffice-cyan) !important;
 }
 
 @media (max-width: 767px) {

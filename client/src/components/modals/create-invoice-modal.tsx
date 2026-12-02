@@ -116,6 +116,7 @@ function PaperworkDropzone({
   return (
     <div
       role="button"
+      data-ff-surface="upload"
       tabIndex={0}
       aria-label={`Upload ${label}${required ? ", required" : ""}`}
       onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); inputRef.current?.click(); } }}
@@ -174,7 +175,7 @@ function SearchSelect<T extends { id: number; name: string }>({
         )}
       </div>
       {open && (
-        <div className="ff-create-invoice-search-popup absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border p-1">
+        <div className="ff-create-invoice-search-popup absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border p-1" data-ff-surface="menu">
           {filtered.length ? filtered.map(item => (
             <button key={item.id} type="button"
               onClick={() => { onSelect(item); setOpen(false); setQuery(""); }}
@@ -1127,7 +1128,7 @@ export default function CreateInvoiceModal({
                     <Input className="h-11 pl-9" value={brokerOpen ? brokerSearch : broker?.name ?? ""} placeholder={brokerLoading ? "Loading broker..." : "Search brokers..."} onFocus={() => { setBrokerOpen(true); setBrokerSearch(""); }} onChange={event => { setBrokerSearch(event.target.value); setBrokerOpen(true); }} />
                      {values.brokerId && !brokerOpen && <button type="button" aria-label="Clear Broker" onClick={() => { invalidatePreflightAcknowledgements(); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); setValues(v => ({ ...v, brokerId: "", branchId: "" })); setBrokerOpen(true); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X className="h-4 w-4" /></button>}
                  </div>
-                  {brokerOpen && <div className="ff-create-invoice-search-popup absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border p-1">
+                  {brokerOpen && <div className="ff-create-invoice-search-popup absolute z-30 mt-1 max-h-56 w-full overflow-auto rounded-xl border p-1" data-ff-surface="menu">
                       {brokers.length ? brokers.map(item => <button key={item.id} type="button" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["/api/brokers", String(item.id)] }, { cancelRefetch: false }); ocrSelectedBrokerId.current = null; setOcrBrokerMatch(null); const next = { ...values, brokerId: String(item.id), branchId: "" }; invalidatePreflightAcknowledgements(); setValues(next); setBrokerSearch(""); setBrokerOpen(false); void runPreflight(next, true); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"><span className="font-medium">{item.name}</span><span className="text-xs capitalize text-slate-400">{item.status}</span></button>) : <p className="px-3 py-4 text-center text-xs text-slate-500">No matches found</p>}
                  </div>}
                </div>

@@ -11,7 +11,11 @@ async function compile(css, from) {
 }
 
 function rule(root, selector) {
-  return root.nodes.find(node => node.type === "rule" && node.selector === selector);
+  let found;
+  root.walkRules(candidate => {
+    if (!found && candidate.selector === selector) found = candidate;
+  });
+  return found;
 }
 
 function declaration(ruleNode, prop) {
@@ -167,12 +171,17 @@ test("dashboard chart order, compact search, and action copy use the canonical s
     "/workspace/client/src/styles/ff-financial-dashboard.css",
   );
   const layout = rule(root, '.ff-financial-dashboard-shell [data-testid="financial-overview"] > .grid');
-  const search = rule(root, ".ff-financial-dashboard-shell .ff-neu-top-search");
+  // Search fields now inherit the same control contract as form/portal fields.
+  const controls = postcss.parse(fs.readFileSync(path.join(process.cwd(), "client/src/styles/ff-backoffice-controls.css"), "utf8"));
+  let field;
+  controls.walkRules(candidate => {
+    if (candidate.selector.includes('[data-ff-control="field"]') && candidate.nodes.some(node => node.prop === "background")) field = candidate;
+  });
   let actionTitle;
   root.walkRules(candidate => {
     if (candidate.selectors.includes(".ff-financial-dashboard-shell .ff-action-title")) actionTitle = candidate;
   });
   assert.equal(declaration(layout, "grid-template-columns").value, "repeat(2, minmax(0, 1fr))");
-  assert.equal(declaration(search, "background").value, "#0c2034");
+  assert.match(declaration(field, "background").value, /var\(--ff-control-field/);
   assert.equal(declaration(actionTitle, "color").value, "var(--ff-backoffice-ink)");
 });

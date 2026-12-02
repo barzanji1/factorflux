@@ -8,7 +8,7 @@ import { StringDecoder } from "node:string_decoder";
 
 const host = process.env.REPLIT_DEV_DOMAIN;
 const origin = process.env.BACKOFFICE_VERIFY_URL || `http://${host}:5000`;
-const output = "generated-artifacts/backoffice-reference";
+const output = process.env.BACKOFFICE_VERIFY_OUTPUT || "generated-artifacts/backoffice-reference";
 assert.ok(process.env.DEV_ADMIN_EMAIL && process.env.DEV_ADMIN_PASSWORD, "Development test credentials unavailable");
 await mkdir(output, { recursive: true });
 const profile = await mkdtemp(`${tmpdir()}/backoffice-reference-`);
@@ -152,7 +152,11 @@ try {
   await move(1000, 100);
   await evaluate(`document.querySelector('main')?.scrollTo({top:0,behavior:"instant"})`);
   await screenshot("dashboard");
-  for (const [label, route] of [["Invoices","/invoices"],["Carriers","/clients"],["Brokers","/brokers"],["Expenses","/expenses"],["Payouts","/payouts"],["Reports","/reports"],["Agent Dashboard","/"]]) {
+  if (process.env.BACKOFFICE_SYSTEM_AUDIT === "1") {
+    const { auditStaffSystem } = await import("./verify-neon-glass-states.mjs");
+    report.systemAudit = await auditStaffSystem({ evaluate, send, click, screenshot, sleep, output });
+  }
+  for (const [label, route] of process.env.BACKOFFICE_SYSTEM_AUDIT === "1" ? [] : [["Invoices","/invoices"],["Carriers","/clients"],["Brokers","/brokers"],["Expenses","/expenses"],["Payouts","/payouts"],["Reports","/reports"],["Agent Dashboard","/"]]) {
     await move(20, 250);
     await sleep(350);
     const selector = `aside button[aria-label=${JSON.stringify(label)}]`;
@@ -196,6 +200,7 @@ try {
   await writeFile(`${output}/results.json`, JSON.stringify(report, null, 2));
   assert.equal(uncaught, 0, "Uncaught browser exceptions");
   assert.ok(report.pages.every(page => page.paleSurfaces.length === 0), "Legacy pale staff surfaces remain; see results.json");
+  assert.equal(report.systemAudit?.paleStates.length ?? 0, 0, "Legacy surfaces remain in the route/state inventory; see system-audit.json");
   console.log(JSON.stringify(report));
 } catch (error) {
   try { await screenshot("failure"); } catch {}

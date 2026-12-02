@@ -26,6 +26,7 @@ const DialogOverlay = React.forwardRef<
       "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
+    data-ff-surface="overlay"
     {...props}
   />
 ))
@@ -51,6 +52,7 @@ const DialogContent = React.forwardRef<
         "data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
         className
       )}
+      data-ff-surface="dialog"
       {...props}
     >
       {children}
@@ -62,6 +64,7 @@ const DialogContent = React.forwardRef<
           "focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
           "ring-offset-background disabled:pointer-events-none"
         )}
+        data-ff-control="close"
       >
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
@@ -77,6 +80,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn("flex flex-col space-y-1.5 text-center sm:text-left", className)}
+    data-ff-surface-part="header"
     {...props}
   />
 )
@@ -91,6 +95,7 @@ const DialogFooter = ({
       "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
       className
     )}
+    data-ff-surface-part="footer"
     {...props}
   />
 )

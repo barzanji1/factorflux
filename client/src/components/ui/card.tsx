@@ -11,6 +11,7 @@ const Card = React.forwardRef<
       "ff-card text-card-foreground transition-colors duration-150",
       className
     )}
+    data-ff-surface="card"
     {...props}
   />
 ));
@@ -23,6 +24,7 @@ const CardHeader = React.forwardRef<
   <div
     ref={ref}
     className={cn("ff-card-header flex flex-col space-y-1.5 border-b-2 border-[#808080] bg-[#d4d0c8] p-3 sm:p-4", className)}
+    data-ff-surface-part="header"
     {...props}
   />
 ));
@@ -69,7 +71,8 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center p-4 pt-0 sm:p-5 sm:pt-0", className)}
+      className={cn("flex items-center p-4 pt-0 sm:p-5 sm:pt-0", className)}
+      data-ff-surface-part="footer"
     {...props}
   />
 ));

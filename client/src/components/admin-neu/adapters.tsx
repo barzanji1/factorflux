@@ -41,7 +41,7 @@ export const Button = forwardRef<HTMLButtonElement, AdminButtonProps>(
       resolved === "ghost" && "admin-neu-ghost",
       resolved === "link" && "admin-neu-link",
       className);
-    if (asChild) return <Slot ref={ref as Ref<HTMLElement>} className={classes} {...props}>{children}</Slot>;
+    if (asChild) return <Slot ref={ref as Ref<HTMLElement>} className={classes} data-ff-control="button" data-ff-neu-variant={resolved} {...props}>{children}</Slot>;
     return <NeuButton ref={ref} variant={resolved === "accent" ? "accent" : "default"} className={classes} {...props} type={type}>{children}</NeuButton>;
   },
 );
@@ -57,11 +57,11 @@ export const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
 );
 Card.displayName = "AdminNeuCard";
 export const CardContent = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />,
+  ({ className, ...props }, ref) => <div ref={ref} className={cn("p-6 pt-0", className)} data-ff-surface-part="content" {...props} />,
 );
 CardContent.displayName = "AdminNeuCardContent";
 export const CardHeader = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => <div ref={ref} className={cn("ff-card-header flex flex-col space-y-1.5 p-6", className)} {...props} />,
+  ({ className, ...props }, ref) => <div ref={ref} className={cn("ff-card-header flex flex-col space-y-1.5 p-6", className)} data-ff-surface-part="header" {...props} />,
 );
 CardHeader.displayName = "AdminNeuCardHeader";
 export const CardTitle = forwardRef<HTMLHeadingElement, HTMLAttributes<HTMLHeadingElement>>(

@@ -20,3 +20,9 @@ Use actual FactorFlux data, never fabricated metrics.
 **Why:** The user repeated this requirement explicitly during the redesign.
 
 **How to apply:** Source every KPI, chart, gauge, and comparison from authorized real data and existing financial calculations. Missing or unavailable data must remain an explicit empty/unavailable state rather than sample values or a fabricated zero.
+
+The staff migration must cover shared controls and body-level overlays, not just route containers. Keep printable documents unchanged.
+
+**Why:** The user rejected the incomplete migration because Create/Edit Invoice, forms, buttons, and modal windows retained legacy surfaces.
+
+**How to apply:** Use the same staff-scoped material contract for shared primitives and portalled content; exclude document/email previews and print output. Verify actual open forms, dropdowns, focused controls, and mobile states, including translucent legacy surfaces that an opaque-only color scan misses.

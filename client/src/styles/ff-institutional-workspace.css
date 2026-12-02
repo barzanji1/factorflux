@@ -1,148 +1,27 @@
-/* Authenticated workspace compatibility layer.
-   The palette is owned by ff-financial-dashboard.css. This file only maps
-   legacy shared primitives onto that single token contract. */
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) {
-  background: var(--ff-institutional-workspace) !important;
-  color: var(--ff-institutional-ink) !important;
-  font-family: "DM Sans", sans-serif;
-}
+/* Legacy text/workspace compatibility only. Shared component paint lives in
+   ff-backoffice-controls.css and the financial shell uses its dashboard skin. */
+@media screen {
+  .ff-institutional-root:not(:has(.ff-neu-dashboard)) {
+    background: var(--ff-institutional-workspace) !important;
+    color: var(--ff-institutional-ink) !important;
+    font-family: "DM Sans", sans-serif;
+  }
 
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-neu-page-shell, main, .ff-fuel-advance-page
-) {
-  background: var(--ff-institutional-workspace) !important;
-  color: var(--ff-institutional-ink) !important;
-}
+  .ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
+    .ff-neu-page-shell, main, .ff-fuel-advance-page
+  ) {
+    background: var(--ff-institutional-workspace) !important;
+    color: var(--ff-institutional-ink) !important;
+  }
 
-/* Legacy neutral text utility compatibility; status/badge hues stay semantic. */
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) main :is(
-  div, section, article, header, button, a, p, span, label, h1, h2, h3, h4, h5, h6, td, th, li, small, strong, em
-):is([class~="text-[#333]"], [class~="text-[#383838]"], [class~="text-[#444]"], [class~="text-[#555]"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
-  color: var(--ff-institutional-ink) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) main :is(
-  div, section, article, header, button, a, p, span, label, h1, h2, h3, h4, h5, h6, td, th, li, small, strong, em
-):is([class~="text-[#666]"], [class~="text-[#777]"], [class~="text-[#888]"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
-  color: var(--ff-institutional-muted) !important;
-}
-
-/* Common shared cards, fields and controls inherit the authenticated material. */
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-card, .qc-card, .ff-stat-card, [data-slot="card"],
-  .ff-institutional-neu-card, .ff-institutional-neu-tabpanel,
-  .email-neu section, .email-neu .email-neu-dialog
-) {
-  border-color: var(--ff-institutional-border) !important;
-  background: var(--ff-institutional-surface) !important;
-  color: var(--ff-institutional-ink) !important;
-  box-shadow: var(--ff-institutional-shadow) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-institutional-neu-field, .ff-input, .qc-topbar-search,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
-  textarea, select, [role="combobox"], .email-neu input, .email-neu textarea, .email-neu select
-) {
-  border-color: var(--ff-institutional-border) !important;
-  background: var(--ff-institutional-surface) !important;
-  color: var(--ff-institutional-ink) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(input, textarea)::placeholder {
-  color: var(--ff-institutional-muted) !important;
-  opacity: 1;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-institutional-neu-button[data-ff-neu-variant="default"],
-  .ff-institutional-neu-button[data-ff-neu-variant="accent"],
-  .ff-institutional-neu-button[data-ff-neu-variant="outline"],
-  .ff-institutional-neu-button[data-ff-neu-variant="secondary"],
-  .ff-btn-primary, .ff-btn-secondary,
-  [data-button-variant="default"], [data-button-variant="outline"], [data-button-variant="secondary"]
-) {
-  border-color: var(--ff-institutional-border) !important;
-  background: var(--ff-institutional-surface) !important;
-  color: var(--ff-institutional-ink) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-  text-shadow: none;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-button[data-ff-neu-variant="destructive"],
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-btn-danger, [data-button-variant="destructive"]) {
-  border-color: rgba(240, 139, 145, .32) !important;
-  background: var(--ff-institutional-surface) !important;
-  color: #f08b91 !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-
-/* Tabs and tables retain existing interaction/state semantics. */
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-institutional-neu-tablist, [role="tablist"]) {
-  border-color: var(--ff-institutional-border) !important;
-  background: var(--ff-institutional-subtle) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-institutional-neu-tab, [role="tab"]) {
-  background: transparent !important;
-  color: var(--ff-institutional-muted);
-  box-shadow: none;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-institutional-neu-tab, [role="tab"])[aria-selected="true"] {
-  background: var(--ff-institutional-panel, var(--ff-institutional-surface)) !important;
-  color: var(--ff-institutional-teal) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-institutional-neu-table-wrap, .ff-data-table) {
-  background: var(--ff-institutional-surface) !important;
-  color: var(--ff-institutional-ink) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-institutional-neu-table-head, .ff-data-table thead, .ff-data-table thead tr
-) {
-  background: var(--ff-institutional-subtle) !important;
-  color: var(--ff-institutional-muted) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(.ff-institutional-neu-table, .ff-data-table) :is(th, td) {
-  border-color: var(--ff-institutional-border) !important;
-  color: var(--ff-institutional-ink) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :is(
-  .ff-institutional-neu-table-row, .ff-data-table tbody tr
-):hover {
-  background: var(--ff-institutional-tint) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-badge {
-  background: var(--ff-institutional-subtle) !important;
-  box-shadow: inset 0 0 0 1px var(--ff-institutional-border) !important;
-}
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-badge[data-ff-neu-tone="accent"] { color: var(--ff-institutional-teal) !important; }
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-badge[data-ff-neu-tone="success"] { color: var(--ff-backoffice-success, #68d2ae) !important; }
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-badge[data-ff-neu-tone="warning"] { color: var(--ff-backoffice-warning, #e9bd70) !important; }
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) .ff-institutional-neu-badge[data-ff-neu-tone="neutral"] { color: var(--ff-institutional-muted) !important; }
-.ff-institutional-root:not(:has(.ff-neu-dashboard)) :focus-visible { outline-color: var(--ff-institutional-teal); }
-
-/* Dialogs and menus are body siblings: take tokens from the mounted staff shell,
-   never from the public login/customer portal or the global theme preference. */
-body:has(.ff-financial-dashboard-shell) :is(
-  [data-radix-dialog-content], [role="dialog"], [role="alertdialog"],
-  [role="menu"], [role="listbox"], [role="option"], [role="menuitem"],
-  [data-radix-menu-content], [data-radix-select-content], [data-radix-popover-content],
-  [data-radix-dropdown-menu-content], [data-radix-tooltip-content],
-  [data-sonner-toast], [role="status"], [role="alert"]
-) {
-  background: var(--ff-institutional-surface) !important;
-  border-color: var(--ff-institutional-border) !important;
-  color: var(--ff-institutional-ink) !important;
-  box-shadow: var(--ff-institutional-shadow) !important;
-}
-body:has(.ff-financial-dashboard-shell) :is(
-  [role="dialog"], [role="alertdialog"], [data-radix-dialog-content]
-) :is(input, textarea, select, [role="combobox"]) {
-  background: var(--ff-institutional-surface) !important;
-  border-color: var(--ff-institutional-border) !important;
-  color: var(--ff-institutional-ink) !important;
-}
-body:has(.ff-financial-dashboard-shell) [data-radix-popper-content-wrapper] :is(
-  [role="menuitem"], [role="option"]
-):is(:hover, :focus, [data-highlighted]) {
-  background: var(--ff-institutional-tint) !important;
-  color: var(--ff-institutional-teal) !important;
+  .ff-institutional-root:not(:has(.ff-neu-dashboard)) main :is(
+    div, section, article, header, button, a, p, span, label, h1, h2, h3, h4, h5, h6, td, th, li, small, strong, em
+  ):is([class~="text-[#333]"], [class~="text-[#383838]"], [class~="text-[#444]"], [class~="text-[#555]"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-institutional-ink) !important;
+  }
+  .ff-institutional-root:not(:has(.ff-neu-dashboard)) main :is(
+    div, section, article, header, button, a, p, span, label, h1, h2, h3, h4, h5, h6, td, th, li, small, strong, em
+  ):is([class~="text-[#666]"], [class~="text-[#777]"], [class~="text-[#888]"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-institutional-muted) !important;
+  }
 }

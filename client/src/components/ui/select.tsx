@@ -31,6 +31,7 @@ const SelectTrigger = React.forwardRef<
       ].join(" "),
       className
     )}
+    data-ff-control="select"
     {...props}
   >
     {children}
@@ -94,6 +95,7 @@ const SelectContent = React.forwardRef<
           "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
         className
       )}
+      data-ff-surface="popover"
       {...props}
     >
       <SelectScrollUpButton />

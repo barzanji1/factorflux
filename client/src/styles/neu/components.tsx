@@ -34,6 +34,7 @@ export const NeuCard = forwardRef<HTMLDivElement, NeuCardProps>(
         className,
       )}
       data-ff-neu-pressed={pressed || undefined}
+      data-ff-surface="card"
       {...props}
     />
   ),
@@ -72,6 +73,7 @@ export const NeuButton = forwardRef<HTMLButtonElement, NeuButtonProps>(
         className,
       )}
       data-ff-neu-variant={variant}
+      data-ff-control="button"
       {...props}
     />
   ),
@@ -88,6 +90,7 @@ export const NeuInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
         neuTokenClasses.focus,
         className,
       )}
+      data-ff-control="field"
       {...props}
     />
   ),
@@ -104,6 +107,7 @@ export const NeuTextarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttribute
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]",
         className,
       )}
+      data-ff-control="field"
       {...props}
     />
   ),
@@ -131,6 +135,7 @@ export const NeuSelect = forwardRef<HTMLSelectElement, NeuSelectProps>(
         neuTokenClasses.focus,
         className,
       )}
+      data-ff-control="select"
       {...props}
     >
       {options
@@ -192,6 +197,7 @@ export const NeuTabList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       ref={ref}
       role="tablist"
       className={cn("ff-institutional-neu-tablist flex flex-wrap gap-2 rounded-2xl bg-[#e0e0e0] p-2", neuTokenClasses.flat, className)}
+      data-ff-control="tablist"
       {...props}
     />
   ),
@@ -240,6 +246,7 @@ export const NeuTab = forwardRef<HTMLButtonElement, NeuTabProps>(
             : cn("bg-[#e0e0e0] text-[#333333] hover:text-[#27aab8]", neuTokenClasses.button),
           className,
         )}
+        data-ff-control="tab"
         onClick={(event) => {
           onClick?.(event);
           if (!event.defaultPrevented) setSelectedValue(value);
@@ -270,6 +277,7 @@ export const NeuTabPanel = forwardRef<HTMLDivElement, NeuTabPanelProps>(
         tabIndex={0}
         hidden={selectedValue !== value}
         className={cn("ff-institutional-neu-tabpanel mt-5 rounded-2xl bg-[#e0e0e0] p-5 text-[#333333] focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-[#27aab8]", neuTokenClasses.flat, className)}
+        data-ff-surface="tabpanel"
         {...props}
       />
     );
@@ -281,8 +289,8 @@ function NeuTableContent({ className, children, tableRef, ...props }: TableHTMLA
   const tableChildren = useSafePaginatedTableChildren(children);
   return (
     <>
-      <div className={cn("ff-institutional-neu-table-wrap overflow-x-auto rounded-2xl bg-[#e0e0e0]", neuTokenClasses.flat)}>
-        <table ref={tableRef} className={cn("ff-institutional-neu-table w-full border-collapse text-left text-sm text-[#333333]", className)} {...props}>{tableChildren}</table>
+      <div className={cn("ff-institutional-neu-table-wrap overflow-x-auto rounded-2xl bg-[#e0e0e0]", neuTokenClasses.flat)} data-ff-surface="table">
+        <table ref={tableRef} className={cn("ff-institutional-neu-table w-full border-collapse text-left text-sm text-[#333333]", className)} data-ff-table-part="table" {...props}>{tableChildren}</table>
       </div>
       <SafeTablePaginationControls />
     </>
@@ -300,7 +308,7 @@ NeuTable.displayName = "NeuTable";
 
 export const NeuTableHeader = forwardRef<HTMLTableSectionElement, HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, ...props }, ref) => (
-    <thead ref={ref} className={cn("ff-institutional-neu-table-head bg-[#d7d7d7] text-[#555555]", className)} {...props} />
+    <thead ref={ref} className={cn("ff-institutional-neu-table-head bg-[#d7d7d7] text-[#555555]", className)} data-ff-table-part="head" {...props} />
   ),
 );
 NeuTableHeader.displayName = "NeuTableHeader";
@@ -308,28 +316,28 @@ NeuTableHeader.displayName = "NeuTableHeader";
 export const NeuTableBody = forwardRef<HTMLTableSectionElement, HTMLAttributes<HTMLTableSectionElement>>(
   ({ className, children, ...props }, ref) => {
     const visibleRows = useSafePaginatedRows(children);
-    return <tbody ref={ref} className={cn("ff-institutional-neu-table-body divide-y divide-[#c9c9c9]", className)} {...props}>{visibleRows}</tbody>;
+    return <tbody ref={ref} className={cn("ff-institutional-neu-table-body divide-y divide-[#c9c9c9]", className)} data-ff-table-part="body" {...props}>{visibleRows}</tbody>;
   },
 );
 NeuTableBody.displayName = "NeuTableBody";
 
 export const NeuTableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTableRowElement>>(
   ({ className, ...props }, ref) => (
-    <tr ref={ref} className={cn("ff-institutional-neu-table-row transition-colors hover:bg-[#d9e8e8]", className)} {...props} />
+    <tr ref={ref} className={cn("ff-institutional-neu-table-row transition-colors hover:bg-[#d9e8e8]", className)} data-ff-table-part="row" {...props} />
   ),
 );
 NeuTableRow.displayName = "NeuTableRow";
 
 export const NeuTableHead = forwardRef<HTMLTableCellElement, ThHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <th ref={ref} scope="col" className={cn("ff-institutional-neu-table-cell whitespace-nowrap px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#777777]", className)} {...props} />
+    <th ref={ref} scope="col" className={cn("ff-institutional-neu-table-cell whitespace-nowrap px-5 py-3 text-xs font-bold uppercase tracking-[0.12em] text-[#777777]", className)} data-ff-table-part="head-cell" {...props} />
   ),
 );
 NeuTableHead.displayName = "NeuTableHead";
 
 export const NeuTableCell = forwardRef<HTMLTableCellElement, TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("ff-institutional-neu-table-cell whitespace-nowrap px-5 py-4", className)} {...props} />
+    <td ref={ref} className={cn("ff-institutional-neu-table-cell whitespace-nowrap px-5 py-4", className)} data-ff-table-part="cell" {...props} />
   ),
 );
 NeuTableCell.displayName = "NeuTableCell";
@@ -352,6 +360,7 @@ export const NeuBadge = forwardRef<HTMLSpanElement, NeuBadgeProps>(
         tone === "neutral" && "text-[#666666]",
         className,
       )}
+      data-ff-surface="badge"
       data-ff-neu-tone={tone}
       {...props}
     />

@@ -77,7 +77,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[24px] border border-slate-200/80 bg-white/80 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] dark:border-slate-800 dark:bg-slate-900/40">
+    <div data-ff-surface="card" className="rounded-[24px] border border-slate-200/80 bg-white/80 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] dark:border-slate-800 dark:bg-slate-900/40">
       <div className="mb-5 flex items-start gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900">
           {icon}
@@ -108,7 +108,7 @@ function PremiumPillGroup<T extends string>({
   options: { value: T; label: string }[];
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" data-ff-control="segmented">
       {options.map((opt) => {
         const active = value === opt.value;
 
@@ -116,6 +116,7 @@ function PremiumPillGroup<T extends string>({
           <button
             key={opt.value}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
               "rounded-full border px-4 py-2 text-sm font-medium transition-all",
@@ -155,6 +156,7 @@ function PremiumUploadTile({
 
   return (
     <div
+      data-ff-surface="upload"
       className={cn(
         "group relative rounded-[22px] border border-dashed p-4 transition-all cursor-pointer select-none",
         dragOver

@@ -2,6 +2,7 @@
    One scoped material contract for the authenticated workspace. Geometry and
    interaction logic stay with their components; this file owns shared paint,
    compact density, and the financial dashboard's chart arrangement. */
+@media screen {
 :root .ff-financial-dashboard-shell.ff-institutional-root,
 :root .ff-financial-dashboard-shell.ff-institutional-root:not(:has(.ff-neu-dashboard)) {
   color-scheme: dark;
@@ -473,91 +474,6 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
   line-height: 1.15 !important;
   font-variant-numeric: tabular-nums;
 }
-.ff-financial-dashboard-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, [role="combobox"]) {
-  border: 1px solid var(--ff-backoffice-line-strong) !important;
-  border-radius: 5px !important;
-  background: #0c2034 !important;
-  color: var(--ff-backoffice-ink) !important;
-  box-shadow: none !important;
-}
-.ff-financial-dashboard-shell :is(input, textarea, select)::placeholder { color: #8298ad !important; }
-.ff-financial-dashboard-shell :is(.ff-btn-primary, .qc-button-primary, [data-button-variant="default"]) {
-  border: 1px solid rgba(84, 211, 210, .34) !important;
-  border-radius: 5px !important;
-  background: rgba(34, 128, 139, .24) !important;
-  color: #76ddda !important;
-  box-shadow: none !important;
-}
-.ff-financial-dashboard-shell :is(.ff-btn-secondary, .qc-button-secondary, [data-button-variant="outline"], [data-button-variant="secondary"]) {
-  border: 1px solid var(--ff-backoffice-line-strong) !important;
-  border-radius: 5px !important;
-  background: var(--ff-backoffice-panel-raised) !important;
-  color: var(--ff-backoffice-copy) !important;
-  box-shadow: none !important;
-}
-.ff-financial-dashboard-shell [data-table-pagination] button {
-  border: 1px solid var(--ff-backoffice-line) !important;
-  border-radius: 4px !important;
-  background: var(--ff-backoffice-panel) !important;
-  color: var(--ff-backoffice-copy) !important;
-  box-shadow: none !important;
-}
-.ff-financial-dashboard-shell :focus-visible { outline-color: var(--ff-backoffice-cyan) !important; }
-
-/* Portals are siblings of the app frame, so activate tokens only while staff
-   routes are mounted. Login and carrier portal overlays remain unaffected. */
-body:has(.ff-financial-dashboard-shell) {
-  --ff-backoffice-panel: #10243a;
-  --ff-backoffice-panel-raised: #132941;
-  --ff-backoffice-ink: #e5edf6;
-  --ff-backoffice-copy: #bdcbd9;
-  --ff-backoffice-muted: #91a5b9;
-  --ff-backoffice-line: rgba(133, 168, 195, .2);
-  --ff-backoffice-line-strong: rgba(133, 168, 195, .32);
-  --ff-backoffice-cyan: #54d3d2;
-  --ff-chart-tooltip: #10243a;
-  --ff-chart-border: rgba(133, 168, 195, .28);
-  --ff-chart-ink: #e5edf6;
-  --ff-institutional-navy: #06182a;
-  --ff-institutional-workspace: #081a2b;
-  --ff-institutional-surface: #10243a;
-  --ff-institutional-subtle: #132941;
-  --ff-institutional-tint: rgba(84, 211, 210, .1);
-  --ff-institutional-teal: #54d3d2;
-  --ff-institutional-ink: #e5edf6;
-  --ff-institutional-muted: #91a5b9;
-  --ff-institutional-border: rgba(133, 168, 195, .2);
-  --ff-institutional-shadow: 0 8px 22px rgba(0, 7, 18, .22);
-}
-body:has(.ff-financial-dashboard-shell.ff-institutional-root) :is(
-  [data-radix-dialog-content], [role="dialog"], [role="alertdialog"],
-  [role="menu"], [role="listbox"], [role="option"], [role="menuitem"],
-  [data-radix-menu-content], [data-radix-select-content],
-  [data-radix-popover-content], [data-radix-dropdown-menu-content],
-  [data-radix-tooltip-content], [data-sonner-toast], [role="status"], [role="alert"]
-) {
-  border-color: var(--ff-backoffice-line-strong) !important;
-  background: var(--ff-backoffice-panel) !important;
-  color: var(--ff-backoffice-ink) !important;
-  box-shadow: 0 10px 26px rgba(0, 7, 18, .3) !important;
-}
-body:has(.ff-financial-dashboard-shell.ff-institutional-root) .ff-neu-menu :is(
-  [role="menuitem"], button, .text-slate-900, .text-white
-) {
-  color: var(--ff-backoffice-copy) !important;
-}
-body:has(.ff-financial-dashboard-shell.ff-institutional-root) .ff-neu-menu :is(
-  [role="menuitem"]:hover, [role="menuitem"]:focus, button:hover
-) {
-  background: var(--ff-backoffice-cyan-soft) !important;
-  color: var(--ff-backoffice-cyan) !important;
-}
-body:has(.ff-financial-dashboard-shell.ff-institutional-root) .ff-time-clock-card {
-  border: 1px solid var(--ff-backoffice-line) !important;
-  background: var(--ff-backoffice-panel) !important;
-  color: var(--ff-backoffice-ink) !important;
-}
-
 /* Data graphics used on report routes share this same surface language. */
 .ff-financial-dashboard-shell .ff-report-chart-skeleton {
   min-height: 18%;
@@ -666,4 +582,5 @@ body:has(.ff-financial-dashboard-shell.ff-institutional-root) .ff-time-clock-car
 }
 @media (prefers-reduced-motion: reduce) {
   .ff-financial-dashboard-shell .ff-neu-kpi-link:hover .ff-neu-kpi-card { transform: none; }
+}
 }

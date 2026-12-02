@@ -316,3 +316,31 @@ mtime_ms = 1796166926867
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d7ff06cf-32d3-4978-9ff2-16e62d143bcc/c9b64ad9-c4d1-4d61-bd7b-cd17102498d0"
 storage_version_token = "1796167071936893"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "NPTMIWHjXXy2wDrR7Lfhe"
+uri = "file://generated-artifacts/neon-glass-system/state-create-invoice.jpg"
+type = "image"
+title = "Verified Create Invoice — Neon Glass"
+description = "Authenticated browser capture using the existing invoice form and actual FactorFlux context."
+logical_id = "2ab58446-6bea-424d-9f0c-d0d7d3be72cd"
+content_hash = "sha256:b516b14497554411f554979ac6027851b7f10bdcb087c5fbc938872838c27204"
+size = 91450
+mtime_ms = 1796170589243
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2ab58446-6bea-424d-9f0c-d0d7d3be72cd/6981f282-1adf-425c-972b-97c6d2923516"
+storage_version_token = "1796170688268070"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "LetACbFxEMUNxn5DAX6-y"
+uri = "file://generated-artifacts/neon-glass-system/state-edit-invoice.jpg"
+type = "image"
+title = "Verified Edit Invoice — Neon Glass"
+description = "Existing invoice editor with shared dark form, document-upload and footer surfaces. No invoice changes were saved."
+logical_id = "f39d2a18-75be-487c-9591-bba2c46a1bfe"
+content_hash = "sha256:ea45d2b218c4305ed234cb244b61056b4ae21a615962aff97c156d3b4cd6d0ca"
+size = 92878
+mtime_ms = 1796170593703
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f39d2a18-75be-487c-9591-bba2c46a1bfe/24c51d90-9de9-475c-ae63-8730c640e43b"
+storage_version_token = "1796170688911604"
+content_type = "image/jpeg"

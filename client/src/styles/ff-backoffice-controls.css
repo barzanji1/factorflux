@@ -1,0 +1,674 @@
+/* Shared staff control material. Paint only: component geometry, behavior,
+   focus management and semantic status colors remain owned by their controls. */
+@media screen {
+  /* Portalled controls inherit this exact palette while staff is mounted.
+     The document canvas itself is intentionally left untouched. */
+  :root:has(.ff-financial-dashboard-shell) {
+    --ff-backoffice-bg: #081a2b;
+    --ff-backoffice-rail: #06182a;
+    --ff-backoffice-panel: #10243a;
+    --ff-backoffice-panel-raised: #132941;
+    --ff-backoffice-panel-hover: #18334b;
+    --ff-backoffice-ink: #e5edf6;
+    --ff-backoffice-copy: #bdcbd9;
+    --ff-backoffice-muted: #91a5b9;
+    --ff-backoffice-line: rgba(133, 168, 195, .2);
+    --ff-backoffice-line-strong: rgba(133, 168, 195, .32);
+    --ff-backoffice-cyan: #54d3d2;
+    --ff-backoffice-cyan-soft: rgba(84, 211, 210, .1);
+    --ff-backoffice-success: #68d2ae;
+    --ff-backoffice-warning: #e9bd70;
+    --ff-backoffice-danger: #f08b91;
+    --ff-backoffice-shadow: 0 8px 22px rgba(0, 7, 18, .22);
+    --ff-institutional-navy: var(--ff-backoffice-rail);
+    --ff-institutional-workspace: var(--ff-backoffice-bg);
+    --ff-institutional-surface: var(--ff-backoffice-panel);
+    --ff-institutional-subtle: var(--ff-backoffice-panel-raised);
+    --ff-institutional-tint: var(--ff-backoffice-cyan-soft);
+    --ff-institutional-teal: var(--ff-backoffice-cyan);
+    --ff-institutional-ink: var(--ff-backoffice-ink);
+    --ff-institutional-muted: var(--ff-backoffice-muted);
+    --ff-institutional-border: var(--ff-backoffice-line);
+    --ff-institutional-shadow: var(--ff-backoffice-shadow);
+    --background: 211 55% 10%;
+    --foreground: 213 34% 93%;
+    --card: 212 42% 15%;
+    --card-foreground: 213 34% 93%;
+    --popover: 212 42% 15%;
+    --popover-foreground: 213 34% 93%;
+    --muted: 210 37% 18%;
+    --muted-foreground: 211 22% 65%;
+    --border: 211 28% 26%;
+    --input: 211 28% 26%;
+    --primary: 180 58% 58%;
+    --primary-foreground: 211 55% 10%;
+    --secondary: 210 37% 18%;
+    --secondary-foreground: 213 34% 93%;
+    --accent: 184 34% 22%;
+    --accent-foreground: 180 58% 68%;
+    --ring: 180 58% 58%;
+  }
+  body:has(.ff-financial-dashboard-shell) {
+    color-scheme: dark;
+  }
+
+  .ff-financial-dashboard-shell {
+    --ff-control-field: var(--ff-backoffice-panel-raised);
+    --ff-control-edge: var(--ff-backoffice-line-strong);
+    --ff-control-hover: var(--ff-backoffice-panel-hover);
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="overlay"] {
+    background: color-mix(in srgb, var(--ff-backoffice-rail) 82%, transparent) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) {
+    color: var(--ff-backoffice-ink);
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="card"], [data-ff-surface="dialog"], [data-ff-surface="popover"],
+        [data-ff-surface="menu"], [data-ff-surface="toast"],
+        [data-slot="card"], .ff-card:not(.ff-release-letters-surface), .ff-institutional-neu-card, .qc-card, .ff-stat-card) {
+    border: 1px solid var(--ff-backoffice-line) !important;
+    border-radius: 6px !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--ff-backoffice-panel) 92%, var(--ff-backoffice-cyan)), var(--ff-backoffice-panel) 38%) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 1px 0 rgba(215, 235, 248, .035) !important;
+  }
+  /* Duplicate the stable marker only to outrank legacy family paint adapters
+     on the same shared primitive; no route-specific selectors are required. */
+  body:has(.ff-financial-dashboard-shell) [data-ff-surface="card"][data-ff-surface="card"],
+  body:has(.ff-financial-dashboard-shell) [data-ff-surface="dialog"][data-ff-surface="dialog"],
+  body:has(.ff-financial-dashboard-shell) [data-ff-surface="popover"][data-ff-surface="popover"],
+  body:has(.ff-financial-dashboard-shell) [data-ff-surface="menu"][data-ff-surface="menu"] {
+    border: 1px solid var(--ff-backoffice-line) !important;
+    border-radius: 6px !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--ff-backoffice-panel) 92%, var(--ff-backoffice-cyan)), var(--ff-backoffice-panel) 38%) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 1px 0 rgba(215, 235, 248, .035) !important;
+  }
+  /* Legacy neutral utility vocabulary is an implementation detail, not a
+     second palette. Normalize it only inside the staff workspace/dialogs.
+     PDF/image/letter previews remain their authored, intentionally white media. */
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class*="bg-[#e0e0e0]"], [class*="bg-[#d7d7d7]"], [class*="bg-[#d4d0c8]"],
+    [class*="bg-[#d2d2d2]"], [class~="bg-[#d9d9d9]/65"], [class*="bg-[#f0f4f3]"], [class*="bg-[#edf2ef]"],
+    [class*="bg-[#f8faf8]"], [class*="bg-[#e4ebe7]"], [class*="bg-[#f6f8f6]"],
+    [class*="bg-[#d9e8e8]"], [class~="bg-white"], [class~="bg-white/80"],
+    [class~="bg-white/90"], [class~="bg-slate-50"], [class~="bg-slate-50/50"], [class~="bg-slate-50/80"], [class~="bg-slate-100"],
+    [class~="bg-gray-50"], [class~="bg-gray-100"]
+  ):not(iframe):not(canvas):not(.ff-release-letters-surface):not(.email-body-preview):not([data-email-body-preview]):not([data-ff-print-document]):not([data-ff-document-preview]),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class*="bg-[#e0e0e0]"], [class*="bg-[#d7d7d7]"], [class*="bg-[#d4d0c8]"],
+    [class*="bg-[#d2d2d2]"], [class~="bg-[#d9d9d9]/65"], [class*="bg-[#f0f4f3]"], [class*="bg-[#edf2ef]"],
+    [class*="bg-[#f8faf8]"], [class*="bg-[#e4ebe7]"], [class*="bg-[#f6f8f6]"],
+    [class*="bg-[#d9e8e8]"], [class~="bg-white"], [class~="bg-white/80"],
+    [class~="bg-white/90"], [class~="bg-slate-50"], [class~="bg-slate-50/50"], [class~="bg-slate-50/80"], [class~="bg-slate-100"],
+    [class~="bg-gray-50"], [class~="bg-gray-100"]
+  ):not(iframe):not(canvas):not(.ff-release-letters-surface):not(.email-body-preview):not([data-email-body-preview]):not([data-ff-print-document]):not([data-ff-document-preview]) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    box-shadow: inset 0 1px 0 rgba(215, 235, 248, .035) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-[#222]"], [class~="text-[#333]"], [class~="text-[#383838]"],
+    [class~="text-[#444]"], [class~="text-[#555]"], [class~="text-slate-900"],
+    [class~="text-slate-800"], [class~="text-slate-700"], [class~="text-gray-900"],
+    [class~="text-gray-800"], [class~="text-gray-700"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-ink) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-[#666]"], [class~="text-[#777]"], [class~="text-[#888]"],
+    [class~="text-slate-500"], [class~="text-slate-400"],
+    [class~="text-gray-500"], [class~="text-gray-400"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-muted) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-[#222]"], [class~="text-[#333]"], [class~="text-[#383838]"],
+    [class~="text-[#444]"], [class~="text-[#555]"], [class~="text-slate-900"],
+    [class~="text-slate-800"], [class~="text-slate-700"], [class~="text-gray-900"],
+    [class~="text-gray-800"], [class~="text-gray-700"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-ink) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-[#666]"], [class~="text-[#777]"], [class~="text-[#888]"],
+    [class~="text-slate-500"], [class~="text-slate-400"],
+    [class~="text-gray-500"], [class~="text-gray-400"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-muted) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="bg-amber-50"], [class~="bg-amber-100"], [class~="bg-yellow-50"],
+    [class~="bg-yellow-100"], [class~="bg-orange-50"], [class~="bg-orange-100"],
+    [class~="bg-[#fff8e9]"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="bg-amber-50"], [class~="bg-amber-100"], [class~="bg-yellow-50"],
+    [class~="bg-yellow-100"], [class~="bg-orange-50"], [class~="bg-orange-100"],
+    [class~="bg-[#fff8e9]"]
+  ) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-warning) 32%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-warning) 11%, var(--ff-backoffice-panel)) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="bg-red-50"], [class~="bg-red-100"], [class~="bg-rose-50"], [class~="bg-rose-100"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="bg-red-50"], [class~="bg-red-100"], [class~="bg-rose-50"], [class~="bg-rose-100"]
+  ) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 30%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 10%, var(--ff-backoffice-panel)) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"], [class~="bg-green-100"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="bg-emerald-50"], [class~="bg-emerald-100"], [class~="bg-green-50"], [class~="bg-green-100"]
+  ) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-success) 30%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-success) 10%, var(--ff-backoffice-panel)) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="bg-sky-50"], [class~="bg-blue-50"], [class~="bg-cyan-50"], [class~="bg-teal-50"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="bg-sky-50"], [class~="bg-blue-50"], [class~="bg-cyan-50"], [class~="bg-teal-50"]
+  ) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 28%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-cyan) 9%, var(--ff-backoffice-panel)) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-amber-700"], [class~="text-amber-800"], [class~="text-yellow-700"],
+    [class~="text-orange-700"], [class~="text-[#765f30]"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-amber-700"], [class~="text-amber-800"], [class~="text-yellow-700"],
+    [class~="text-orange-700"], [class~="text-[#765f30]"]
+  ) { color: var(--ff-backoffice-warning) !important; }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-red-600"], [class~="text-red-700"], [class~="text-rose-700"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-red-600"], [class~="text-red-700"], [class~="text-rose-700"]
+  ) { color: var(--ff-backoffice-danger) !important; }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-green-700"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-emerald-600"], [class~="text-emerald-700"], [class~="text-green-700"]
+  ) { color: var(--ff-backoffice-success) !important; }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [class~="text-sky-900"], [class~="text-blue-700"], [class~="text-cyan-700"], [class~="text-teal-700"]
+  ),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [class~="text-sky-900"], [class~="text-blue-700"], [class~="text-cyan-700"], [class~="text-teal-700"]
+  ) { color: var(--ff-backoffice-cyan) !important; }
+
+  /* The edit form's own sticky action rail is a shared modal footer even when
+     the form provides a native wrapper instead of DialogFooter. */
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"])
+    :is([data-ff-surface-part="footer"], footer, [class*="shrink-0"][class*="border-t"],
+        [class*="sticky"][class*="bottom-0"][class*="border-t"]) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-ink) !important;
+    backdrop-filter: none !important;
+  }
+  /* Semantic status tones remain warm/cool as authored, but use compact,
+     translucent navy-tinted fills rather than pale chips on the dark surface. */
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"] {
+    border: 1px solid var(--ff-backoffice-line) !important;
+    box-shadow: none !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="neutral"] {
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-muted) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="accent"] {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 34%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-cyan) 12%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="success"] {
+    border-color: color-mix(in srgb, var(--ff-backoffice-success) 34%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-success) 12%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-success) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="warning"] {
+    border-color: color-mix(in srgb, var(--ff-backoffice-warning) 34%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-warning) 12%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-warning) !important;
+  }
+
+  /* The shared pager table and ordinary hand-authored tables converge on the
+     same contract; iframe/PDF preview contents are outside this selector. */
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="table"], .ff-institutional-neu-table-wrap) {
+    border: 1px solid var(--ff-backoffice-line) !important;
+    border-radius: 6px !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-copy) !important;
+    box-shadow: inset 0 1px 0 rgba(215, 235, 248, .035) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="table"] table, .ff-institutional-neu-table) {
+    width: 100%;
+    background: transparent !important;
+    color: var(--ff-backoffice-copy) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main table:not([data-ff-print-document]) {
+    border-color: var(--ff-backoffice-line) !important;
+    color: var(--ff-backoffice-copy) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [data-ff-surface="table"], table:not([data-ff-print-document])
+  ) :is(thead, thead tr, .ff-institutional-neu-table-head) {
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-muted) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [data-ff-surface="table"], table:not([data-ff-print-document])
+  ) :is(thead th, thead td, [data-ff-table-part="head-cell"]),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] :is(
+    [data-ff-surface="table"], table:not([data-ff-print-document])
+  ) :is(thead th, thead td, [data-ff-table-part="head-cell"]) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-muted) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [data-ff-surface="table"], table:not([data-ff-print-document])
+  ) :is(th, td, .ff-institutional-neu-table-cell) {
+    border-color: var(--ff-backoffice-line) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main :is(
+    [data-ff-surface="table"], table:not([data-ff-print-document])
+  ) tbody tr:hover {
+    background: var(--ff-backoffice-cyan-soft) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main .ff-institutional-neu-table-wrap tr {
+    background-color: transparent;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-control="field"]:focus-visible,
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-control="select"]:focus-visible,
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input, textarea, select, [role="combobox"]):focus-visible {
+    border-color: var(--ff-backoffice-cyan) !important;
+    outline: 2px solid var(--ff-backoffice-cyan) !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ff-backoffice-cyan) 16%, transparent) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input, textarea, select, [role="combobox"], [data-ff-control="field"], [data-ff-control="select"]):is([aria-invalid="true"], [data-invalid="true"], [data-state="error"]) {
+    border-color: var(--ff-backoffice-danger) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ff-backoffice-danger) 36%, transparent) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input[type="checkbox"], input[type="radio"]):checked,
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-control="check"], [data-ff-control="switch"])[data-state="checked"] {
+    accent-color: var(--ff-backoffice-cyan) !important;
+  }
+
+  /* Email is a real staff application surface, while document previews and
+     message body previews remain deliverable content rather than app chrome. */
+  .ff-financial-dashboard-shell .email-neu {
+    --email-surface: var(--ff-backoffice-panel);
+    --email-ink: var(--ff-backoffice-ink);
+    --email-muted: var(--ff-backoffice-muted);
+  }
+  .ff-financial-dashboard-shell .email-neu.email-neu.email-neu :is(section, .email-neu-panel) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--ff-backoffice-panel) 92%, var(--ff-backoffice-cyan)), var(--ff-backoffice-panel) 38%) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 1px 0 rgba(215, 235, 248, .035) !important;
+  }
+  .ff-financial-dashboard-shell .email-neu.email-neu.email-neu section > header {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+  }
+  .ff-financial-dashboard-shell .email-neu.email-neu.email-neu :is(input, textarea, select) {
+    border: 1px solid var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .email-neu-dialog.email-neu-dialog {
+    border: 1px solid var(--ff-backoffice-line) !important;
+    border-radius: 6px !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: var(--ff-backoffice-shadow) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .email-neu-dialog.email-neu-dialog > div:is([class*="border-b"], [class*="border-t"]) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .email-neu-dialog.email-neu-dialog :is(input, textarea, select) {
+    border: 1px solid var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="upload"] {
+    border-color: var(--ff-backoffice-line-strong) !important;
+    border-radius: 6px !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="upload"][class*="ring-2"],
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="upload"][class*="border-blue-400"] {
+    border-color: var(--ff-backoffice-cyan) !important;
+    background: var(--ff-backoffice-cyan-soft) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="upload"][class*="border-emerald-"] {
+    border-color: var(--ff-backoffice-success) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-success) 8%, var(--ff-backoffice-panel)) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface-part="header"], [data-ff-surface-part="footer"], .ff-card-header) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-ink) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice[data-neu-notice] {
+    --notice-color: var(--ff-backoffice-cyan);
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-copy) !important;
+    border: 1px solid var(--ff-backoffice-line) !important;
+    border-left: 4px solid var(--notice-color) !important;
+    border-radius: 6px !important;
+    box-shadow: var(--ff-backoffice-shadow) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice[data-neu-notice="ack"] {
+    --notice-color: var(--ff-backoffice-warning);
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice[data-neu-notice="block"] {
+    --notice-color: var(--ff-backoffice-danger);
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice :is(
+    p, a, input:not([type="checkbox"]), textarea
+  ) {
+    color: var(--ff-backoffice-copy) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice input:not([type="checkbox"]),
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice textarea {
+    border: 1px solid var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-control-field, var(--ff-backoffice-panel-raised)) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice input[type="checkbox"],
+  body:has(.ff-financial-dashboard-shell) .neu-notice.neu-notice.neu-notice [role="checkbox"] {
+    border: 1px solid var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-cyan) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .neu-notice input[type="checkbox"]:checked::after {
+    border-color: var(--ff-backoffice-cyan);
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="card"], [data-ff-surface="dialog"], [data-ff-surface="popover"],
+        [data-ff-surface="menu"], [data-ff-surface="upload"], [data-ff-surface="toast"])
+    :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-gray-900, .text-gray-800, .text-gray-700):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-ink) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="card"], [data-ff-surface="dialog"], [data-ff-surface="popover"],
+        [data-ff-surface="menu"], [data-ff-surface="upload"], [data-ff-surface="toast"])
+    :is(.text-slate-500, .text-slate-400, .text-gray-500, .text-gray-400):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    color: var(--ff-backoffice-muted) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+        textarea, select, [role="combobox"], [data-ff-control="field"], [data-ff-control="select"]) {
+    border-color: var(--ff-control-edge, var(--ff-backoffice-line-strong)) !important;
+    border-radius: 5px !important;
+    background: var(--ff-control-field, var(--ff-backoffice-panel-raised)) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input, textarea, select)::placeholder {
+    color: var(--ff-backoffice-muted) !important;
+    opacity: 1;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(input[type="checkbox"], input[type="radio"], [data-ff-control="check"],
+        [data-ff-control="switch"], [data-ff-control="slider"]) {
+    accent-color: var(--ff-backoffice-cyan);
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-control="check"], [data-ff-control="switch"]) {
+    border-color: var(--ff-backoffice-line-strong) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-control="check"][data-state="checked"],
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-control="switch"][data-state="checked"] {
+    background: var(--ff-backoffice-cyan) !important;
+    color: var(--ff-backoffice-rail) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-control="button"], .ff-institutional-neu-button, .ff-btn-primary,
+        .ff-btn-secondary, .ff-btn-danger, .qc-button-primary, .qc-button-secondary,
+        .admin-neu-button, [data-button-variant]) {
+    border-color: var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-copy) !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-button-variant="default"], [data-ff-neu-variant="default"],
+        [data-ff-neu-variant="accent"], .ff-btn-primary, .qc-button-primary) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 38%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-cyan) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-button-variant="destructive"], [data-ff-neu-variant="destructive"], .ff-btn-danger) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-danger) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-control="button"], .ff-institutional-neu-button, .ff-btn-primary,
+        .ff-btn-secondary, .qc-button-primary, .qc-button-secondary, [data-button-variant]):not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 48%, transparent) !important;
+    background: var(--ff-backoffice-panel-hover) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  .ff-financial-dashboard-shell main button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: var(--ff-backoffice-line-strong) !important;
+    border-radius: 5px !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-copy) !important;
+    box-shadow: none !important;
+  }
+  .ff-financial-dashboard-shell main button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover,
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover {
+    border-color: rgba(84, 211, 210, .48) !important;
+    background: var(--ff-backoffice-panel-hover) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main button:is(
+    [data-button-variant="default"], [data-ff-neu-variant="default"], [data-ff-neu-variant="accent"],
+    .ff-btn-primary, .qc-button-primary
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] button:is(
+    [data-button-variant="default"], [data-ff-neu-variant="default"], [data-ff-neu-variant="accent"],
+    .ff-btn-primary, .qc-button-primary
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 38%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-cyan) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main button:is(
+    [data-button-variant="destructive"], [data-ff-neu-variant="destructive"], .ff-btn-danger, [aria-label*="Delete" i]
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] button:is(
+    [data-button-variant="destructive"], [data-ff-neu-variant="destructive"], .ff-btn-danger, [aria-label*="Delete" i]
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-danger) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main button:is(
+    [data-button-variant="ghost"], [data-button-variant="link"], [data-ff-neu-variant="ghost"], [data-ff-neu-variant="link"]
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] button:is(
+    [data-button-variant="ghost"], [data-button-variant="link"], [data-ff-neu-variant="ghost"], [data-ff-neu-variant="link"]
+  ):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: transparent !important;
+    background: transparent !important;
+    color: var(--ff-backoffice-copy) !important;
+    box-shadow: none !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main button:is(
+    [class*="bg-emerald-"], [class*="bg-green-"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-success) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-success) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-success) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell main button:is(
+    [class*="bg-red-"], [class*="bg-rose-"]
+  ):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-danger) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) [role="dialog"] [data-ff-control="segmented"] > button[aria-pressed="true"]:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 40%, transparent) !important;
+    background: var(--ff-backoffice-cyan-soft) !important;
+    color: var(--ff-backoffice-cyan) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(button[class*="destructive"], button[class*="danger"], button[aria-label*="Delete" i]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 13%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-danger) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([role="tablist"], .ff-institutional-neu-tablist) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel-raised) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([role="tab"], .ff-institutional-neu-tab) {
+    background: transparent !important;
+    color: var(--ff-backoffice-muted) !important;
+    box-shadow: none !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([role="tab"][aria-selected="true"], .ff-institutional-neu-tab[aria-selected="true"]) {
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-cyan) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-control="segmented"] > button:is([aria-pressed="true"], [data-state="on"]) {
+    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 40%, transparent) !important;
+    background: var(--ff-backoffice-cyan-soft) !important;
+    color: var(--ff-backoffice-cyan) !important;
+    box-shadow: inset 0 0 0 1px var(--ff-backoffice-line) !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(.ff-data-table, .ff-institutional-neu-table, [data-ff-surface="table"]) {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-copy) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(.ff-data-table, .ff-institutional-neu-table, [data-ff-surface="table"]) :is(th, td) {
+    border-color: var(--ff-backoffice-line) !important;
+    color: var(--ff-backoffice-copy) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(.ff-data-table thead, .ff-institutional-neu-table-head) {
+    background: var(--ff-backoffice-panel-raised) !important;
+    color: var(--ff-backoffice-muted) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is(.ff-data-table tbody tr, .ff-institutional-neu-table-row):hover {
+    background: color-mix(in srgb, var(--ff-backoffice-cyan) 5.5%, transparent) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-table-pagination] button {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-copy) !important;
+    box-shadow: none !important;
+  }
+
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-ff-surface="menu"], [data-radix-popper-content-wrapper] [role="menu"],
+        [data-radix-popper-content-wrapper] [role="listbox"]) {
+    border-color: var(--ff-backoffice-line-strong) !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: var(--ff-backoffice-shadow) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([role="menuitem"], [role="option"], [data-highlighted]) {
+    color: var(--ff-backoffice-copy);
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([role="menuitem"], [role="option"]):is(:hover, :focus, [data-highlighted]) {
+    background: var(--ff-backoffice-cyan-soft) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    :is([data-sonner-toast], [data-ff-surface="toast"]) {
+    border-color: var(--ff-backoffice-line-strong) !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-ink) !important;
+    box-shadow: var(--ff-backoffice-shadow) !important;
+  }
+  :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
+    [data-ff-surface="toast"].destructive {
+    border-color: color-mix(in srgb, var(--ff-backoffice-danger) 35%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-backoffice-danger) 16%, var(--ff-backoffice-panel)) !important;
+    color: var(--ff-backoffice-ink) !important;
+  }
+  .ff-financial-dashboard-shell :focus-visible,
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="menu"], [role="listbox"]) :focus-visible {
+    outline-color: var(--ff-backoffice-cyan) !important;
+  }
+
+  body:has(.ff-financial-dashboard-shell) .ff-neu-menu :is([role="menuitem"], button) {
+    color: var(--ff-backoffice-copy) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-neu-menu :is(
+    [role="menuitem"]:hover, [role="menuitem"]:focus, button:hover
+  ) {
+    background: var(--ff-backoffice-cyan-soft) !important;
+    color: var(--ff-backoffice-cyan) !important;
+  }
+  body:has(.ff-financial-dashboard-shell) .ff-time-clock-card {
+    border-color: var(--ff-backoffice-line) !important;
+    background: var(--ff-backoffice-panel) !important;
+    color: var(--ff-backoffice-ink) !important;
+  }
+}
