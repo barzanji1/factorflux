@@ -26,3 +26,9 @@ The staff migration must cover shared controls and body-level overlays, not just
 **Why:** The user rejected the incomplete migration because Create/Edit Invoice, forms, buttons, and modal windows retained legacy surfaces.
 
 **How to apply:** Use the same staff-scoped material contract for shared primitives and portalled content; exclude document/email previews and print output. Verify actual open forms, dropdowns, focused controls, and mobile states, including translucent legacy surfaces that an opaque-only color scan misses.
+
+Generic button and container styling must respect semantic controls and exact utility-class tokens.
+
+**Why:** A Radix switch is also a button, and a substring match for `border-t` also matches `border-transparent`. Both can silently apply unrelated button/footer paint to a switch.
+
+**How to apply:** Exclude switch roles from generic button skins, use whole-token class matching, and verify computed checked/unchecked colors rather than relying only on state attributes.

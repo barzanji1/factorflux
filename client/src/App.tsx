@@ -93,6 +93,9 @@ function Router() {
     if (location !== "/login") document.documentElement.removeAttribute("data-login-entry");
   }, [location]);
   const [accessDenied, setAccessDenied] = useState(false);
+  // A denial belongs to the current page, not every subsequent destination.
+  // Each destination still runs its own route and server permission checks.
+  useEffect(() => { setAccessDenied(false); }, [location]);
   const chatPageActive = !accessDenied && location === "/chat" && !!user && !isLoading &&
     (user.role === "admin" || permissionsLoaded);
   useEffect(() => {

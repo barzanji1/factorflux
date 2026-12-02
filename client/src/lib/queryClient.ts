@@ -1,5 +1,6 @@
 import { MutationCache, QueryCache, QueryClient, QueryFunction } from "@tanstack/react-query";
 import { invalidateDashboard, withDashboardInvalidation } from "./dashboard-freshness";
+import { isPageAccessDenial } from "./access-denied-policy";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -39,6 +40,7 @@ function endpointPath(url: string): string {
 
 function notifyAccessDenied(url: string) {
   if (typeof window === "undefined") return;
+  if (!isPageAccessDenial(url, window.location.origin)) return;
   const key = endpointPath(url);
   const now = Date.now();
   const previous = accessDeniedNotifications.get(key) ?? 0;

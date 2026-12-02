@@ -230,6 +230,92 @@ body:has(.ff-workflow-page) .admin-neu-dialog button.admin-neu-danger {
 .ff-admin-page.ff-admin-page.ff-admin-page [role="switch"] span,
 .ff-rules-page.ff-rules-page.ff-rules-page [role="switch"] span,
 .ff-workflow-page.ff-workflow-page.ff-workflow-page [role="switch"] span {border-radius:50%;background:var(--ff-institutional-ink)!important;box-shadow:none!important}
+
+/* The permissions editor is portalled outside the admin page tree. Use the
+   shared staff material directly and avoid the retired neumorphic section
+   classes so both saved appearance preferences remain on the navy system. */
+body:has(.ff-admin-page) [role="dialog"].ff-admin-permissions-dialog {
+  width:min(680px,calc(100vw - 2rem))!important;
+  max-height:85dvh!important;
+  overflow-x:hidden!important;
+  border:1px solid var(--ff-backoffice-line-strong)!important;
+  border-radius:8px!important;
+  background:var(--ff-backoffice-panel)!important;
+  color:var(--ff-backoffice-ink)!important;
+  box-shadow:var(--ff-backoffice-shadow)!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-icon {color:var(--ff-backoffice-cyan)}
+.ff-admin-permissions-dialog .ff-admin-permissions-description {color:var(--ff-backoffice-copy)}
+.ff-admin-permissions-dialog .ff-admin-permissions-summary {
+  min-width:0;border:1px solid var(--ff-backoffice-line-strong);border-radius:6px;
+  background:var(--ff-backoffice-panel-raised);color:var(--ff-backoffice-copy);
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-count {color:var(--ff-backoffice-ink)}
+.ff-admin-permissions-dialog .ff-admin-permissions-section {
+  min-width:0;overflow:hidden;border:1px solid var(--ff-backoffice-line);
+  border-radius:6px;background:var(--ff-backoffice-panel);color:var(--ff-backoffice-ink);
+  box-shadow:none;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-section-heading {
+  min-width:0;border-bottom:1px solid var(--ff-backoffice-line);
+  background:var(--ff-backoffice-panel-raised);
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-section-label {color:var(--ff-backoffice-muted)}
+.ff-admin-permissions-dialog .ff-admin-permissions-divider {border-color:var(--ff-backoffice-line)}
+.ff-admin-permissions-dialog .ff-admin-permissions-item {
+  min-width:0;border:1px solid var(--ff-backoffice-line-strong);border-radius:5px;
+  background:var(--ff-backoffice-panel-raised);color:var(--ff-backoffice-ink);
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-item:hover {
+  border-color:var(--ff-backoffice-cyan);background:var(--ff-backoffice-panel-hover);
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-item-label {
+  color:var(--ff-backoffice-ink);line-height:1.35;overflow-wrap:anywhere;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch {
+  flex-shrink:0;border:1px solid var(--ff-backoffice-line-strong)!important;
+  border-radius:999px!important;box-shadow:none!important;
+  background:var(--ff-backoffice-rail)!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch[data-state="checked"] {
+  border-color:var(--ff-backoffice-cyan)!important;background:var(--ff-backoffice-cyan)!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch > span {
+  border-radius:50%;background:var(--ff-backoffice-ink)!important;box-shadow:none!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch[data-state="checked"] > span {
+  background:var(--ff-backoffice-rail)!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch:focus-visible {
+  outline:2px solid var(--ff-backoffice-cyan)!important;outline-offset:3px!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-switch:disabled {
+  cursor:not-allowed!important;opacity:.55!important;
+}
+.ff-admin-permissions-dialog .ff-admin-permissions-footer {border-top:1px solid var(--ff-backoffice-line)}
+.ff-admin-permissions-dialog .ff-admin-permissions-default-button,
+.ff-admin-permissions-dialog .ff-admin-permissions-bulk-button {
+  max-width:100%;white-space:normal;
+}
+body:has(.ff-admin-page) [role="dialog"].ff-admin-permissions-dialog
+  :is(.ff-admin-permissions-default-button,.ff-admin-permissions-bulk-button) {
+  border:1px solid var(--ff-backoffice-line-strong)!important;border-radius:5px!important;
+  background:var(--ff-backoffice-panel-hover)!important;color:var(--ff-backoffice-ink)!important;
+  box-shadow:none!important;
+}
+body:has(.ff-admin-page) [role="dialog"].ff-admin-permissions-dialog
+  :is(.ff-admin-permissions-default-button,.ff-admin-permissions-bulk-button):hover:not(:disabled) {
+  border-color:var(--ff-backoffice-cyan)!important;background:var(--ff-backoffice-cyan-soft)!important;
+  color:var(--ff-backoffice-cyan)!important;
+}
+body:has(.ff-admin-page) [role="dialog"].ff-admin-permissions-dialog
+  :is(.ff-admin-permissions-default-button,.ff-admin-permissions-bulk-button):focus-visible {
+  outline:2px solid var(--ff-backoffice-cyan)!important;outline-offset:2px!important;
+}
+body:has(.ff-admin-page) [role="dialog"].ff-admin-permissions-dialog
+  :is(.ff-admin-permissions-default-button,.ff-admin-permissions-bulk-button):disabled {
+  cursor:not-allowed!important;opacity:.55!important;
+}
 .ff-admin-page.ff-admin-page.ff-admin-page .ff-btn-danger,
 .ff-payroll-page.ff-payroll-page.ff-payroll-page .ff-btn-danger,
 .ff-expenses-page.ff-expenses-page.ff-expenses-page .ff-btn-danger,

@@ -461,8 +461,8 @@
   /* The edit form's own sticky action rail is a shared modal footer even when
      the form provides a native wrapper instead of DialogFooter. */
   body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"])
-    :is([data-ff-surface-part="footer"], footer, [class*="shrink-0"][class*="border-t"],
-        [class*="sticky"][class*="bottom-0"][class*="border-t"]) {
+    :is([data-ff-surface-part="footer"], footer, [class~="shrink-0"][class~="border-t"],
+        [class~="sticky"][class~="bottom-0"][class~="border-t"]) {
     border-color: var(--ff-backoffice-line) !important;
     background: var(--ff-backoffice-panel-raised) !important;
     color: var(--ff-backoffice-ink) !important;
@@ -759,8 +759,8 @@
     :is([data-ff-control="button"], .ff-institutional-neu-button, .ff-btn-primary,
         .ff-btn-secondary, .ff-btn-danger, .qc-button-primary, .qc-button-secondary,
         .admin-neu-button, [data-button-variant]),
-  .ff-financial-dashboard-shell main button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
-  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
+  .ff-financial-dashboard-shell main button:not([role="switch"]):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]),
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="switch"]):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]) {
     border: 1px solid var(--ff-button-border, var(--ff-backoffice-line-strong)) !important;
     border-radius: 5px !important;
     background: var(--ff-button-bg, var(--ff-backoffice-panel-raised)) !important;
@@ -787,8 +787,8 @@
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
     :is([data-ff-control="button"], .ff-institutional-neu-button, .ff-btn-primary,
         .ff-btn-secondary, .qc-button-primary, .qc-button-secondary, [data-button-variant]):not(:disabled):hover,
-  .ff-financial-dashboard-shell main button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover,
-  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover {
+  .ff-financial-dashboard-shell main button:not([role="switch"]):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover,
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"]) button:not([role="switch"]):not([role="checkbox"]):not([role="option"]):not([role="menuitem"]):not([class*="badge"]):not([class*="status"]):not([data-status]):not(:disabled):hover {
     border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 48%, transparent) !important;
     background: var(--ff-button-hover, var(--ff-backoffice-panel-hover)) !important;
     color: var(--ff-button-ink, var(--ff-backoffice-cyan)) !important;

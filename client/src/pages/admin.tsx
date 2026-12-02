@@ -666,8 +666,8 @@ export default function Admin() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Team Settings" subtitle="User roles, permissions, and system configuration" group="Admin" />
         <AdminPageShell className="custom-scrollbar flex-1 overflow-auto p-6">
-          <PageInsights entity="admin" section={activeTab} title={`${TABS.find((tab) => tab.id === activeTab)?.label ?? "Team"} operations`} />
-          <div className="max-w-7xl mx-auto space-y-6">
+          <div data-testid="admin-content-stack" className="mx-auto w-full min-w-0 max-w-7xl space-y-6">
+            <PageInsights entity="admin" section={activeTab} title={`${TABS.find((tab) => tab.id === activeTab)?.label ?? "Team"} operations`} />
 
             {/* ── Stats row ── */}
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -1616,13 +1616,16 @@ export default function Admin() {
 
       {/* ── Permissions Dialog ─────────────────────────────────────────────── */}
       <Dialog open={!!permTarget} onOpenChange={(o) => { if (!o) { setPermTarget(null); setPermToggles({}); } }}>
-        <DialogContent className="ff-admin-surface sm:max-w-[680px] max-h-[85vh] overflow-y-auto">
+        <DialogContent
+          data-testid="admin-permissions-dialog"
+          className="ff-admin-permissions-dialog w-[calc(100vw-2rem)] max-w-[680px] max-h-[85dvh] overflow-y-auto"
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-blue-500" />
+              <KeyRound className="ff-admin-permissions-icon h-5 w-5" />
               Permissions — {permTarget?.firstName} {permTarget?.lastName}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="ff-admin-permissions-description">
               Toggle exactly what this agent can access. Admin always sees everything regardless of these settings.
             </DialogDescription>
           </DialogHeader>
@@ -1634,17 +1637,17 @@ export default function Admin() {
           ) : (
             <div className="space-y-5 py-2">
               {/* Header bar */}
-              <div className="ff-admin-surface flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-4 py-3">
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  <span className="font-semibold text-slate-900 dark:text-white">{grantedCount}</span> of {allKeys.length} permissions granted
+              <div className="ff-admin-permissions-summary flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <p className="ff-admin-permissions-summary-copy text-sm">
+                  <span className="ff-admin-permissions-count font-semibold">{grantedCount}</span> of {allKeys.length} permissions granted
                 </p>
-                <div className="flex gap-2">
+                <div className="ff-admin-permissions-defaults flex flex-wrap gap-2">
                   {(["employee", "manager", "admin"] as const).map((r) => (
                     <Button
                       key={r}
                       size="sm"
                       variant="outline"
-                      className="text-xs h-7 gap-1 capitalize"
+                      className="ff-admin-permissions-default-button h-8 gap-1 px-2 text-xs capitalize"
                       onClick={() => applyRoleDefaults(r)}
                     >
                       <RotateCcw className="h-3 w-3" />
@@ -1656,13 +1659,13 @@ export default function Admin() {
 
               {/* Permission sections */}
               {PERMISSION_CATALOG.map((section) => (
-                 <div key={section.id} className="ff-admin-permission-section ff-admin-surface">
-                   <div className="ff-admin-section-header mb-2 flex items-center gap-2 px-3 py-2">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{section.label}</p>
-                    <div className="flex-1 border-t border-slate-100 dark:border-slate-800" />
+                 <div key={section.id} className="ff-admin-permissions-section">
+                   <div className="ff-admin-permissions-section-heading mb-2 flex items-center gap-2 px-3 py-2">
+                    <p className="ff-admin-permissions-section-label text-[10px] font-bold uppercase tracking-widest">{section.label}</p>
+                    <div className="ff-admin-permissions-divider flex-1 border-t" />
                     <Button
                       type="button"
-                       className="!min-h-8 rounded-full px-3 py-1 text-[10px] text-slate-700"
+                       className="ff-admin-permissions-bulk-button !min-h-8 px-3 py-1 text-[10px]"
                       onClick={() => {
                         const allOn = section.items.every(i => activeToggles[i.key]);
                         setPermToggles(prev => ({
@@ -1675,13 +1678,14 @@ export default function Admin() {
                       {section.items.every(i => activeToggles[i.key]) ? "Disable all" : "Enable all"}
                     </Button>
                   </div>
-                   <div className="grid grid-cols-2 gap-x-3 gap-y-3 p-3 pt-1 sm:grid-cols-3">
+                   <div className="ff-admin-permissions-grid grid grid-cols-2 gap-x-3 gap-y-3 p-3 pt-1 sm:grid-cols-3">
                     {section.items.map((item) => (
-                       <div key={item.key} className="ff-admin-surface flex items-center justify-between gap-3 border border-[hsl(var(--border))] bg-white dark:bg-slate-900 px-3 py-2.5">
-                        <Label htmlFor={`perm-${item.key}`} className="text-sm font-medium cursor-pointer">
+                       <div key={item.key} className="ff-admin-permissions-item flex items-center justify-between gap-3 px-3 py-2.5">
+                        <Label htmlFor={`perm-${item.key}`} className="ff-admin-permissions-item-label min-w-0 cursor-pointer text-sm font-medium">
                           {item.label}
                         </Label>
                         <Switch
+                          className="ff-admin-permissions-switch"
                           id={`perm-${item.key}`}
                           checked={!!activeToggles[item.key]}
                           onCheckedChange={(val) =>
@@ -1699,7 +1703,7 @@ export default function Admin() {
               ))}
 
               {/* Footer actions */}
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="ff-admin-permissions-footer flex justify-end gap-2 pt-3">
                 <Button variant="outline" onClick={() => { setPermTarget(null); setPermToggles({}); }}>
                   Cancel
                 </Button>
