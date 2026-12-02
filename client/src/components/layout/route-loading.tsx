@@ -1,4 +1,3 @@
-import { AppShell } from "./AppShell";
 import { useLocation } from "wouter";
 import { PageSkeleton } from "@/components/loading/PageSkeleton";
 
@@ -7,8 +6,8 @@ export default function RouteLoading({ title: providedTitle }: { title?: string 
   const title = providedTitle ?? (path === "/" ? "Agent Dashboard" : path.split("/")[1]
     .split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" "));
   return (
-    <AppShell title={title} neu>
+    <main className="min-h-0 flex-1 overflow-auto p-4" aria-busy="true" data-route-loading>
       <PageSkeleton title={title} />
-    </AppShell>
+    </main>
   );
 }

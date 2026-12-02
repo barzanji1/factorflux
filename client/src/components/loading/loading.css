@@ -205,30 +205,9 @@
 .ff-loading-chart-plot__line--one { top: 47%; transform: rotate(-8deg); }
 .ff-loading-chart-plot__line--two { top: 61%; transform: rotate(5deg); background: #d0ded9; }
 
-.ff-loading-navigation-pending {
-  position: fixed;
-  z-index: 80;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.ff-loading-navigation-pending__label {
-  margin-bottom: 18px;
-  color: #263d40;
-  font-family: "DM Sans", "Segoe UI", sans-serif;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.ff-loading-navigation-pending__content {
-  padding: 18px;
-}
-
 @media (max-width: 767px) {
   .ff-loading-page__cards { grid-template-columns: 1fr; }
   .ff-loading-page__card { min-height: 108px; }
   .ff-loading-charts__grid { grid-template-columns: 1fr; }
   .ff-loading-chart-plot { height: 210px; }
-  .ff-loading-navigation-pending__content { padding: 12px; }
 }

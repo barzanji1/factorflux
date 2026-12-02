@@ -17,7 +17,6 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { isAuthenticated, isLoading, permissions, permissionsLoaded, permissionsReadyForRoute, permissionsError, refreshPermissions, user } = useAuth();
   const [location] = useLocation();
 
-  console.log("ProtectedRoute - isLoading:", isLoading, "isAuthenticated:", isAuthenticated);
 
   const checkingRouteAccess = isAuthenticated && !isLoading && user?.role !== "admin"
     && !permissionsError && (!permissionsReadyForRoute || !permissionsLoaded);
@@ -47,7 +46,6 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   if (!isAuthenticated) {
-    console.log("Not authenticated, redirecting to login");
     return <Redirect to="/login" />;
   }
   if (user?.role !== "admin" && permissionsError && !permissionsLoaded) {
@@ -68,6 +66,5 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return <AccessDenied className="ff-institutional-root" />;
   }
 
-  console.log("Authenticated, rendering protected content");
   return <>{children}</>;
 }

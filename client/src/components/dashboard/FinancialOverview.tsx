@@ -1,4 +1,4 @@
-import { useId, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -49,18 +49,6 @@ const compactCurrency = new Intl.NumberFormat(undefined, {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
-function subscribeToMotionPreference(onChange: () => void) {
-  const media = window.matchMedia(reducedMotionQuery);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-function getMotionPreference() {
-  return window.matchMedia(reducedMotionQuery).matches;
-}
-function useReducedMotionPreference() {
-  return useSyncExternalStore(subscribeToMotionPreference, getMotionPreference, () => true);
-}
 
 function shortMonth(value: string) {
   const [year, month] = value.split("-");
@@ -94,7 +82,6 @@ export function CylinderBar(props: { x?: number; y?: number; width?: number; hei
 }
 
 function FinancialCharts({ months }: { months: FinancialDashboardData["months"] }) {
-  const reducedMotion = useReducedMotionPreference();
   const plotData = useMemo(() => months.map(point => ({ ...point, label: shortMonth(point.month) })), [months]);
   const hasValues = plotData.length > 0;
   const totals = useMemo(() => plotData.reduce(
@@ -128,7 +115,7 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
                   <Tooltip
                     formatter={value => [currency.format(Number(value)), "Collected"]}
                   />
-                  <Bar dataKey="collected" shape={<CylinderBar />} maxBarSize={34} isAnimationActive={!reducedMotion} animationDuration={650} />
+                  <Bar dataKey="collected" shape={<CylinderBar />} maxBarSize={34} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -152,8 +139,8 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
                   <Tooltip
                     formatter={(value, name) => [currency.format(Number(value)), name === "invoiced" ? "Invoiced" : "Collected"]}
                   />
-                  <Area type="monotone" dataKey="invoiced" stroke="var(--ff-backoffice-muted)" strokeWidth={2.25} fill="none" isAnimationActive={!reducedMotion} animationDuration={650} />
-                  <Area type="monotone" dataKey="collected" stroke="var(--ff-backoffice-cyan)" strokeWidth={2.5} fill="none" isAnimationActive={!reducedMotion} animationDuration={650} />
+                  <Area type="monotone" dataKey="invoiced" stroke="var(--ff-backoffice-muted)" strokeWidth={2.25} fill="none" isAnimationActive={false} />
+                  <Area type="monotone" dataKey="collected" stroke="var(--ff-backoffice-cyan)" strokeWidth={2.5} fill="none" isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -186,8 +173,7 @@ function FinancialCharts({ months }: { months: FinancialDashboardData["months"] 
                     outerRadius="88%"
                     paddingAngle={2}
                     stroke="none"
-                    isAnimationActive={!reducedMotion}
-                    animationDuration={650}
+                    isAnimationActive={false}
                   >
                     <Cell fill="var(--ff-backoffice-cyan)" />
                     <Cell fill="var(--ff-backoffice-muted)" />

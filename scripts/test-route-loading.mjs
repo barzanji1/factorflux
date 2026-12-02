@@ -58,7 +58,7 @@ const defaults = {
   user: { id: "isolated-test-user", role: "agent" },
   permissions: ["documents"],
   permissionsLoaded: true,
-  permissionsReadyForRoute: false,
+  permissionsReadyForRoute: true,
   permissionsError: null,
   refreshPermissions: () => {},
 };
@@ -69,7 +69,7 @@ const render = (overrides = {}) => {
   );
 };
 try {
-  let html = render();
+  let html = render({ permissionsLoaded: false, permissionsReadyForRoute: false });
   assert.match(html, /data-test-sidebar/);
   assert.match(html, /data-test-neu-header="true"/);
   assert.match(html, /ff-neu-app-shell/);
@@ -86,7 +86,15 @@ try {
   assert.doesNotMatch(html, /data-test-destination/);
 
   html = render({ permissionsReadyForRoute: true, permissionsError: "Offline" });
+  assert.match(html, /data-test-destination/);
+  assert.doesNotMatch(html, /Retry access check/);
+
+  html = render({ permissionsReadyForRoute: false, permissionsLoaded: false, permissionsError: "Offline" });
   assert.match(html, /Retry access check/);
+  assert.doesNotMatch(html, /data-test-destination/);
+
+  html = render({ permissions: [], permissionsError: "Offline" });
+  assert.match(html, /data-test-denied/);
   assert.doesNotMatch(html, /data-test-destination/);
 
   html = render({ isAuthenticated: false, user: null });
@@ -99,7 +107,7 @@ try {
 
   html = render({ user: { id: "isolated-test-admin", role: "admin" } });
   assert.match(html, /data-test-destination/);
-  console.log("Passed: navigation shell continuity, pending access isolation, allow, deny, failure, sign-out, initial authentication, admin.");
+  console.log("Passed: shell continuity, first-access isolation, allow, deny, verified background refresh, fail-closed first failure, sign-out, initial authentication, admin.");
 } finally {
   delete globalThis.__routeLoadingAuth;
 }

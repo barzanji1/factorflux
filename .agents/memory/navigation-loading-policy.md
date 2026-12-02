@@ -15,11 +15,11 @@ Viewport containment is a separate requirement from loading paint. An overflow-h
 
 **How to apply:** Check document height, window scroll position, and shell bounds during real sign-in and navigation, not only the loaded page's appearance. Keep inner-content scrolling functional and preserve accessible labels rather than deleting them.
 
-Loading states must be deliberate and immediately visible: an inline FactorFlux logo splash before application JavaScript, and lightweight structural placeholders while authenticated destinations prepare or fetch data. Apply navigation feedback to card links, notifications, programmatic navigation and browser history as well as the sidebar.
+Keep the inline FactorFlux startup mark for initial entry, but retain the real source page while an internal destination's code prepares. Do not cover usable content with navigation skeleton overlays or replace authenticated chrome with a loading screen. First-data placeholders belong only inside page content.
 
-**Why:** After prior attempts hid loading states behind data-readiness waits, the user explicitly requested an inline logo splash, immediate dashboard skeletons, hover-prefetched routes, and immediate page-transition skeletons. This supersedes the earlier direction to hide all first-data placeholders. The neumorphic theme must not change.
+**Why:** The user subsequently reported that skeletons and preloading still did not fix production navigation, and explicitly requested root-cause architecture fixes without artificial delays or animations masking loading. Preserve the approved Neon Glass interface.
 
-**How to apply:** Keep the current shell usable while destination code prepares; revalidate the previously verified permission snapshot in the background without weakening server-side authorization. Display loading structure only over content that actually waits. Reveal mounted page structure without waiting for API completion. Preserve reduced motion, cancellation, permission revocation, and history/query-string behavior. Verify delayed production assets/APIs and cached repeat visits rather than relying on development's module cache.
+**How to apply:** Keep the shell and source content usable while destination code prepares; show immediate link intent and accessible navigation feedback. Revalidate verified permissions in the background without weakening server authorization. Reveal destination structure progressively without waiting for all APIs. Preserve cancellation, revocation, reduced motion and history/query strings. Measure compiled assets, cached visits, actual painted frames and graph intro delays; distinguish first destination paint from settled data and deployed-site timings.
 
 Do not use whole-window native view-transition snapshots for ordinary staff page navigation. Reserve them for the explicit login fade.
 
@@ -27,8 +27,8 @@ Do not use whole-window native view-transition snapshots for ordinary staff page
 
 **How to apply:** Keep navigation feedback content-only and measure sidebar width after actual pointer clicks while assets and API responses are delayed. Preserve normal hover expansion when the user deliberately enters or leaves the rail.
 
-The desktop sidebar belongs to the signed-in session, not to each page. Route-owned sidebar calls should reuse the shared host rather than mount another desktop rail; mobile drawers remain independent.
+The desktop sidebar and header belong to the signed-in session, not to each page. Route-owned chrome calls should reuse the shared host rather than mount another rail or header; mobile drawers remain independent.
 
-**Why:** Width continuity checks alone passed while live navigation still destroyed and rebuilt the sidebar on every click. The user approved fixing its lifetime, not masking the remount with more loading states.
+**Why:** Width continuity checks passed while navigation rebuilt the sidebar; later production-build measurements found the header was still removed on every navigation. The user requested permanent shell ownership, not more loading states.
 
-**How to apply:** Assert the same connected sidebar node across route changes as well as stable geometry, and preserve pinning, scroll, focus, notifications and permission-filtered links.
+**How to apply:** Assert the same connected shell, sidebar and header nodes across route changes, not merely stable geometry. Preserve route titles/actions, pinning, scroll, focus, live notifications and permission-filtered links.

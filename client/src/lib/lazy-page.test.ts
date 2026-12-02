@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement, Suspense } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { lazyComponent, lazyPage, loadPage, preloadPage } from "./lazy-page";
+import { lazyComponent, lazyPage, loadPage, preloadPage, warmPages } from "./lazy-page";
 
 test("literal create routes preload their own component rather than a generic detail page", async () => {
   const loaded: string[] = [];
@@ -81,4 +81,42 @@ test("prepared pages render synchronously without a one-frame Suspense fallback"
     createElement(prepared.Component, { label: "Ready destination" })));
   assert.match(html, /Ready destination/);
   assert.ok(!html.includes("Unexpected loading screen"));
+});
+
+test("idle imports are bounded, cancelable and respect data-saving connections", async () => {
+  const names = ["navigator", "document", "window", "requestIdleCallback", "cancelIdleCallback"] as const;
+  const previous = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  const scheduled = new Map<number, () => void>();
+  let id = 0, imports = 0;
+  const set = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true });
+  try {
+    set("navigator", { connection: { saveData: false } });
+    set("document", { visibilityState: "visible" });
+    set("window", { setTimeout });
+    set("requestIdleCallback", (callback: () => void) => { scheduled.set(++id, callback); return id; });
+    set("cancelIdleCallback", (key: number) => scheduled.delete(key));
+    const paths = Array.from({ length: 12 }, (_, index) => `/idle-test/${index}`);
+    for (const path of paths) lazyPage([path], async () => { imports++; return { default: () => null }; });
+    const stop = warmPages(paths);
+    for (let index = 0; index < 12 && scheduled.size; index++) {
+      const [key, next] = [...scheduled][0];
+      scheduled.delete(key);
+      next();
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    assert.equal(imports, 8);
+    stop();
+    const cancel = warmPages(["/idle-test/9"]);
+    cancel();
+    assert.equal(scheduled.size, 0);
+    set("navigator", { connection: { saveData: true } });
+    warmPages(["/idle-test/10"]);
+    assert.equal(scheduled.size, 0);
+  } finally {
+    names.forEach((name, index) => {
+      const descriptor = previous[index];
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
 });

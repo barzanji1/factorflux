@@ -1,8 +1,9 @@
-import React, { createContext, ReactNode, useContext, useState, useEffect, useCallback, useRef } from "react";
+import React, { createContext, ReactNode, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import { createPermissionRefresh, samePermissions } from "@/lib/permission-refresh";
 import { toast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
 
 interface User {
   id: string;
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => {
     refresh.current.invalidate();
+    queryClient.clear();
     activeUser.current = undefined;
     setUser(null);
     setIsAuthenticated(false);
@@ -99,12 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [user?.id, permissionsLoaded, clearSession]);
 
-  const hasPermission = (key: string): boolean => {
+  const hasPermission = useCallback((key: string): boolean => {
     if (user?.role === "admin") return true;
     return permissions.includes(key);
-  };
+  }, [user?.role, permissions]);
 
-  const checkAuth = async () => {
+  const checkAuth = useCallback(async () => {
     try {
       setPermissionsLoaded(false);
       setPermissionsLoading(true);
@@ -159,9 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPermissionsLoading(false);
       setIsLoading(false);
     }
-  };
+  }, []);
 
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
@@ -180,6 +182,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastPermissionPath.current = "/";
         localStorage.setItem("isAuthenticated", "true");
         localStorage.setItem("user", JSON.stringify(result.user));
+        // A code cache is session-independent; financial/API data is not.
+        // Never reuse a previous identity's indefinitely-fresh query entries.
+        queryClient.clear();
         // Wouter's history update is synchronous. Commit the verified session
         // first, even when the prepared destination resolves in this microtask.
         flushSync(() => {
@@ -198,12 +203,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error("Login failed:", error);
       throw error;
     }
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     clearSession();
     fetch("/api/auth/logout", { method: "POST" }).catch(console.error);
-  };
+  }, [clearSession]);
 
   useEffect(() => {
     checkAuth();
@@ -231,7 +236,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (channel) channel.onmessage = event => {
       if (event.data?.userId === user?.id) void refreshPermissions();
     };
-    const focus = () => { void refreshPermissions(); };
+    const focus = () => { if (document.visibilityState === "visible") void refreshPermissions(); };
     const visible = () => { if (document.visibilityState === "visible") focus(); };
     window.addEventListener("factorflux:permissions-changed", updated);
     window.addEventListener("focus", focus);
@@ -246,9 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [isAuthenticated, user?.id, refreshPermissions]);
 
-  return (
-    <AuthContext.Provider
-      value={{
+  const value = useMemo(() => ({
         user,
         isLoading,
         isAuthenticated,
@@ -262,8 +265,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         logout,
         checkAuth,
-      }}
-    >
+      }), [user, isLoading, isAuthenticated, permissions, permissionsLoaded, permissionsLoading,
+        permissionsError, refreshPermissions, hasPermission, login, logout, checkAuth]);
+  return (
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

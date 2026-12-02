@@ -198,7 +198,7 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
                   <div className="h-[210px] w-full" role="img" aria-label={chart.title}>
                     <ResponsiveContainer width="100%" height="100%">
                       {chart.kind === "donut" ? <PieChart>
-                        <Pie data={chart.data} dataKey={firstSeries?.key ?? "value"} nameKey={xKey} innerRadius={52} outerRadius={78} paddingAngle={2} stroke="none">
+                        <Pie data={chart.data} dataKey={firstSeries?.key ?? "value"} nameKey={xKey} innerRadius={52} outerRadius={78} paddingAngle={2} stroke="none" isAnimationActive={false}>
                           {chart.data.map((item, index) => <Cell key={`${String(item[xKey] ?? index)}-${index}`} fill={chart.series[index]?.color ?? colors[index % colors.length]} />)}
                         </Pie>
                         <Tooltip formatter={(v, _name, item) => [chartValue(Number(v), firstSeries?.format), String(item?.payload?.[xKey] ?? firstSeries?.label ?? "Records")]} />
@@ -208,13 +208,13 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
                         <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 10 }} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 9 }} />
                         <Tooltip formatter={(v, name) => { const series = chart.series.find(item => item.key === name); return [chartValue(Number(v), series?.format), series?.label ?? String(name)]; }} />
-                        {chart.series.map((series, index) => <Area key={series.key} type="monotone" dataKey={series.key} name={series.label} stroke={series.color} strokeWidth={2.5} fill={`url(#${chartId}-${index})`} />)}
+                        {chart.series.map((series, index) => <Area key={series.key} type="monotone" dataKey={series.key} name={series.label} stroke={series.color} strokeWidth={2.5} fill={`url(#${chartId}-${index})`} isAnimationActive={false} />)}
                       </AreaChart> : <BarChart data={chart.data} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
                         <CartesianGrid vertical={false} stroke="var(--ff-chart-grid, #8c9995)" strokeOpacity={0.18} />
                         <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 10 }} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 9 }} />
                         <Tooltip formatter={(v, name) => { const series = chart.series.find(item => item.key === name); return [chartValue(Number(v), series?.format), series?.label ?? String(name)]; }} />
-                        {chart.series.map(series => <Bar key={series.key} dataKey={series.key} name={series.label} shape={<InsightCylinderBar fill={series.color} />} maxBarSize={25} />)}
+                        {chart.series.map(series => <Bar key={series.key} dataKey={series.key} name={series.label} shape={<InsightCylinderBar fill={series.color} />} maxBarSize={25} isAnimationActive={false} />)}
                       </BarChart>}
                     </ResponsiveContainer>
                   </div>
@@ -234,7 +234,7 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
                         <XAxis dataKey="period" tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 10 }} />
                         <YAxis tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 9 }} />
                         <Tooltip formatter={(v, name) => [name === "amount" ? money.format(Number(v)) : number.format(Number(v)), name === "amount" ? "Amount" : "Records"]} />
-                        <Bar dataKey="count" shape={<InsightCylinderBar />} maxBarSize={25} />
+                        <Bar dataKey="count" shape={<InsightCylinderBar />} maxBarSize={25} isAnimationActive={false} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -251,7 +251,7 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
                         <XAxis dataKey="period" tickLine={false} axisLine={false} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 10 }} />
                         <YAxis tickFormatter={(v) => value(Number(v), data.keyMetric.format)} tickLine={false} axisLine={false} width={58} tick={{ fill: "var(--ff-chart-muted, #76837f)", fontSize: 9 }} />
                         <Tooltip formatter={(v) => [value(Number(v), data.keyMetric.format), data.keyMetric.format === "currency" ? "Amount" : "Records"]} />
-                        <Area type="monotone" dataKey={data.keyMetric.format === "currency" ? "amount" : "count"} stroke="#248f92" strokeWidth={2.5} fill={`url(#${gradientId})`} />
+                        <Area type="monotone" dataKey={data.keyMetric.format === "currency" ? "amount" : "count"} stroke="#248f92" strokeWidth={2.5} fill={`url(#${gradientId})`} isAnimationActive={false} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -263,7 +263,7 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
                   <div className="h-[210px] w-full" role="img" aria-label="Operational records by status or type">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={data.breakdown} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2} stroke="none">
+                        <Pie data={data.breakdown} dataKey="value" nameKey="name" innerRadius={52} outerRadius={78} paddingAngle={2} stroke="none" isAnimationActive={false}>
                           {data.breakdown.map((item, index) => <Cell key={`${item.name}-${index}`} fill={colors[index % colors.length]} />)}
                         </Pie>
                         <Tooltip formatter={(v) => number.format(Number(v))} />

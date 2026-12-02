@@ -327,6 +327,7 @@ function ChatPanel({ active }: ChatPanelProps) {
     try {
       const { channels: result, cursor: snapshotCursor } = await getChannelSnapshot();
       if (!mountedRef.current) return;
+      queryClient.setQueryData(["/api/chat/channels"], result);
       const receivedIds = new Set(result.map((channel) => String(channel.id)));
       receivedIds.forEach((id) => { delete optimisticChannelsRef.current[id]; });
       const mergedChannels = [

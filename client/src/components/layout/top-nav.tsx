@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo, type ReactNode } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { useHeaderHosted, type StaffHeaderProps } from "./sidebar-host";
 import { useAuth } from "@/hooks/useAuth";
 import { useImmediateNavigation as useLocation } from "@/hooks/useImmediateNavigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -49,13 +50,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-interface TopNavProps {
-  title: string;
-  subtitle?: string;
-  group?: string;
-  neu?: boolean;
-  actions?: ReactNode;
-}
+type TopNavProps = StaffHeaderProps;
 
 function normalizeCarrierChatUrl(url?: string | null) {
   if (!url?.startsWith("/carrier-messages")) return url;
@@ -108,7 +103,22 @@ const NOTIF_ICON: Record<string, { icon: typeof Info; className: string }> = {
   error:   { icon: XCircle,      className: "text-red-500 bg-red-50 dark:bg-red-950/40" },
 };
 
-export default function TopNav({ title, subtitle, group, neu = true, actions }: TopNavProps) {
+export default function TopNav(props: TopNavProps) {
+  const hosted = useHeaderHosted();
+  const slot = useRef<ReturnType<NonNullable<typeof hosted>> | null>(null);
+  useLayoutEffect(() => {
+    if (!hosted) return;
+    const registration = hosted(TopNavContent, props);
+    slot.current = registration;
+    return () => { registration.release(); slot.current = null; };
+  }, [hosted]);
+  useLayoutEffect(() => {
+    slot.current?.update(props);
+  }, [props.title, props.subtitle, props.group, props.neu, props.actions]);
+  return hosted ? null : <TopNavContent {...props} />;
+}
+
+function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavProps) {
   const { user: authUser, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);

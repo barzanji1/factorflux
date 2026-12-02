@@ -58,6 +58,7 @@ try {
     env: {
       ...process.env,
       NEU_SMOKE_BASE_URL: `http://${process.env.REPLIT_DEV_DOMAIN}:${port}`,
+      BACKOFFICE_VERIFY_URL: `http://${process.env.REPLIT_DEV_DOMAIN}:${port}`,
       SIGNIN_TEST_URL: `http://${process.env.REPLIT_DEV_DOMAIN}:${port}`,
       ANNOUNCEMENT_TEST_URL: `http://${process.env.REPLIT_DEV_DOMAIN}:${port}`,
       NEU_SMOKE_OUTPUT: process.env.NEU_SMOKE_OUTPUT || "generated-artifacts/performance/browser",

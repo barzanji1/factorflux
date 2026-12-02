@@ -219,7 +219,9 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
   const portalSubmissionsBadgeLabel = `${unreviewedSubmissionCount} new submissions, ${pendingRegistrationCount} pending registrations, ${carrierUnreadCount} unread carrier messages`;
   const { data: notificationChannels } = useQuery<ChatChannelSummary[]>({
     queryKey: ["/api/chat/channels"],
-    refetchInterval: 3000,
+    // The session-wide chat workspace owns the channel polling loop and
+    // publishes its snapshots here. A second interval caused duplicate reads.
+    refetchInterval: false,
     retry: false,
     enabled: canUseInternalChat,
   });

@@ -46,6 +46,36 @@ export function preloadPage(href: string) {
   void loadPage(href).catch(() => undefined);
 }
 
+/** Bounded code-only speculation: never fetch financial records or permissions.
+ * Each import waits for an idle turn; cancellation stops all not-yet-started
+ * work. Actual clicks use loadPage directly and never wait for this queue. */
+export function warmPages(hrefs: string[]) {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (connection?.saveData || connection?.effectiveType?.includes("2g")) return () => {};
+  let cancelled = false;
+  let idle: number | undefined;
+  const queue = [...new Set(hrefs)].slice(0, 8);
+  const schedule = () => {
+    if (cancelled || !queue.length) return;
+    const next = () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      const href = queue.shift();
+      if (href) void loadPage(href).catch(() => undefined).finally(schedule);
+    };
+    idle = typeof requestIdleCallback === "function"
+      ? requestIdleCallback(next, { timeout: 2000 })
+      : window.setTimeout(next, 0);
+  };
+  schedule();
+  return () => {
+    cancelled = true;
+    if (idle !== undefined) {
+      if (typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
+      else clearTimeout(idle);
+    }
+  };
+}
+
 /** Required navigation preparation, unlike optional pointer-intent prefetch. */
 export function loadPage(href: string): Promise<unknown> {
   const path = href.split(/[?#]/)[0];

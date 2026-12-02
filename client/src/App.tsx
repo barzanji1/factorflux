@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { lazyPage } from "@/lib/lazy-page";
 import { PreparedStaffRoute as ProtectedRoute } from "@/lib/staff-entry";
 import LoginPage from "@/pages/login";
@@ -81,8 +81,8 @@ const LegacyTicketRedirect = lazyPage(["/tickets", "/tickets/:id", "/carrier-mes
 const PortalChat = lazyPage(["/portal/chat"], () => import("@/pages/portal/chat"));
 const ClientEmailPage = lazyPage(["/client-email", "/email-log"], () => import("@/pages/client-email"));
 const ItSupport = lazyPage(["/it-support"], () => import("@/pages/it-support"));
-const TeamChatWorkspace = lazy(() => import("@/pages/chat").then(module => ({ default: module.TeamChatWorkspace })));
-const RouteLoading = lazy(() => import("@/components/layout/route-loading"));
+const TeamChatWorkspace = lazyPage(["/chat"], () => import("@/pages/chat").then(module => ({ default: module.TeamChatWorkspace })));
+import RouteLoading from "@/components/layout/route-loading";
 
 function Router() {
   useTheme(); // Initialize theme
@@ -91,17 +91,14 @@ function Router() {
   useEffect(() => {
     if (location !== "/login") document.documentElement.removeAttribute("data-login-entry");
   }, [location]);
-  const chatPageActive = location === "/chat" && !!user && !isLoading &&
-    (user.role === "admin" || permissionsLoaded);
   const [accessDenied, setAccessDenied] = useState(false);
+  const chatPageActive = !accessDenied && location === "/chat" && !!user && !isLoading &&
+    (user.role === "admin" || permissionsLoaded);
   useEffect(() => {
     const handleAccessDenied = () => setAccessDenied(true);
     window.addEventListener("app:access-denied", handleAccessDenied);
     return () => window.removeEventListener("app:access-denied", handleAccessDenied);
   }, []);
-  if (accessDenied) {
-    return <AccessDenied className="ff-institutional-root" onBack={() => { setAccessDenied(false); navigate("/"); }} />;
-  }
   const isPublicRoute =
     location === "/login" ||
     location === "/portal" ||
@@ -426,15 +423,15 @@ function Router() {
   }
 
   return (
-    <div className={`${location === "/" || location === "/invoices" || location.startsWith("/invoices/") || location === "/clients" || location === "/brokers" || location === "/documents" || location === "/tasks" || location === "/help" || location === "/calendar" || location === "/chat" || location === "/bulk-invoices" || location === "/portal-submissions" || /^\/(?:clients|carriers|brokers)\/\d+\/?$/.test(location) ? "ff-neu-root" : "ff-app-shell"} ff-financial-dashboard-shell ff-institutional-root relative flex h-screen flex-col overflow-hidden`}>
+    <div className="ff-neu-root ff-financial-dashboard-shell ff-institutional-root relative flex h-screen flex-col overflow-hidden">
       <PermissionWatcher />
       <StaffSidebarHost key={user?.id ?? "anonymous"} enabled={!!user && !isLoading}>
-      <div data-route-viewport style={chatPageActive ? undefined : { minHeight: "100%" }} className={chatPageActive ? "hidden" : "relative min-h-0 flex-1 overflow-hidden [&>div]:!h-full"}>
-        <Suspense fallback={<Suspense fallback={<StartupSplash />}><RouteLoading /></Suspense>}>
-          {routes}
+      <div data-route-viewport className={chatPageActive ? "hidden" : "relative min-h-0 flex-1 overflow-hidden [&>div]:!h-full [&>div]:!min-h-0"}>
+        <Suspense fallback={<RouteLoading />}>
+          {accessDenied ? <AccessDenied className="ff-institutional-root" onBack={() => { setAccessDenied(false); navigate("/"); }} /> : routes}
         </Suspense>
       </div>
-      {user && <Suspense fallback={null}><TeamChatWorkspace /></Suspense>}
+      {user && !accessDenied && <Suspense fallback={null}><TeamChatWorkspace /></Suspense>}
       </StaffSidebarHost>
     </div>
   );
@@ -450,7 +447,7 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <CustomerBrandHead />
-          <Suspense fallback={<StartupSplash />}><Router /></Suspense>
+          <Router />
         </TooltipProvider>
       </AuthProvider>
     </QueryClientProvider>
