@@ -1,6 +1,8 @@
 import { MutationCache, QueryCache, QueryClient, QueryFunction } from "@tanstack/react-query";
 import { invalidateDashboard, withDashboardInvalidation } from "./dashboard-freshness";
 import { isPageAccessDenial } from "./access-denied-policy";
+import { isRecordPrefetch } from "./record-query";
+import { isNotificationAcknowledgement } from "./notification-ack";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -96,9 +98,12 @@ function installFetchInterceptor() {
     } catch {
       sameApp = false;
     }
-    if (sameApp && response.status === 403) {
+    if (sameApp && response.status === 403
+      && !isNotificationAcknowledgement(new URL(requestUrl, window.location.origin).pathname)) {
       removeUnauthorizedEndpointData(requestUrl);
-      notifyAccessDenied(requestUrl);
+      // Pointer/focus speculation may discover a record-specific denial. Evict
+      // that data, but do not deny the unrelated page the user is still viewing.
+      if (!isRecordPrefetch(args[0], args[1])) notifyAccessDenied(requestUrl);
     }
     return response;
   };

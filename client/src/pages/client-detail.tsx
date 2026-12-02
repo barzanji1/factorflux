@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { recordQuery } from "@/lib/record-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
@@ -180,7 +181,7 @@ export default function ClientDetail() {
   const [profileTab, setProfileTab] = useState("profile");
   const [clientEmailOpen, setClientEmailOpen] = useState(false);
 
-  const { data: client, isLoading } = useQuery<any>({ queryKey: ["/api/clients", clientId], enabled: Number.isFinite(clientId), queryFn: async () => { const response = await fetch(`/api/clients/${clientId}`, { credentials: "include" }); if (!response.ok) throw new Error("Carrier not found"); return response.json(); } });
+  const { data: client, isLoading } = useQuery<any>({ ...recordQuery("client", clientId), enabled: Number.isFinite(clientId) });
   const { data: invoices = [] } = useQuery<any[]>({ queryKey: ["/api/invoices", { all: true }] });
   const { data: clientDocs = [] } = useQuery<any[]>({ queryKey: ["/api/clients", clientId, "documents"], enabled: Number.isFinite(clientId) && isManager, queryFn: async () => { const response = await fetch(`/api/clients/${clientId}/documents`, { credentials: "include" }); return response.ok ? response.json() : []; } });
   const { data: bankAccounts = [] } = useQuery<any[]>({ queryKey: ["/api/carriers", clientId, "bank-accounts"], enabled: Number.isFinite(clientId) && isManager, queryFn: async () => { const response = await fetch(`/api/carriers/${clientId}/bank-accounts`, { credentials: "include" }); return response.ok ? response.json() : []; } });

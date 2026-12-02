@@ -55,7 +55,7 @@
 - [Document compression](document-compression.md) — persist only compressed uploads; portal document rows need size provenance too; HEIC requires a separate system decoder.
 - [Document identity and viewing](document-identity-viewing.md) — dedupe pending uploads by original bytes and owner; distinguish browser CORS failures from S3 authorization.
 - [Dump statement cadence](dump-statement-cadence.md) — invoice-funded milestones trigger consolidated broker statements; no broker-wide cooldown or catch-up email bursts.
-- [Numeric page policy](numeric-page-policy.md) — insights cover every numeric operational page; summaries use authorized full datasets, and table pages default to 15 in UI and SQL.
+- [Numeric page policy](numeric-page-policy.md) — portfolio insights belong on collection pages, not record details; full authorized summaries and 15-row UI/SQL table defaults remain.
 - [Backup diagnostic privacy](backup-diagnostic-privacy.md) — redacted stderr and binary/TCP evidence are allowed in failure logs; never persist credentials, raw SQL, or provider responses.
 - [Backup portability](backup-portability.md) — native-free SQL export avoids development-loader failures; unsupported schemas must fail closed and require restore-tested support.
 - [Browser verification context](browser-verification-context.md) — select the application port and preserve a secure origin before treating blank signed-in pages as app regressions.
@@ -65,6 +65,7 @@
 - [Login sizing feedback](login-sizing-feedback.md) — smaller means a real proportional reduction, not only recentering or retaining a superseded pixel target.
 - [Navigation loading continuity](navigation-loading-policy.md) — prevent large gray placeholder flashes; preserve recognizable page structure and test pending frames during real sidebar clicks.
 - [Navigation release parity](navigation-release-parity.md) — compare served asset versions before another workaround; fresh no-cache HTML can still point to an older published frontend.
+- [Notification navigation](notification-navigation-policy.md) — direct record links, immediate panel dismissal, independent read updates and authorized intent prefetch.
 - [Performance audit safety](performance-audit-safety.md) — verify implicit JSX/build usage before deleting code; report complete route startup separately from whole-site bundle size.
 - [Contractor payroll](contractor-payroll-policy.md) — 1099-only Pay Statements; admin-run payroll, own-statement rates visible, immutable issuance and audited corrections.
 - [Broker Portal access](broker-portal-access-policy.md) — self-registration requires a verified, uniquely matching existing contact email; company names never authorize access.

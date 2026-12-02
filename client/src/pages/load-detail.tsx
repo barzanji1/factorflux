@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import DocumentIntakeZone from "@/components/documents/document-intake-zone";
 import EntityNotes from "@/components/shared/EntityNotes";
-import { PageInsights } from "@/components/PageInsights";
+import { recordQuery } from "@/lib/record-query";
 import "@/components/admin-neu/admin-neu-page.css";
 
 // ─── Status helpers ───────────────────────────────────────────────────────────
@@ -49,12 +49,7 @@ export default function LoadDetail() {
   const loadId = parseInt(id ?? "0", 10);
 
   const { data: load, isLoading: loadLoading } = useQuery<any>({
-    queryKey: ["/api/loads", loadId],
-    queryFn: async () => {
-      const r = await fetch(`/api/loads/${loadId}`, { credentials: "include" });
-      if (!r.ok) throw new Error("Not found");
-      return r.json();
-    },
+    ...recordQuery("load", loadId),
     enabled: !isNaN(loadId) && loadId > 0,
   });
 
@@ -113,7 +108,6 @@ export default function LoadDetail() {
             </div>
           ) : (
             <div className="space-y-5">
-              <PageInsights entity="loads" entityId={loadId} title="Load activity" />
               {/* Header card */}
               <Card className="rounded-2xl p-5">
                 <div className="flex items-start justify-between gap-4">

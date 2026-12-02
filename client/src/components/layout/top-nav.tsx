@@ -1,9 +1,13 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useHeaderHosted, type StaffHeaderProps } from "./sidebar-host";
 import { useAuth } from "@/hooks/useAuth";
 import { useImmediateNavigation as useLocation } from "@/hooks/useImmediateNavigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
+import { notificationTarget } from "@/lib/notification-target";
+import { prefetchNotification } from "@/lib/notification-prefetch";
+import { useToast } from "@/hooks/use-toast";
 import type { Notification as AppNotification } from "@shared/schema";
 import {
   Bell,
@@ -51,12 +55,6 @@ import {
 } from "@/components/ui/dialog";
 
 type TopNavProps = StaffHeaderProps;
-
-function normalizeCarrierChatUrl(url?: string | null) {
-  if (!url?.startsWith("/carrier-messages")) return url;
-  const query = url.includes("?") ? url.slice(url.indexOf("?")) : "";
-  return `/portal-submissions${query}`;
-}
 
 interface SearchResults {
   groups: SearchResultGroup[];
@@ -120,6 +118,7 @@ export default function TopNav(props: TopNavProps) {
 
 function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavProps) {
   const { user: authUser, logout } = useAuth();
+  const { toast } = useToast();
   const [location, setLocation] = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -181,20 +180,23 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
           : new window.Notification(item.message);
         browserNotification.onclick = () => {
           window.focus();
-          const actionUrl = normalizeCarrierChatUrl(item.actionUrl);
-          setLocation(actionUrl || "/portal-submissions");
-          if (item.entityType === "chat_mention" && actionUrl) {
-            const params = new URL(actionUrl, window.location.origin).searchParams;
-            window.dispatchEvent(new CustomEvent("team-chat:open", { detail: {
-              channelId: params.get("channelId"), threadId: params.get("threadId"), messageId: params.get("messageId"),
-            } }));
-          }
+          handleNotificationClick(item);
           browserNotification.close();
         };
       });
   }, [notifications, setLocation]);
 
   const markAsReadMutation = useMutation({
+    onMutate: (notificationId: number) => {
+      const userId = authUser?.id;
+      const key = ["/api/notifications", userId];
+      const changed = queryClient.getQueryData<AppNotification[]>(key)?.some(n => n.id === notificationId && !n.read) ?? false;
+      if (changed) {
+        queryClient.setQueryData<AppNotification[]>(key, rows => rows?.map(n => n.id === notificationId ? { ...n, read: true } : n));
+        queryClient.setQueryData<{ count: number }>(["/api/notifications/unread-count", userId], data => data ? { count: Math.max(0, data.count - 1) } : data);
+      }
+      return { userId, changed };
+    },
     mutationFn: async (notificationId: number) => {
       const managers = authUser?.role === "admin" || authUser?.role === "manager";
       const res = await fetch(managers ? `/api/internal/notifications/${notificationId}/read` : `/api/notifications/${notificationId}/read`, {
@@ -205,12 +207,22 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
       if (!res.ok) throw new Error("Failed to mark as read");
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (_data, _id, context) => {
+      if (context?.userId !== selectedNotificationUserRef.current) return;
       setMarkReadError(null);
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications", context.userId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count", context.userId] });
     },
-    onError: () => setMarkReadError("This notification could not be marked as read. Please try again."),
+    onError: (_error, id, context) => {
+      if (context?.userId !== selectedNotificationUserRef.current) return;
+      const key = ["/api/notifications", context.userId];
+      if (context.changed && queryClient.getQueryData<AppNotification[]>(key)?.find(n => n.id === id)?.read) {
+        queryClient.setQueryData<AppNotification[]>(key, rows => rows?.map(n => n.id === id ? { ...n, read: false } : n));
+        queryClient.setQueryData<{ count: number }>(["/api/notifications/unread-count", context.userId], data => data ? { count: data.count + 1 } : data);
+      }
+      setMarkReadError("This notification could not be marked as read. Please try again.");
+      toast({ title: "Notification still unread", description: "The read update failed. Your navigation was not interrupted.", variant: "destructive" });
+    },
   });
 
   const markAllAsReadMutation = useMutation({
@@ -267,21 +279,31 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
     setActiveSearchIndex(-1);
   }, [location]);
 
-  const handleNotificationClick = (n: AppNotification) => {
-    const notificationUrl = n.actionUrl;
-    const url = normalizeCarrierChatUrl(notificationUrl);
-    let metadata: Record<string, unknown> | null = null;
-    try {
-      metadata = n.metadata ? JSON.parse(n.metadata) : null;
-    } catch {
-      metadata = null;
-    }
-    const isAdminRequestInfo = metadata?.trigger === "admin_request_info";
-
-    if (url && !isAdminRequestInfo) {
+  const openNotificationDetails = (n: AppNotification) => {
+    const openedByUser = authUser?.id;
+    setNotificationMenuOpen(false);
+    setMarkReadError(null);
+    // Dialog focus must follow Radix menu dismissal, not delay record navigation.
+    window.setTimeout(() => {
+      if (selectedNotificationUserRef.current !== openedByUser) return;
+      setSelectedNotification(n);
+      setNotificationDialogOpen(true);
       if (!n.read) markAsReadMutation.mutate(n.id);
-      if (n.entityType === "broker_response") setNotificationMenuOpen(false);
+    }, 0);
+  };
+
+  const handleNotificationClick = (n: AppNotification) => {
+    // Remove the portal now, rather than retaining Radix's exit animation while
+    // the destination mounts. This is a dismissal, not a navigation animation.
+    flushSync(() => setNotificationMenuOpen(false));
+    setNotificationDialogOpen(false);
+    setSelectedNotification(null);
+    setMarkReadError(null);
+    const url = notificationTarget(n);
+    if (url) {
       setLocation(url);
+      // Acknowledgement is independent: never await it or gate navigation.
+      if (!n.read) markAsReadMutation.mutate(n.id);
       if (n.entityType === "chat_mention") {
         const params = new URL(url, window.location.origin).searchParams;
         window.dispatchEvent(new CustomEvent("team-chat:open", { detail: {
@@ -291,15 +313,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
       return;
     }
 
-    setNotificationMenuOpen(false);
-    setMarkReadError(null);
-    // Let Radix finish dismissing the controlled dropdown before opening the dialog.
-    window.setTimeout(() => {
-      if (selectedNotificationUserRef.current !== n.userId) return;
-      setSelectedNotification(n);
-      setNotificationDialogOpen(true);
-      if (!n.read) markAsReadMutation.mutate(n.id);
-    }, 0);
+    openNotificationDetails(n);
   };
 
   useEffect(() => {
@@ -312,8 +326,8 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
   }, [authUser?.id]);
 
   const openSelectedNotificationUrl = () => {
-    if (!selectedNotification?.actionUrl) return;
-    const url = normalizeCarrierChatUrl(selectedNotification.actionUrl);
+    if (!selectedNotification) return;
+    const url = notificationTarget(selectedNotification);
     if (!url) return;
     setNotificationDialogOpen(false);
     setSelectedNotification(null);
@@ -577,7 +591,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                 </Button>}
               </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end" className={cn("ff-notification-panel w-[min(380px,calc(100vw-1rem))] p-0", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
+                {notificationMenuOpen && <DropdownMenuContent align="end" className={cn("ff-notification-panel w-[min(380px,calc(100vw-1rem))] p-0", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
                 {/* Header */}
                 <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
                   <div>
@@ -633,14 +647,19 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                         if (metadata?.category === "invoice_aging" && (metadata.severity === "red" || metadata.severity === "amber")) agingSeverity = metadata.severity;
                       } catch { /* legacy notification metadata may not be JSON */ }
                       return (
+                        <div key={notification.id} className="relative">
+                        <DropdownMenuItem asChild>
                         <button
-                          key={notification.id}
+                          type="button"
+                          data-notification-id={notification.id}
                           data-ff-unread={!notification.read || undefined}
                           className={cn(
-                            "flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors",
+                            "flex w-full items-start gap-3 rounded-xl px-3 py-3 pr-11 text-left transition-colors",
                             notification.entityType === "chat_mention" && "border-l-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20"
                           )}
                           onClick={() => handleNotificationClick(notification)}
+                          onPointerEnter={() => { void prefetchNotification(notification); }}
+                          onFocus={() => { void prefetchNotification(notification); }}
                         >
                           <div className={cn("mt-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg", iconData.className)}>
                             <IconComp className="h-4 w-4" />
@@ -661,6 +680,16 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                             <div className={cn("mt-2 h-2 w-2 flex-shrink-0 rounded-full", agingSeverity === "red" ? "bg-red-500" : agingSeverity === "amber" ? "bg-amber-500" : "bg-blue-500")} />
                           )}
                         </button>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild>
+                        <Button type="button" variant="ghost" size="icon"
+                          className="absolute right-1 top-2 h-8 w-8"
+                          aria-label={`Read full notification: ${notification.title}`}
+                          onClick={() => openNotificationDetails(notification)}>
+                          <Info className="h-4 w-4" />
+                        </Button>
+                        </DropdownMenuItem>
+                        </div>
                       );
                     })
                   ) : (
@@ -677,7 +706,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                     </div>
                   )}
                 </div>
-              </DropdownMenuContent>
+              </DropdownMenuContent>}
             </DropdownMenu>
 
             {authUser?.id && <TimeClock key={authUser.id} />}
@@ -777,7 +806,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
               </Button>
             </NeuNotice>
           )}
-          {selectedNotification?.actionUrl && (
+          {selectedNotification && notificationTarget(selectedNotification) && (
             <div className="flex justify-end">
               <Button
                 type="button"

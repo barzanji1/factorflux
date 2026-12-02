@@ -1,4 +1,5 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { isNotificationAcknowledgement } from "./notification-ack";
 
 export const DASHBOARD_STALE_TIME = 30_000;
 
@@ -27,7 +28,8 @@ export function withDashboardInvalidation(
     if (response.ok && ["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
       const url = new URL(request?.url ?? String(input), origin);
       if (url.origin === origin && url.pathname.startsWith("/api/")
-        && !/^\/api\/(?:auth|portal)(?:\/|$)/.test(url.pathname)) {
+        && !/^\/api\/(?:auth|portal)(?:\/|$)/.test(url.pathname)
+        && !isNotificationAcknowledgement(url.pathname)) {
         // Do not serialize the save or consume its response body. A refresh
         // failure must not turn a successful server write into a failed save.
         void invalidate().catch(() => undefined);

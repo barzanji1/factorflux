@@ -372,3 +372,31 @@ mtime_ms = 1796174976688
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/73752e63-e3e9-4b09-a92b-a5b24edb6335/f20ea9d8-a5df-4f68-8c6c-35e0c8e417db"
 storage_version_token = "1796175103757538"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "3p2qahiTWW5iMplS7TwSQ"
+uri = "file://generated-artifacts/navigation-history/navigation-flash-audit.html"
+type = "html"
+title = "Navigation flash audit — evidence and diff"
+description = "Published-versus-current screenshots, measured frame counts, checkpoint, verification results and exact code diff. No deployment performed."
+logical_id = "6583f743-9ff0-4e94-a5e0-5b39cf7bd36d"
+content_hash = "sha256:619dbffc2a81a236319393431033dcd0342bb5c821319489807b30f27b6f8693"
+size = 205751
+mtime_ms = 1796230603904
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/6583f743-9ff0-4e94-a5e0-5b39cf7bd36d/9570057b-fea6-4046-bbd6-9d43994eeffd"
+storage_version_token = "1796230618479252"
+content_type = "text/html"
+
+[[outputs]]
+id = "lRI8zMbPZe4vWJKE68x5-"
+uri = "file://generated-artifacts/notification-navigation/notification-navigation-audit.html"
+type = "html"
+title = "Notification navigation — before/after audit and diff"
+description = "Measured compiled-build timings, screenshots, root causes, 73 regression results and exact code diff. No deployment performed."
+logical_id = "62a28ec0-a4ff-476e-a102-5b6a1a284a7f"
+content_hash = "sha256:9d1aadf34a88e31b7b38ce61154f98e0b2ecdf2b7d53489468095e9c7f97d5e9"
+size = 316311
+mtime_ms = 1796233333156
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/62a28ec0-a4ff-476e-a102-5b6a1a284a7f/4875a4e3-77d8-4447-9619-5b25fc2fac03"
+storage_version_token = "1796233362357138"
+content_type = "text/html"

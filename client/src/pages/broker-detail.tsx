@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { recordQuery } from "@/lib/record-query";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
@@ -214,12 +215,7 @@ export default function BrokerDetail() {
   });
 
   const { data: broker, isLoading, isError, refetch: refetchBroker } = useQuery<any>({
-    queryKey: ["/api/brokers", brokerId],
-    queryFn: async () => {
-      const response = await fetch(`/api/brokers/${brokerId}`, { credentials: "include" });
-      if (!response.ok) throw new Error("Not found");
-      return response.json();
-    },
+    ...recordQuery("broker", brokerId),
     enabled: !isNaN(brokerId),
   });
   const { data: allInvoices = [] } = useQuery<any[]>({

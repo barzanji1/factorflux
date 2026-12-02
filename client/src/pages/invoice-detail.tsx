@@ -1,5 +1,5 @@
 import { useParams, useLocation } from "wouter";
-import { PageInsights } from "@/components/PageInsights";
+import { recordQuery } from "@/lib/record-query";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import ChargebackLifecycle from "@/components/invoices/chargeback-lifecycle";
@@ -448,15 +448,10 @@ export default function InvoiceDetail() {
   const [editValues, setEditValues] = useState({ amount: "", loadNumber: "", debtorId: "", brokerId: "", paymentType: "ACH", bankAccountId: "" });
 
   const { data: detail, isLoading: detailLoading } = useQuery<any>({
-    queryKey: ["/api/invoices", invoiceId, "detail"],
-    queryFn: async () => {
-      const r = await fetch(`/api/invoices/${invoiceId}/detail`, { credentials: "include" });
-      if (!r.ok) throw new Error("Failed to fetch detail");
-      return r.json();
-    },
+    ...recordQuery("invoice", invoiceId),
     enabled: !isNaN(invoiceId),
     refetchInterval: query => query.state.data?.status === "docs_pending" ? 2000 : false,
-    refetchOnMount: "always",
+    refetchOnMount: true,
   });
   const canonicalBroker = detail?.broker ?? detail?.debtor;
   const canAgentCorrect = !isManager && ["draft", "rejected"].includes(String(detail?.status ?? ""));
@@ -738,7 +733,6 @@ export default function InvoiceDetail() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Load Detail" subtitle="Full factoring lifecycle — documents, status, and funding timeline" group="Workspace" neu />
         <NeuPageShell className="custom-scrollbar min-h-0 flex-1 overflow-auto">
-          <PageInsights entity="invoices" entityId={invoiceId} title="Invoice activity" />
           <div className="mx-auto w-full max-w-[1400px] p-6 xl:p-8">
 
             <NeuButton onClick={() => navigate("/invoices")}

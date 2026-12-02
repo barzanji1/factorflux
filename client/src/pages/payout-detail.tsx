@@ -1,5 +1,5 @@
 import { useParams, useLocation } from "wouter";
-import { PageInsights } from "@/components/PageInsights";
+import { recordQuery } from "@/lib/record-query";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -112,12 +112,7 @@ export default function PayoutDetail() {
   const qc = useQueryClient();
 
   const { data: payout, isLoading } = useQuery<any>({
-    queryKey: ["/api/payouts", payoutId],
-    queryFn: async () => {
-      const r = await fetch(`/api/payouts/${payoutId}`, { credentials: "include" });
-      if (!r.ok) throw new Error("Not found");
-      return r.json();
-    },
+    ...recordQuery("payout", payoutId),
     enabled: !isNaN(payoutId),
   });
 
@@ -147,7 +142,6 @@ export default function PayoutDetail() {
           group="Workspace"
         />
         <main className="custom-scrollbar flex-1 overflow-auto bg-[#e0e0e0]">
-          <PageInsights entity="payouts" entityId={payoutId} title="Payout activity" />
           <div className="mx-auto w-full max-w-[1400px] p-6 xl:p-8">
             <RecordDetail
               backHref="/payouts"

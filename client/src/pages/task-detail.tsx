@@ -10,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useToast } from "@/hooks/use-toast";
 import EntityNotes from "@/components/shared/EntityNotes";
-import { PageInsights } from "@/components/PageInsights";
+import { recordQuery } from "@/lib/record-query";
 import "@/components/admin-neu/admin-neu-page.css";
 
 type Task = {
@@ -30,12 +30,7 @@ export default function TaskDetail() {
   const [saving, setSaving] = useState(false);
   const [draftProgress, setDraftProgress] = useState(0);
   const { data: task, isLoading, isError } = useQuery<Task>({
-    queryKey: ["/api/tasks", params?.id],
-    queryFn: async () => {
-      const response = await fetch(`/api/tasks/${params?.id}`, { credentials: "include" });
-      if (!response.ok) throw new Error("Unable to load task");
-      return response.json();
-    },
+    ...recordQuery("task", params?.id ?? ""),
   });
   useEffect(() => {
     if (task) setDraftProgress(task.progress);
@@ -56,7 +51,7 @@ export default function TaskDetail() {
   };
   if (isLoading) return <RouteLoading title="Task Details" />;
   if (isError || !task) return <div className="flex min-h-[100dvh] items-center justify-center bg-[#e0e0e0] p-6"><Card className="max-w-md p-8 text-center text-[#a3483e]">Task not found or unavailable.</Card></div>;
-  return <div className="ff-admin-page flex min-h-[100dvh] bg-[#e0e0e0]"><Sidebar /><div className="flex min-w-0 flex-1 flex-col overflow-hidden"><TopNav title="Task Details" subtitle="Track task progress" group="Workspace" /><AdminPageShell className="flex-1 overflow-auto !min-h-0 p-6"><div className="mx-auto max-w-4xl space-y-6"><PageInsights entity="tasks" entityId={task.id} title="Task activity" />
+  return <div className="ff-admin-page flex min-h-[100dvh] bg-[#e0e0e0]"><Sidebar /><div className="flex min-w-0 flex-1 flex-col overflow-hidden"><TopNav title="Task Details" subtitle="Track task progress" group="Workspace" /><AdminPageShell className="flex-1 overflow-auto !min-h-0 p-6"><div className="mx-auto max-w-4xl space-y-6">
     <Button variant="outline" onClick={() => navigate("/tasks")}>Back to tasks</Button>
      <Card><CardHeader><CardTitle className="text-2xl">{task.title}</CardTitle><p className="text-muted-foreground">{task.description || "No description provided."}</p></CardHeader><CardContent className="space-y-6">
       <div><div className="mb-2 flex justify-between text-sm font-medium"><span>Progress</span><span>{draftProgress}%</span></div><Progress value={draftProgress} className="h-5" /><Slider className="mt-5" min={0} max={100} step={1} value={[draftProgress]} disabled={saving} onValueChange={([value]) => setDraftProgress(value)} onValueCommit={([value]) => saveProgress(value)} /><p className="mt-2 text-xs text-muted-foreground">{saving ? "Saving…" : "Changes save immediately"}</p></div>

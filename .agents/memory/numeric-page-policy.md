@@ -3,11 +3,11 @@ name: Numeric page scope and pagination
 description: The user's system-wide numeric insights scope and default table page size.
 ---
 
-Every numeric operational page is in scope for chart sections and top stat rows, not just Admin or the currently open page. Use neumorphic stat cards and concave chart containers, with compact 12–16px section gaps.
+Numeric collection/operational pages are in scope for chart sections and top stat rows, not just Admin or the currently open page. Individual record detail pages must not load portfolio-level charts or unrelated analytics.
 
-**Why:** The user explicitly confirmed “Every numeric page” when asked to clarify the scope.
+**Why:** The user initially confirmed “Every numeric page,” then explicitly excluded portfolio-level charts and unrelated analytics on individual record detail pages when requesting instant notification navigation.
 
-**How to apply:** Preserve existing useful charts rather than adding duplicate per-page implementations. Summaries must describe the full authorized dataset, not only the visible table page, and retain existing role/assignment restrictions.
+**How to apply:** Keep portfolio charts on the corresponding collection pages. Preserve useful record-specific financial information and existing financial workflows on detail pages. Collection summaries must describe the full authorized dataset, not only the visible table page, and retain existing role/assignment restrictions.
 
 The default table page size is 15 in both the client and SQL-backed paginated endpoints.
 
