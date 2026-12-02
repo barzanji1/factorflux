@@ -4,6 +4,7 @@ import { registerEntityNoteRoutes } from "./routes/entityNotes";
 import { registerAnnouncementRoutes } from "./routes/announcements";
 import { registerContractorPayrollRoutes } from "./routes/contractorPayroll";
 import { registerBrokerPortalRoutes } from "./routes/brokerPortal";
+import { registerServiceTicketRoutes } from "./routes/serviceTickets";
 import { registerBrokerActivityRoutes } from "./routes/brokerActivity";
 import { registerClientApiRoutes } from "./routes/clientApi";
 import { isSelfTimeTrackingRequest } from "./timeTrackingAccess";
@@ -830,6 +831,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // callbacks are intentionally excluded before this protected API boundary.
   registerBrokerPortalRoutes(app, { requireAuth, requireInvoiceRead: requireAnyPermission(["invoices", "factoring"]), canAccessInvoice: employeeCanAccessInvoice });
   registerBrokerActivityRoutes(app, requireAuth);
+  registerServiceTicketRoutes(app, "/api/service-tickets", requireAuth, req => ({
+    role: "staff", id: String(req.user.id),
+  }), "staff");
   registerClientApiRoutes(app, {
     requireAuth, requireSubmissionAccess: requireModulePermission("portal_submissions"),
     requireInvoiceRead: requireAnyPermission(["invoices", "factoring"]), canAccessInvoice: employeeCanAccessInvoice,
@@ -11774,6 +11778,23 @@ RESPOND:
       res.status(500).json({ message: "Unable to verify portal access" });
     }
   };
+
+  const requireTicketCarrier: import("express").RequestHandler = (req: any, res, next) => {
+    const accountId = req.session?.portalUser?.id;
+    if (!accountId) { res.status(401).json({ message: "Portal authentication required." }); return; }
+    void db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, accountId)).limit(1)
+      .then(([account]) => {
+        if (!account || account.status !== "active" || !account.carrierId) {
+          res.status(403).json({ message: "An active, linked carrier account is required." }); return;
+        }
+        req.portalUser = { id: account.id };
+        req.ticketCarrierId = account.carrierId;
+        next();
+      }).catch(() => res.status(500).json({ message: "Unable to verify carrier access." }));
+  };
+  registerServiceTicketRoutes(app, "/api/portal/service-tickets", requireTicketCarrier, req => ({
+    role: "carrier", id: String(req.portalUser.id), carrierId: req.ticketCarrierId,
+  }), "carrier");
 
   // Submission documents may be reached from a public portal URL, but the
   // document itself must belong to the submission in the URL. Internal users

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload, ClipboardList } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BrokerInvoiceStatus, BrokerPortalAccount, BrokerPortalDocument, BrokerPortalInvoice, BrokerPortalNote, BrokerPortalSession } from "../../../../shared/broker-portal";
 import { brokerJson, brokerKeys, brokerRequest, BrokerPortalError, useBrokerDocuments, useBrokerInvoice, useBrokerInvoices, useBrokerNotes, useBrokerSession } from "./useBrokerPortal";
 import "./broker-portal.css";
+import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
 
 type Navigate = (path: string, replace?: boolean) => void;
 type StatusTab = "all" | BrokerInvoiceStatus;
@@ -231,6 +232,9 @@ function Dashboard({ account, navigate, onLogout, loggingOut }: { account: Broke
         <div><div className="bp-eyebrow">Broker workspace</div><h1 className="bp-title">Good to see you, {account.contactName.split(" ")[0]}.</h1><p className="bp-lede">Your invoices and the documents attached to them, all in one private place.</p></div>
         <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/45 px-3 py-2 text-[11px] text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> Verified broker access</div>
       </div>
+      <button type="button" onClick={() => navigate("/broker/tickets")} className="mb-5 flex w-full items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-left transition-colors hover:bg-primary/10">
+        <span className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><ClipboardList className="h-5 w-5" /></span><span><strong className="block text-sm text-foreground">Physical service tickets</strong><span className="mt-1 block text-xs text-muted-foreground">Review hours, rates and supporting paperwork, then record a decision.</span></span></span><ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+      </button>
       <section className="bp-card bp-panel">
         <div className="bp-toolbar">
           <div><h2 className="m-0 text-[17px] font-bold tracking-tight">Invoices</h2><p className="mt-1 mb-0 text-xs text-muted-foreground">{invoices.data ? `${invoices.data.total} record${invoices.data.total === 1 ? "" : "s"} available` : "Your submitted invoice activity"}</p></div>
@@ -428,6 +432,7 @@ function AuthenticatedPortal({ path, navigate, account, session }: { path: strin
   const onLogout = () => logout.mutate();
   const match = path.match(/^\/broker\/invoices\/([^/]+)\/?$/);
   if (match) return <InvoiceDetail id={decodeURIComponent(match[1])} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut} />;
+  if (path === "/broker/tickets") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main></PortalFrame>;
   if (path === "/broker/login" || path === "/broker/register" || path === "/broker/verify") {
     navigate("/broker/dashboard", true);
     return <PortalFrame account={account}><div className="bp-page"><LoadingBlock /></div></PortalFrame>;

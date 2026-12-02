@@ -2627,6 +2627,68 @@ export const carrierPortalUsers = pgTable("carrier_portal_users", {
 export const insertCarrierPortalUserSchema = createInsertSchema(carrierPortalUsers).omit({
   id: true, createdAt: true, lastLoginAt: true, rejectionReason: true, reviewedAt: true, reviewedBy: true,
 });
+
+// Physical service tickets are independent of the retired internal support tickets.
+export const serviceTicketAssignments = pgTable("service_ticket_assignments", {
+  carrierId: integer("carrier_id").notNull().references(() => clients.id),
+  brokerId: integer("broker_id").notNull().references(() => brokers.id),
+  active: boolean("active").notNull().default(true),
+  assignedBy: varchar("assigned_by").notNull().references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.carrierId, t.brokerId] })]);
+export const serviceTickets = pgTable("service_tickets", {
+  id: serial("id").primaryKey(),
+  ticketNumber: varchar("ticket_number", { length: 100 }).notNull(),
+  carrierId: integer("carrier_id").notNull().references(() => clients.id),
+  brokerId: integer("broker_id").notNull().references(() => brokers.id),
+  submittedBy: integer("submitted_by").notNull().references(() => carrierPortalUsers.id),
+  dateOfService: date("date_of_service").notNull(),
+  hours: decimal("hours", { precision: 12, scale: 2 }).notNull(),
+  rate: decimal("rate", { precision: 12, scale: 2 }).notNull(),
+  fuelSurcharge: decimal("fuel_surcharge", { precision: 12, scale: 2 }).notNull().default("0"),
+  total: decimal("total", { precision: 16, scale: 2 }).notNull(),
+  status: varchar("status", { length: 30, enum: ["pending_broker", "approved", "edited", "rejected", "processing", "paid"] }).notNull().default("pending_broker"),
+  rejectionNote: text("rejection_note"),
+  editNote: text("edit_note"),
+  originalHours: decimal("original_hours", { precision: 12, scale: 2 }).notNull(),
+  originalRate: decimal("original_rate", { precision: 12, scale: 2 }).notNull(),
+  originalTotal: decimal("original_total", { precision: 16, scale: 2 }).notNull(),
+  // Private S3 key, never a public URL or a client-controlled URL.
+  documentUrl: text("document_url").notNull(),
+  documentName: varchar("document_name", { length: 255 }).notNull(),
+  documentType: varchar("document_type", { length: 100 }).notNull(),
+  fundingInvoiceId: integer("funding_invoice_id").references(() => invoices.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("service_tickets_carrier_broker_number_unique").on(t.carrierId, t.brokerId, t.ticketNumber),
+  index("service_tickets_broker_queue").on(t.brokerId, t.status, t.createdAt),
+  index("service_tickets_carrier_search").on(t.carrierId, t.ticketNumber),
+  index("service_tickets_staff_queue").on(t.status, t.createdAt),
+  check("service_tickets_positive_values", sql`${t.hours}>0 AND ${t.rate}>0 AND ${t.fuelSurcharge}>=0 AND ${t.total}>0`),
+  check("service_tickets_valid_status", sql`${t.status} IN ('pending_broker','approved','edited','rejected','processing','paid')`),
+]);
+export const serviceTicketStatusHistory = pgTable("service_ticket_status_history", {
+  id: serial("id").primaryKey(),
+  ticketId: integer("ticket_id").notNull().references(() => serviceTickets.id),
+  oldStatus: varchar("old_status", { length: 30 }),
+  newStatus: varchar("new_status", { length: 30 }).notNull(),
+  changedByUserId: varchar("changed_by_user_id").notNull(),
+  changedByRole: varchar("changed_by_role", { length: 30 }).notNull(),
+  note: text("note"),
+  snapshot: jsonb("snapshot").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("service_ticket_history_ticket").on(t.ticketId, t.id)]);
+export const serviceTicketEmailOutbox = pgTable("service_ticket_email_outbox", {
+  id: serial("id").primaryKey(),
+  historyId: integer("history_id").notNull().unique().references(() => serviceTicketStatusHistory.id),
+  recipient: varchar("recipient", { length: 254 }).notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+});
 export type CarrierPortalUser = typeof carrierPortalUsers.$inferSelect;
 export type InsertCarrierPortalUser = z.infer<typeof insertCarrierPortalUserSchema>;
 

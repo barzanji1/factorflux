@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LogOut, FileText, LayoutDashboard, PlusCircle, UserRound, MessageCircle } from "lucide-react";
+import { LogOut, FileText, LayoutDashboard, PlusCircle, UserRound, MessageCircle, ClipboardList } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { TpfLogo } from "@/components/brand/tpf-logo";
@@ -60,6 +60,7 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
     { href: "/portal/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/portal/submit",    label: "Submit Invoice", icon: PlusCircle },
     { href: "/portal/submissions", label: "My Submissions", icon: FileText },
+    { href: "/portal/tickets", label: "Service Tickets", icon: ClipboardList },
     { href: "/portal/chat", label: "Messages", icon: MessageCircle },
     { href: "/portal/profile", label: "Profile", icon: UserRound },
   ];

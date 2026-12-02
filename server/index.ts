@@ -16,6 +16,7 @@ import { ensureDevAdmin } from "./services/devAdminBootstrap";
 import { startBrokerCreditScheduler } from "./services/brokerCreditEngine";
 import { emailActorContext } from "./services/emailContext";
 import { startDatabaseBackupScheduler } from "./services/databaseBackup";
+import { startServiceTicketEmailWorker } from "./services/serviceTickets";
 import { registerHealthRoute } from "./routes/maintenance";
 import { startBrokerActivityWorker } from "./services/brokerActivityDelivery";
 import { startClientPushWorker } from "./services/clientPush";
@@ -142,6 +143,7 @@ export async function startServer(
   startAuthorityScheduler();
   startBrokerCreditScheduler();
   startDatabaseBackupScheduler();
+  startServiceTicketEmailWorker();
   startBrokerActivityWorker();
   startClientPushWorker();
   import("./services/emailBroadcast")

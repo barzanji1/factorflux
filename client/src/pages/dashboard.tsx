@@ -18,6 +18,7 @@ import { DASHBOARD_STALE_TIME } from "@/lib/dashboard-freshness";
 import { TeamActivityFeed } from "@/components/dashboard/TeamActivityFeed";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementBanner } from "@/components/team-announcements";
+import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
 
 const countKinds = [
   ["email_bounced", "Bounced email"],
@@ -222,6 +223,14 @@ export default function Dashboard() {
             onNavigate={go}
           />}
         />
+
+        <section aria-labelledby="service-tickets-heading" data-testid="section-service-tickets" className="mb-5">
+          <div className="ff-neu-section-heading">
+            <span aria-hidden="true" className="ff-neu-section-number">04</span>
+            <h2 id="service-tickets-heading" className="ff-neu-section-title">Tickets Pending Processing</h2>
+          </div>
+          <ServiceTicketsWorkspace role="staff" embedded canManageAssignments={user?.role === "admin" || user?.role === "manager"} />
+        </section>
 
         <section aria-labelledby="followups-heading" data-testid="section-followups" className="mb-5">
           <NeuCard className="ff-neu-work-section">

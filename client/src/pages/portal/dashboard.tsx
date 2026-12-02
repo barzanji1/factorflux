@@ -1,11 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { PlusCircle, FileText, Clock, CheckCircle, XCircle, DollarSign, Loader2, AlertCircle } from "lucide-react";
+import { PlusCircle, FileText, Clock, CheckCircle, XCircle, DollarSign, Loader2, AlertCircle, ClipboardList } from "lucide-react";
 import PortalLayout from "@/components/layout/portal-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 interface PortalUser {
   id: number; email: string; companyName: string; mcNumber?: string; dotNumber?: string; status: string;
@@ -34,6 +35,7 @@ function agingBucket(dateStr?: string) {
 
 export default function PortalDashboard() {
   const [, setLocation] = useLocation();
+  const [ticketSearch, setTicketSearch] = useState("");
 
   const { data: me, isLoading: meLoading } = useQuery<PortalUser>({
     queryKey: ["/api/portal/me"],
@@ -160,7 +162,20 @@ export default function PortalDashboard() {
               View All Submissions
             </Button>
           </Link>
+          <Link href="/portal/tickets" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border border-teal-300 bg-background px-4 text-sm font-medium text-teal-800 hover:bg-teal-50">
+              <ClipboardList className="h-4 w-4" />
+              Physical Service Tickets
+          </Link>
         </div>
+
+        <form className="flex flex-wrap gap-2" onSubmit={event => {
+          event.preventDefault();
+          setLocation(`/portal/tickets?search=${encodeURIComponent(ticketSearch.trim())}`);
+        }}>
+          <Input className="min-w-48 flex-1" aria-label="Search physical service ticket number" placeholder="Search service ticket number" maxLength={100}
+            value={ticketSearch} onChange={event => setTicketSearch(event.target.value)} />
+          <Button type="submit" variant="outline">Find ticket</Button>
+        </form>
 
         {/* Recent */}
         {recent.length > 0 && (

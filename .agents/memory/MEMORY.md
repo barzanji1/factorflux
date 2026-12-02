@@ -70,3 +70,4 @@
 - [Atomic broker response capture](broker-activity-atomic-capture.md) — user approved a DB trigger, not an observer, to preserve action-time amounts without changing Phase 1 handlers.
 - [Client carrier access](client-carrier-access-policy.md) — verified existing contact email activates; unmatched needs admin approval; Funded tracking reflects completed payment, never initiates it.
 - [Capacitor portal scope](capacitor-portal-boundary.md) — same React/Vite codebase, not Expo or a separate project; preserve staff and legacy carrier access.
+- [Physical service tickets](service-ticket-workflow.md) — parallel workflow; staff assign brokers, verified invoice funding gates Paid, and rejected tickets are permanent.

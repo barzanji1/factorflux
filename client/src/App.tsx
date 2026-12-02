@@ -73,6 +73,7 @@ const PortalLogin = lazyPage(["/portal/login"], () => import("@/pages/portal/log
 const PortalDashboard = lazyPage(["/portal/dashboard"], () => import("@/pages/portal/dashboard"));
 const PortalSubmit = lazyPage(["/portal/submit"], () => import("@/pages/portal/submit"));
 const PortalSubmissions = lazyPage(["/portal/submissions"], () => import("@/pages/portal/submissions"));
+const PortalTickets = lazyPage(["/portal/tickets"], () => import("@/pages/portal/tickets"));
 const PortalProfile = lazyPage(["/portal/profile"], () => import("@/pages/portal/profile"));
 const PortalSubmissionsPage = lazyPage(["/portal-submissions"], () => import("@/pages/portal-submissions"));
 const CalendarPage = lazyPage(["/calendar"], () => import("@/pages/calendar"));
@@ -402,6 +403,7 @@ function Router() {
       <Route path="/portal/dashboard"><PortalDashboard /></Route>
       <Route path="/portal/submit"><PortalSubmit /></Route>
       <Route path="/portal/submissions"><PortalSubmissions /></Route>
+      <Route path="/portal/tickets"><PortalTickets /></Route>
       <Route path="/portal/chat"><PortalChat /></Route>
       <Route path="/portal/profile"><PortalProfile /></Route>
       {/* Agent portal submissions */}

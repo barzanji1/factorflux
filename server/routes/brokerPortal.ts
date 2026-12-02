@@ -10,6 +10,7 @@ import {
   uploadBrokerDocument, ownBrokerInvoice, brokerNotes, addBrokerNote, portalId,
 } from "../services/brokerPortalInvoices";
 import { ConfirmationError } from "../services/brokerConfirmationService";
+import { registerServiceTicketRoutes } from "./serviceTickets";
 
 const COOKIE = "tpf_broker_session";
 type BrokerRequest = Request & { broker: BrokerIdentity };
@@ -72,6 +73,9 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: 8 * 60 * 60 * 1000 });
     return sessionResult(actor, token);
   };
+  registerServiceTicketRoutes(app, "/api/broker/service-tickets", auth, req => ({
+    role: "broker", id: String(req.broker.id), brokerId: req.broker.brokerId,
+  }), "broker");
   const rateAuth = async (req: Request, action: string, email: unknown, limit = 5) => {
     sameOrigin(req);
     await portalRateLimit(`${action}/ip`, req.ip || "unknown", action === "login" ? 30 : 20);
