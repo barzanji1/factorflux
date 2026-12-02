@@ -9,8 +9,17 @@ import {
 type ActivityRequest = Request & { user: { id: string }; brokerActivityScope: ActivityScope };
 function checkWriteOrigin(req: Request) {
   const origin = req.get("origin");
-  return req.get("sec-fetch-site") !== "cross-site" && (!origin || (() => {
-    try { return new URL(origin).host === req.get("host"); } catch { return false; }
+  const fetchSite = req.get("sec-fetch-site");
+  return fetchSite !== "cross-site" && (!origin || (() => {
+    try {
+      const source = new URL(origin);
+      if (!["http:", "https:"].includes(source.protocol)) return false;
+      // Browsers generate this forbidden-to-script header using the full
+      // public origin. A reverse proxy may rewrite Host (including its port),
+      // so a genuine same-origin fetch must not be rejected for that rewrite.
+      // Do not trust arbitrary X-Forwarded-Host values as an origin allowlist.
+      return source.host === req.get("host") || fetchSite === "same-origin";
+    } catch { return false; }
   })());
 }
 export function registerBrokerActivityRoutes(app: Express, auth: RequestHandler) {
