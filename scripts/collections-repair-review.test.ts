@@ -9,9 +9,20 @@ import pg from "pg";
 
 const review = await readFile("docs/reviews/collections-repair.review.sql", "utf8");
 const originalMigration = await readFile("migrations/0040_broker_collections.sql", "utf8");
+const pauseMigration = await readFile("migrations/0065_collections_stabilization_pause.sql", "utf8");
+const controlledRepair = await readFile("migrations/0066_collections_integrity_repair.sql", "utf8");
 const ending = /ROLLBACK; -- REVIEW-ONLY:[^\n]*\s*$/;
 assert(ending.test(review), "The distributable must end in ROLLBACK.");
-const localCommitVariant = review.replace(ending, "COMMIT;");
+const disabledGuard = `  IF EXISTS (SELECT 1 FROM public.broker_collection_settings WHERE enabled IS DISTINCT FROM false) THEN
+    RAISE EXCEPTION 'Collections must remain globally paused throughout the repair';
+  END IF;
+`;
+const reviewedControlledBody = review.slice(review.indexOf("BEGIN;")).replace(ending,"COMMIT;\n")
+  .replace("  IF EXISTS (SELECT 1 FROM public.broker_collection_settings WHERE id IS NULL OR id<>1)",
+    disabledGuard+"  IF EXISTS (SELECT 1 FROM public.broker_collection_settings WHERE id IS NULL OR id<>1)");
+assert.equal(controlledRepair.slice(controlledRepair.indexOf("BEGIN;")),reviewedControlledBody,
+  "Controlled migration must retain the reviewed body except for the additional pause guard and authorized COMMIT.");
+const localCommitVariant = controlledRepair;
 let dir: string, client: pg.Client, observer: pg.Client, connectionString: string;
 let started = false;
 const run = (name: string, args: string[]) => execFileSync(name, args, {
@@ -46,7 +57,7 @@ after(async () => {
 
 async function fixture() {
   await client.query("ROLLBACK");
-  await client.query("SET search_path=public; SET factorflux.reviewed_collections_repair = ''");
+  await client.query("SET search_path=public; SET factorflux.reviewed_collections_repair = ''; SET factorflux.stabilization_pause_approved = ''");
   await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await client.query("CREATE TABLE users(id varchar PRIMARY KEY); CREATE TABLE invoices(id integer PRIMARY KEY)");
   await client.query(originalMigration);
@@ -94,9 +105,40 @@ async function rejectWithoutChanges(pattern: RegExp, script = localCommitVariant
 }
 
 describe("review-only collections repair", { concurrency: false }, () => {
+  test("stabilization pause requires authorization and preserves every non-enabled value", async () => {
+    await fixture();
+    await client.query("UPDATE broker_collection_settings SET enabled=true");
+    await rejectWithoutChanges(/requires explicit stabilization authorization/, pauseMigration);
+    const before = await state();
+    await client.query("SELECT set_config('factorflux.stabilization_pause_approved','phase1-user-authorized',false)");
+    await client.query(pauseMigration);
+    const after = await state();
+    for (const table of ["users","invoices","broker_collection_events","broker_collection_states"]) {
+      assert.deepEqual(after.rows[table],before.rows[table]);
+    }
+    assert.deepEqual(after.rows.broker_collection_settings,
+      (before.rows.broker_collection_settings as any[]).map(r => ({payload:{...r.payload,enabled:false}})));
+    assert.deepEqual(after.sequence,before.sequence);
+    assert.deepEqual(after.keys,before.keys);
+    assert.deepEqual(after.eventIndex,before.eventIndex);
+    await client.query("SET factorflux.stabilization_pause_approved=''");
+  });
+  test("stabilization pause fails closed while a worker holds the send lock", async () => {
+    await fixture();
+    await client.query("UPDATE broker_collection_settings SET enabled=true");
+    await client.query("SELECT set_config('factorflux.stabilization_pause_approved','phase1-user-authorized',false)");
+    await observer.query("BEGIN; SELECT pg_advisory_xact_lock(82651074)");
+    try { await rejectWithoutChanges(/Collections send transaction is still active/,pauseMigration); }
+    finally { await observer.query("ROLLBACK"); }
+  });
   test("default guard rejects execution before modifying anything", async () => {
     await fixture();
     await rejectWithoutChanges(/REVIEW ONLY/);
+  });
+  test("controlled repair rejects enabled collections without changing records or keys", async () => {
+    await fixture(); await acknowledge();
+    await client.query("UPDATE broker_collection_settings SET enabled=true");
+    await rejectWithoutChanges(/Collections must remain globally paused/);
   });
   test("acknowledged distributable validates then rolls back all row and DDL changes", async () => {
     await fixture(); await acknowledge();

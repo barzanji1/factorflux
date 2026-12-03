@@ -456,3 +456,17 @@ mtime_ms = 1796320553989
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/57b24c0c-a115-409f-84d4-494a12480b06/eda463b8-302f-4e6f-8398-0b89ddcaf21a"
 storage_version_token = "1796320579163954"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "-7r_iyUE8rC9aR46TpObs"
+uri = "file://docs/stabilization-log.md"
+type = "text"
+title = "FactorFlux stabilization log"
+description = "Committed collections repair, exact production changes and verification, and the unresolved delivery-reconciliation gate. Later phases remain pending."
+logical_id = "ec14c7f8-3d4d-4e78-851a-428b3477bec8"
+content_hash = "sha256:1cb629075a53ff96ac9a2c4645e73d46a79495d5f2a4400d102852fe380d5036"
+size = 11056
+mtime_ms = 1796324864952
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/ec14c7f8-3d4d-4e78-851a-428b3477bec8/b07e6de1-f8ea-4d88-b281-da58e5615071"
+storage_version_token = "1796324910860139"
+content_type = "text/markdown"

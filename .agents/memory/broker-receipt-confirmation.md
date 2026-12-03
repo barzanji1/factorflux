@@ -49,11 +49,15 @@ Collections constraint recovery must not automatically resume live customer mail
 
 **Why:** Provider acceptance is external to the database transaction. A failed
 event write can leave delivery uncertain even when the database rolled back;
-restoring database keys alone is not proof that retrying is safe.
+restoring database keys alone is not proof that retrying is safe. An older
+deployment continued running collections workers despite having no observed
+HTTP traffic during incident verification.
 
 **How to apply:** Pause/drain all writer hosts before a separately approved repair,
 preserve every canonical workflow record, reconcile uncertain provider
 acceptances, and explicitly review scheduler ownership and due sends before resuming.
+Inventory worker deployments independently of web traffic and verify pause
+behavior against each actual deployed worker revision.
 
 Label an unsent broker confirmation action “Send”; use “Resend” only after a send is recorded. Determine availability separately from that label.
 
