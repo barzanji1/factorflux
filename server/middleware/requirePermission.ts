@@ -6,6 +6,9 @@ import { users } from "@shared/schema";
 import { ROLE_DEFAULT_PERMISSIONS } from "@shared/schema";
 
 const DENIED_MESSAGE = "You don't have permission to access this resource";
+// The API-prefix guard and route-specific guards validate the same request.
+// Share only that request's lookup, never an account/role across HTTP requests.
+const currentUsers = new WeakMap<Request, { id: string; lookup: Promise<typeof users.$inferSelect | undefined> }>();
 
 function sessionUser(req: Request): any {
   return (req.session as any)?.user;
@@ -32,7 +35,14 @@ export async function authenticateCurrentUser(req: Request, res: Response, next:
   if (!stored?.id) return res.status(401).json({ message: "Authentication required" });
 
   try {
-    const [current] = await db.select().from(users).where(eq(users.id, stored.id)).limit(1);
+    let cached = currentUsers.get(req);
+    if (!cached || cached.id !== stored.id) {
+      const lookup = db.select().from(users).where(eq(users.id, stored.id)).limit(1)
+        .then(rows => rows[0]);
+      cached = { id: stored.id, lookup };
+      currentUsers.set(req, cached);
+    }
+    const current = await cached.lookup;
     if (!current) return res.status(401).json({ message: "Authentication required" });
     if (current.status === "suspended") {
       return res.status(403).json({ message: "Your account has been suspended. Contact your administrator." });

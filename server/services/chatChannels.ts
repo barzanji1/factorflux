@@ -36,6 +36,24 @@ export async function ensureDefaultChatChannels(database = db) {
   });
 }
 
+/** Avoid recurring writes, including on imported databases missing their key. */
+export async function joinPublicChatChannels(userId: string, database = db) {
+  const missing = (store: Pick<typeof db, "selectDistinct">) => store.selectDistinct({ id: chatChannels.id })
+    .from(chatChannels).where(and(eq(chatChannels.type, "channel"), sql`NOT EXISTS (
+      SELECT 1 FROM ${chatMembers} WHERE ${chatMembers.channelId}=${chatChannels.id}
+        AND ${chatMembers.userId}=${userId}
+    )`));
+  if (!(await missing(database)).length) return;
+  await database.transaction(async tx => {
+    await lockPublicChannels(tx);
+    // Recheck after acquiring the lock: concurrent requests may have joined.
+    const channels = await missing(tx);
+    if (channels.length) await tx.insert(chatMembers).values(
+      channels.map(channel => ({ channelId: channel.id, userId })),
+    ).onConflictDoNothing();
+  });
+}
+
 export async function createPublicChatChannel(rawName: string, userId: string, database = db) {
   const { name } = createChatChannelSchema.parse({ name: rawName });
   return database.transaction(async tx => {

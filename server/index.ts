@@ -21,9 +21,11 @@ import { registerHealthRoute } from "./routes/maintenance";
 import { startBrokerActivityWorker } from "./services/brokerActivityDelivery";
 import { startClientPushWorker } from "./services/clientPush";
 import { pool } from "./db";
+import { requestTiming } from "./performance";
 
 const app = express();
 app.use(sentryRequestHandler);
+app.use(requestTiming);
 // No session lookup: dependency failures must still return health-check JSON.
 registerHealthRoute(app);
 
@@ -76,22 +78,6 @@ app.use(express.urlencoded({ extended: false }));
 app.use(emailActorContext);
 
 app.use("/uploads", express.static(uploadsDir));
-
-app.use((req, res, next) => {
-  const start = Date.now();
-  const reqPath = req.path
-    .replace(/^(\/api\/broker-(?:confirm|dispute)\/)[^/]+(?=\/|$)/, "$1[redacted]")
-    .replace(/^(\/api\/broker\/magic-link\/)[^/]+(?=\/|$)/, "$1[redacted]");
-  res.on("finish", () => {
-    const duration = Date.now() - start;
-
-    if (reqPath.startsWith("/api")) {
-      log(`${req.method} ${reqPath} ${res.statusCode} in ${duration}ms`);
-    }
-  });
-
-  next();
-});
 
 export async function startServer(
   port = parseInt(process.env.PORT || "5000", 10)

@@ -21,6 +21,12 @@ Verify primary/unique keys and duplicate IDs after external imports, not just co
 
 **How to apply:** Inspect constraints and compare full row values read-only before repairing imports. Do not drop foreign keys or choose between conflicting records to force migrations through. Removing even identical duplicate copies requires informed approval and a confirmed provider recovery point.
 
+Do not assume `ON CONFLICT DO NOTHING` makes background writes idempotent after an import: it only works when the intended unique constraint actually exists.
+
+**Why:** Missing chat membership keys let polling add duplicate memberships continuously. A per-membership channel query then amplified those rows into over a thousand SQL reads and delayed unrelated production APIs. Channel/message IDs also had pre-existing duplicates, so repairing memberships alone did not establish overall chat integrity.
+
+**How to apply:** Verify actual primary/unique keys before enabling recurring inserts. Avoid writing already-present memberships, make reads set-based, and verify uniqueness against production metadata. Keep any repair bounded to approved records; do not silently extend a membership repair to messages or channels.
+
 Database callback results may come from a separate Replit-managed database and must not be treated as proof of external application state. The existing historical Neon connection can also contain a different dataset.
 
 **Why:** A managed-database query reported that the configured development admin was absent while the running app’s Neon database contained the account.

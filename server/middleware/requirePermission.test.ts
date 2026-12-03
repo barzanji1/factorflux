@@ -3,7 +3,7 @@ import { afterEach, mock, test } from "node:test";
 import type { Request, Response } from "express";
 import { db } from "../db";
 import { storage } from "../storage";
-import { requirePermission } from "./requirePermission";
+import { authenticateCurrentUser, requirePermission } from "./requirePermission";
 
 afterEach(() => mock.restoreAll());
 
@@ -48,4 +48,26 @@ test("suspended accounts remain blocked even with cached admin credentials", asy
 
 test("removed accounts cannot use the API with an old session", async () => {
   assert.deepEqual(await check(null, ["invoices"]), { status: 401, allowed: false });
+});
+
+test("repeated guards share a lookup only inside the same request", async () => {
+  let lookups = 0, status = "active";
+  mock.method(db, "select", (() => ({
+    from: () => ({ where: () => ({ limit: async () => {
+      lookups++;
+      return [{ id: "request-cache-test", role: "admin", status }];
+    } }) }),
+  })) as any);
+  const request = () => ({ session: { user: { id: "request-cache-test" } } }) as unknown as Request;
+  const req = request();
+  const response = { status: () => response, json: () => response } as unknown as Response;
+  let allowed = 0;
+  await authenticateCurrentUser(req, response, () => { allowed++; });
+  await authenticateCurrentUser(req, response, () => { allowed++; });
+  assert.equal(lookups, 1);
+  assert.equal(allowed, 2);
+  status = "suspended";
+  await authenticateCurrentUser(request(), response, () => { allowed++; });
+  assert.equal(lookups, 2, "A new request must recheck current account status");
+  assert.equal(allowed, 2, "Suspension must take effect on the next request");
 });

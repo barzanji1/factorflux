@@ -78,11 +78,14 @@ import {
   assertChatMembership, chatMessageSelection, ChatMessageError,
   createChatMessage, getChatThread, getMentionStaff, editChatMessage, deleteChatMessage, visibleChatMessage,
 } from "./services/chatMessaging";
+import { readChatChannels, readChatUnreadCount } from "./services/chatChannelReads";
+import { chatPollingMaintenance } from "./middleware/chatPollingMaintenance";
 import {
   ChatChannelNameConflict,
   createChatChannelSchema,
   createPublicChatChannel,
   ensureDefaultChatChannels,
+  joinPublicChatChannels,
 } from "./services/chatChannels";
 
 import {
@@ -5342,6 +5345,7 @@ ${message}
 
   // ─── Internal agent chat ───────────────────────────────────────────────────
   const chatPermission = requireModulePermission("chat");
+  app.use("/api/chat", chatPollingMaintenance);
   const chatChannelIdSchema = z.coerce.number().int().positive();
 
   let defaultChatChannelsReady: Promise<void> | null = null;
@@ -5351,13 +5355,7 @@ ${message}
       throw error;
     });
     await defaultChatChannelsReady;
-    const publicChannels = await db.select({ id: chatChannels.id })
-      .from(chatChannels).where(eq(chatChannels.type, "channel"));
-    if (publicChannels.length) {
-      await db.insert(chatMembers).values(publicChannels.map(channel => ({
-        channelId: channel.id, userId,
-      }))).onConflictDoNothing();
-    }
+    await joinPublicChatChannels(userId);
   };
 
   app.get("/api/chat/giphy-config", chatPermission, (_req, res) => {
@@ -5373,26 +5371,7 @@ ${message}
         cursor: sql<number>`coalesce(max(${chatMessages.id}), 0)`,
       }).from(chatMessages);
       await ensurePublicChatMembership(userId);
-      const channels = await db.select().from(chatChannels)
-        .leftJoin(chatMembers, and(eq(chatMembers.channelId, chatChannels.id), eq(chatMembers.userId, userId)))
-        .where(or(eq(chatChannels.type, "channel"), sql`${chatMembers.userId} IS NOT NULL`));
-      const result = await Promise.all(channels.map(async ({ chat_channels: channel, chat_members: membership }) => {
-        const members = await db.select({
-          id: users.id, name: sql<string>`trim(concat(coalesce(${users.firstName}, ''), ' ', coalesce(${users.lastName}, '')))`,
-          profileImageUrl: users.profileImageUrl,
-        }).from(chatMembers).innerJoin(users, eq(users.id, chatMembers.userId))
-          .where(eq(chatMembers.channelId, channel.id));
-        const unread = await db.select({ count: count() }).from(chatMessages)
-          .where(and(eq(chatMessages.channelId, channel.id), visibleChatMessage,
-            membership?.lastReadAt ? sql`${chatMessages.createdAt} > ${membership.lastReadAt}` : sql`true`));
-        const directOther = channel.type === "direct" ? members.find(member => member.id !== userId) : undefined;
-        return {
-          id: channel.id, name: channel.name, type: channel.type,
-          unreadCount: Number(unread[0]?.count ?? 0), members,
-          directName: directOther?.name || null,
-          directProfileImageUrl: directOther?.profileImageUrl || null,
-        };
-      }));
+      const result = await readChatChannels(userId);
       res.setHeader("X-Chat-Message-Cursor", String(messageSnapshot?.cursor ?? 0));
       res.json(result);
     } catch (error) {
@@ -5500,7 +5479,7 @@ ${message}
         }
       }
       const [membership] = await db.select().from(chatMembers)
-        .where(and(eq(chatMembers.channelId, channelId), eq(chatMembers.userId, req.user.id)));
+        .where(and(eq(chatMembers.channelId, channelId), eq(chatMembers.userId, req.user.id))).limit(1);
       if (!membership) return res.status(403).json({ message: "Chat channel access required" });
       const messageFilter = afterId !== undefined
         ? and(eq(chatMessages.channelId, channelId), gt(chatMessages.id, afterId))
@@ -5602,10 +5581,7 @@ ${message}
   app.get("/api/chat/unread-count", chatPermission, async (req: any, res) => {
     try {
       await ensurePublicChatMembership(req.user.id);
-      const rows = await db.select({ count: count() }).from(chatMessages)
-        .innerJoin(chatMembers, and(eq(chatMembers.channelId, chatMessages.channelId), eq(chatMembers.userId, req.user.id)))
-        .where(and(visibleChatMessage, sql`${chatMembers.lastReadAt} IS NULL OR ${chatMessages.createdAt} > ${chatMembers.lastReadAt}`));
-      const unreadCount = Number(rows[0]?.count ?? 0);
+      const unreadCount = await readChatUnreadCount(req.user.id);
       res.json({ count: unreadCount, unreadCount });
     } catch (error) {
       console.error("Error fetching chat unread count:", error);
