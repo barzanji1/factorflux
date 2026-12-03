@@ -8,6 +8,8 @@ import { writeFile, mkdir } from "node:fs/promises";
 
 const config = databaseConfig();
 if (process.env.NODE_ENV !== "production" || config.source !== "RAILWAY_DATABASE_URL") throw new Error("Wrong target");
+const output = process.argv[2] ?? "generated-artifacts/backend-incident/phase2";
+if (!/^generated-artifacts\/[A-Za-z0-9_/-]+$/.test(output)) throw new Error("Benchmark output must remain within generated-artifacts");
 const pool = new pg.Pool({ connectionString: config.connectionString, max: 1 });
 const c = await pool.connect();
 const report: any = { at: new Date().toISOString(), readOnly: true, publishedCodeChanged: false, authority: [] };
@@ -53,8 +55,8 @@ try {
     sameAuthorizedChannelIds: channelKeys.size === next.rows.length && next.rows.every(row => channelKeys.has(row.id)) };
   if (!report.chat.sameAuthorizedChannelIds) throw new Error("Authorized channel comparison failed");
   await c.query("ROLLBACK");
-  await mkdir("generated-artifacts/backend-incident/phase2", { recursive: true });
-  await writeFile("generated-artifacts/backend-incident/phase2/query-benchmark.json", JSON.stringify(report, null, 2));
+  await mkdir(output, { recursive: true });
+  await writeFile(`${output}/query-benchmark.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (e: any) {
   await c.query("ROLLBACK").catch(() => {});

@@ -13,7 +13,7 @@ test records. Publishing requires the workspace Publish action.
 |---|---|
 | 1. Collections repair | Closed by user; collections resumed; two email outcomes assigned to external manual review |
 | 2. Missing primary keys | Complete: 16 per-table repairs committed; all original 19 tables verified keyed on production |
-| 3. Backend performance | Not started; existing prepared code remains unpublished |
+| 3. Backend performance | Prepared and verified locally; production baseline recorded; awaiting Publish and post-release latency verification |
 | 4. Test cleanup | Not started; full suite must reach zero failures |
 
 Existing migration `0064_chat_membership_key.sql` is retained. This stabilization
@@ -344,3 +344,125 @@ Evidence under `generated-artifacts/stabilization/phase2/`:
 
 **Phase 2 is complete for the authorized primary-key scope. The broader
 production incident is not declared resolved.**
+
+## Phase 3 — Backend performance release preparation
+
+Phase 2 was explicitly closed by the user. Phase 3 authorization covers the
+prepared FMCSA SQL-side latest-row queries, set-based chat reads,
+request-scoped authorization reuse and API/SQL/pool timing. No frontend changes,
+additional production data repairs or schema changes are included.
+
+### Release inventory
+
+- `server/services/authorityLatest.ts` is used by
+  `storage.getLatestAuthorityChecks()`. PostgreSQL selects one complete latest
+  row per entity, ordered by timestamp and ID; the existing response contract
+  and broker/carrier normalization remain intact.
+- `server/services/chatChannelReads.ts` supplies both channel and unread routes.
+  Member lists and unread counts are set-based. Private-channel eligibility,
+  visible-message filtering, acknowledgement timestamps and profile images are
+  preserved.
+- `server/middleware/requirePermission.ts` shares current-account reads within
+  one HTTP request. It does not cache accounts or roles across requests:
+  suspension, deactivation, current role and explicit grants are still checked.
+- `server/performance.ts` is registered before sessions in `server/index.ts`
+  and attached to the existing PostgreSQL pool in `server/db.ts`.
+  `[PERF]` records API elapsed time, status, SQL count/time, pool wait and slow
+  query count. `[SQL SLOW]` flags queries over 500 ms. Callback, promise and
+  transaction-client query forms retain their behavior.
+  SQL bind values, string literals, comments and response records are not logged.
+- Existing guarded channel enrollment and Service Tickets schema-error
+  handling are also present in the already-prepared backend diff.
+  The optional chat maintenance gate remains disabled.
+
+Compared with served source baseline `64b67e0f`, the prepared application diff
+is limited to 17 backend source/test files (530 insertions, 60 deletions).
+There are **no client, shared-schema, package or lockfile differences** from
+that baseline. This phase changed only the diagnostic benchmark's output
+selection and this log, not frontend source or application behavior.
+The ordinary build does not apply SQL migrations to the external database.
+
+### Verification before publishing
+
+- `npm run check`: passed.
+- `npm run build`: passed, including the existing navigation-build check.
+  Existing chunk-size/static-versus-dynamic-import warnings are not build errors.
+- Six focused regression files: **23/23 passed**, using disposable PostgreSQL
+  and no real provider credentials.
+- Full-suite failure cleanup remains Phase 4; this is not an all-green
+  full-application-suite claim.
+
+Fresh read-only Railway query comparison at **20:41:12 UTC**:
+
+| Read | Current algorithm | Prepared algorithm | Verification |
+|---|---|---|---|
+| Broker authority history | 35,340 rows; 45,738,890 decoded bytes; 559 ms | 2,648 rows; 5,652,121 bytes; 144 ms | Same latest IDs and timestamps |
+| Carrier authority history | 0 rows; 23 ms | 0 rows; 24 ms | Empty-data equivalence only; not a populated-carrier performance benchmark |
+| Chat channel reads | 7 statements for 3 channels | 1 statement; 25 ms | Same authorized channel IDs |
+
+These are database read comparisons against actual production data, **not**
+post-release HTTP measurements. The original larger history benchmark preceded
+Phase 2 deduplication; its 84.9 MB input is not the current baseline.
+
+### Authenticated live HTTP baseline
+
+Normal staff authentication against the verified `https://factorflux.co`
+origin succeeded in **587 ms**. Eighteen GET probes, three per endpoint,
+all returned HTTP 200. The first sample per endpoint is excluded from the
+warm range below. Elapsed time includes the full response body.
+
+| API route | Two warm samples, ms | Within 2,000 ms |
+|---|---:|---|
+| `/api/service-tickets` | 692–708 | Yes |
+| `/api/invoices?limit=50&page=1` | 807–916 | Yes |
+| `/api/documents?limit=50&page=1` | 1,202–1,223 | Yes |
+| `/api/authority-checks/latest` | **2,622–2,852** | **No** |
+| `/api/authority-alerts` | 943–1,218 | Yes |
+| `/api/chat/channels` | 1,181–1,326 | Yes |
+
+This is a small serial baseline, not a tail-latency or concurrent-load claim.
+No business records were created for the probes. Cookies and API response
+records were not persisted.
+
+The read-only production investigation confirmed the successful Replit serving
+build remains `bc8ba919-3e7e-4bb6-8487-1c5391b2ce17`, predating the prepared
+middleware. The separate Railway application still runs its older
+`a6f50c8d-37d7-4926-947d-059a1077856f` deployment. Their telemetry must not be
+combined. Earlier low resource utilization did not establish authenticated
+API performance; the fresh probes above provide that baseline.
+
+### Controlled publishing, validation and rollback
+
+1. Publish the prepared Replit application through the workspace Publish action.
+   The agent has not published it. Do not run a schema push, replay the
+   guarded repair migrations or alter scheduler ownership.
+2. Record the new successful deployment ID/source revision. Frontend assets
+   may be unchanged in this backend-only release; identical asset hashes do
+   not prove the backend stayed old or was updated.
+3. Repeat the same authenticated probes, then cover the other major page APIs
+   and nested reads. Capture cold separately from repeated warm responses,
+   statuses, full-body latency and response sizes. Require every measured
+   warm response to complete within **2,000 ms**; a short sample is not proof
+   that every API under every load meets the target.
+4. Correlate fresh `[PERF]`, `[SQL SLOW]` and pool-wait logs from that exact
+   revision. Observe ordinary polling plus bounded concurrent reads.
+   Investigate any remaining breach from its measured query/queue breakdown;
+   do not change financial calculations or permissions to improve timings.
+5. Verify collections and other workers retain their existing shared guards,
+   the repaired keys stay intact, and error rates do not regress.
+6. If release-related errors, permission differences or material performance
+   regressions occur, stop the rollout and restore the previous application
+   revision through an approved publishing action. Retain the repaired keys
+   and all legitimate production records. Do not restore an old database or
+   reintroduce duplicate copies as an application rollback.
+
+Evidence:
+- `generated-artifacts/stabilization/phase3-typecheck.log`
+- `generated-artifacts/stabilization/phase3-build.log`
+- `generated-artifacts/backend-incident/phase3-focused.log`
+- `generated-artifacts/stabilization/phase3/prepublish/query-benchmark.json`
+- `generated-artifacts/stabilization/phase3/prepublish/api-probes.json`
+
+**Publishing and post-release production verification are still pending.
+The two-second target is not yet achieved: the current warm FMCSA endpoint
+still exceeds it. Phase 3 and the overall incident remain open.**
