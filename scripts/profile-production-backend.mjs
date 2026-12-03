@@ -12,7 +12,7 @@ const browser = spawn("/repl/tools/bin/chromium", [
   "--headless", "--no-sandbox", "--disable-dev-shm-usage", "--no-proxy-server",
   "--no-first-run", "--remote-debugging-pipe", `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-let buffer = "", sequence = 0, session, current, traceDone;
+let buffer = "", sequence = 0, session, current, traceDone, tracing = false;
 const pending = new Map(), requests = new Map(), network = [], journeys = [], files = [];
 function send(method, params = {}, scoped = true) {
   return new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ browser.stdio[4].on("data", chunk => {
     }
     if (m.method === "Network.loadingFailed") requests.delete(p.requestId);
     if (m.method === "Page.screencastFrame") {
-      void send("Page.screencastFrameAck", { sessionId: p.sessionId });
+      void send("Page.screencastFrameAck", { sessionId: p.sessionId }).catch(() => {});
       if (current && Date.now() - current.lastFrame > 200 && current.frames < 100) {
         current.lastFrame = Date.now();
         const name = `${current.index}-${String(current.frames++).padStart(3, "0")}.jpg`;
@@ -66,7 +66,7 @@ browser.stdio[4].on("data", chunk => {
   }
 });
 async function evaluate(expression) {
-  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, timeout: 20000 });
   if (r.exceptionDetails) throw new Error("Browser evaluation failed");
   return r.result.value;
 }
@@ -89,6 +89,26 @@ async function save() {
   await writeFile(`${output}/report.json`, JSON.stringify({ origin, capturedAt: new Date().toISOString(),
     top10: ranked.slice(0, 10), journeys, network }, null, 2));
   return ranked.slice(0, 10);
+}
+async function stopTrace() {
+  if (!tracing) return;
+  tracing = false;
+  const complete = new Promise(resolve => { traceDone = resolve; });
+  await send("Tracing.end", {}, false);
+  const { stream } = await complete;
+  let trace = "";
+  while (true) {
+    const part = await send("IO.read", { handle: stream }, false);
+    trace += part.base64Encoded ? Buffer.from(part.data, "base64").toString() : part.data;
+    if (part.eof) break;
+  }
+  await send("IO.close", { handle: stream }, false);
+  const parsed = JSON.parse(trace);
+  parsed.traceEvents = parsed.traceEvents.map(({ name, cat, ph, ts, dur, pid, tid, args }) => ({
+    name, cat, ph, ts, dur, pid, tid,
+    ...(args?.snapshot ? { args: { snapshot: args.snapshot } } : {}),
+  }));
+  await writeFile(`${output}/timeline.trace.json.gz`, gzipSync(JSON.stringify(parsed)));
 }
 try {
   const target = await send("Target.createTarget", { url: "about:blank" }, false);
@@ -121,8 +141,11 @@ try {
   await send("Page.startScreencast", { format: "jpeg", quality: 55, maxWidth: 1200, maxHeight: 900, everyNthFrame: 1 });
   await send("Tracing.start", { categories: "devtools.timeline,blink.user_timing,disabled-by-default-devtools.screenshot",
     transferMode: "ReturnAsStream" }, false);
-  for (const [index, path] of [...paths, "/invoices", "/brokers", "/invoices"].entries()) {
-    current = { index, path, started: Date.now(), lastApiFinish: Date.now(), lastFrame: 0, frames: 0, screenshots: [] };
+  tracing = true;
+  const actions = [...paths, "/invoices", "/brokers", "/invoices"].map(path => ({ path, action: "sidebar" }));
+  actions.push({ path: "/brokers", action: "back" }, { path: "/invoices", action: "forward" });
+  for (const [index, { path, action }] of actions.entries()) {
+    current = { index, path, action, started: Date.now(), lastApiFinish: Date.now(), lastFrame: 0, frames: 0, screenshots: [] };
     const startIndex = network.length;
     await evaluate(`(()=>{
       const shell=document.querySelector('.ff-financial-dashboard-shell'),rail=document.querySelector('aside'),header=document.querySelector('header');
@@ -134,8 +157,13 @@ try {
         const pale=Array.from(main?.querySelectorAll('section,article,[data-ff-surface],.ff-card,[class*="bg-white"]')||[]).filter(e=>{const r=e.getBoundingClientRect(),v=getComputedStyle(e).backgroundColor.match(/[\\d.]+/g)?.map(Number);return r.width*r.height>5000&&r.top<innerHeight&&r.bottom>0&&v?.slice(0,3).every(n=>n>175)&&(v.length<4||v[3]>.8)}).map(e=>({tag:e.tagName,class:e.className,color:getComputedStyle(e).backgroundColor}));
         samples.push({ms:Math.round(performance.now()-begin),path:location.pathname,heading:main?.querySelector('h1,h2')?.textContent,theme:document.documentElement.dataset.theme,loading:!!document.querySelector('[data-route-loading],.ff-startup-splash'),pale});
         requestAnimationFrame(sample)}requestAnimationFrame(sample);
-      const link=Array.from(document.querySelectorAll('aside button[aria-label]')).find(e=>e.getAttribute('aria-label')===${JSON.stringify(mapping.find(m => m.path === path)?.label)});
-      if(link)link.click();else throw Error('Sidebar link missing');
+      const action=${JSON.stringify(action)};
+      if(action==='back')history.back();
+      else if(action==='forward')history.forward();
+      else {
+        const link=Array.from(document.querySelectorAll('aside button[aria-label]')).find(e=>e.getAttribute('aria-label')===${JSON.stringify(mapping.find(m => m.path === path)?.label)});
+        if(link)link.click();else throw Error('Sidebar link missing');
+      }
     })()`);
     while (Date.now() - current.started < 35000) {
       await sleep(250);
@@ -151,29 +179,21 @@ try {
     journeys.push(item);
     current = null;
     await save();
-    console.log(JSON.stringify({ path, firstDestinationMs: item.firstDestinationMs, lastApiMs: item.lastApiMs,
+    console.log(JSON.stringify({ path, action, firstDestinationMs: item.firstDestinationMs, lastApiMs: item.lastApiMs,
       requests: calls.filter(c => c.path.startsWith("/api/")).length, removals: state.removals,
       paleFrames: state.samples.filter(s => s.pale.length).length }));
   }
-  const complete = new Promise(resolve => { traceDone = resolve; });
-  await send("Tracing.end", {}, false);
-  const { stream } = await complete;
-  let trace = "";
-  while (true) {
-    const part = await send("IO.read", { handle: stream }, false);
-    trace += part.base64Encoded ? Buffer.from(part.data, "base64").toString() : part.data;
-    if (part.eof) break;
-  }
-  await send("IO.close", { handle: stream }, false);
-  // Keep a usable timeline while excluding arbitrary captured payloads/headers.
-  const parsed = JSON.parse(trace);
-  parsed.traceEvents = parsed.traceEvents.map(({ name, cat, ph, ts, dur, pid, tid, args }) => ({
-    name, cat, ph, ts, dur, pid, tid,
-    ...(args?.snapshot ? { args: { snapshot: args.snapshot } } : {}),
-  }));
-  await writeFile(`${output}/timeline.trace.json.gz`, gzipSync(JSON.stringify(parsed)));
+  await stopTrace();
   console.log(JSON.stringify({ top10: await save() }));
+} catch (error) {
+  await save();
+  await writeFile(`${output}/failure.json`, JSON.stringify({
+    path: current?.path, action: current?.action,
+    error: error instanceof Error ? error.message : "Profiling failed",
+  }, null, 2));
+  throw error;
 } finally {
+  await stopTrace().catch(() => {});
   await Promise.all(files);
   await send("Browser.close", {}, false).catch(() => {});
   browser.kill();

@@ -414,3 +414,17 @@ mtime_ms = 1796258891639
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/423c08d4-a46f-4285-bf75-c3428f7c5dc7/b2b11768-89bd-4b72-9218-e09b0ddc6aa9"
 storage_version_token = "1796259574935946"
 content_type = "text/html"
+
+[[outputs]]
+id = "ZB3RURVeeBbf_5vS1YhO_"
+uri = "file://docs/production-backend-incident-2026-12-03.md"
+type = "text"
+title = "Production repair and performance report"
+description = "Exact membership repair, measured live API timings, browser evidence, tests, code changes, and unresolved incident items."
+logical_id = "f2451899-5376-43b6-8dee-7dd32a49f7c2"
+content_hash = "sha256:af6ddc274e6720d246468406d6f376fefd0d7d5df86969b6e1445932ae2f7faa"
+size = 15667
+mtime_ms = 1796317322290
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f2451899-5376-43b6-8dee-7dd32a49f7c2/0d1a457f-f898-4646-a39e-79c5b0ec74bb"
+storage_version_token = "1796317332038761"
+content_type = "text/markdown"

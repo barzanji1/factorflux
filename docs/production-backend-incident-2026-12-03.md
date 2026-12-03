@@ -2,23 +2,50 @@
 
 ## Status
 
-**Not resolved. No production rows have been repaired and no application code has been published by this investigation.**
+**Incident not resolved. The approved production membership repair committed successfully.
+No application code has been published by this investigation.**
 
 Recovery code checkpoint: `recovery/backend-latency-2026-12-03`, pointing to `265c16d`.
 
 The user approved a bounded membership repair, one provider-managed Railway backup,
-and a brief database-level maintenance gate. Production repair still requires a
-verified recovery point. The created provider backup is listed, and its matching
+and a brief database-level maintenance gate. The created provider backup is listed, and its matching
 name/time/size is exposed in the signed-in Railway UI with an enabled Restore
 control. Neither inspected tool nor UI exposes an explicit completion status.
-Restoration has not been executed or tested.
+Restoration has not been executed or tested. The user explicitly accepted this
+available restore point as the recovery protection before repair proceeded.
+
+Backup: `8fc3c9d0-618c-4bfa-875c-f3f26694f067`, named
+`pre-chat_members-dedup`, created December 3 at 16:14:34 UTC, displayed as 1.17 GB.
+
+## Production repair committed
+
+At **2026-12-03 16:48:28.400 UTC**:
+
+- Verified the production source was `RAILWAY_DATABASE_URL`.
+- Verified the membership table had exactly the four expected columns, no null
+  identity keys, and no non-internal triggers.
+- Under the approved `ACCESS EXCLUSIVE` gate, **320 rows became 14 genuine
+  memberships**. Only **306 redundant copies** were removed.
+- Compared the complete canonical identity/join/read representation before and
+  after, inside the same transaction. Every earliest join and latest read
+  acknowledgement was preserved.
+- Restored and verified `chat_members_pkey PRIMARY KEY (channel_id,user_id)`.
+- Committed only after both data and constraint validation passed.
+- The measured gate/transaction duration, including network round trips, was
+  **206 ms**.
+
+No channel, message, user or financial table was written. A subsequent production
+snapshot during repeated browser polling still showed **14 rows / 14 distinct
+memberships**. A final read-only check at **17:01:37 UTC**, about 13 minutes after
+repair and after the browser runs, again showed 14/14, the correct primary key,
+15 total server connections, zero idle transactions and zero lock waiters.
 
 ## Confirmed root cause
 
-Railway's `chat_members` table lacks the composite primary key declared by the
-application schema. `INSERT ... ON CONFLICT DO NOTHING` consequently inserts
+Railway's `chat_members` table lacked the composite primary key declared by the
+application schema. `INSERT ... ON CONFLICT DO NOTHING` consequently inserted
 additional copies on background channel/unread polling rather than rejecting them.
-The channel list joins those duplicate memberships and performs two more reads for
+The published channel list joins memberships and performs two more reads for
 each joined row. Other APIs share the same application's connection pool.
 
 - Initial snapshot: 312 memberships, only 14 distinct `(channel_id,user_id)` pairs.
@@ -64,12 +91,71 @@ Recorded destination heading frames appeared at 75–89 ms for Carriers, Invoice
 and Documents, but their API work continued approximately 8.9, 12.4, and 14.1
 seconds after selection. Heading appearance is not full content readiness.
 
-Profiling was stopped after these routes because each poll was worsening the
-duplicate membership defect. Every sidebar route has **not** yet been verified.
+Pre-repair profiling was stopped after these routes because each poll was
+worsening the duplicate membership defect.
 
 Serial API probes without the full browser's concurrent background requests were
 much faster: approximately 571–1,067 ms. This discrepancy is why serial probes and
 development benchmarks alone were insufficient.
+
+## Actual post-repair production measurements
+
+These are **the existing published application after the database repair only**,
+not the prepared set-based backend. Chrome used the real production origin,
+normal staff authentication, and the shipped production assets.
+
+Evidence:
+
+- `generated-artifacts/backend-incident/after-membership-repair/report.json`
+- `generated-artifacts/backend-incident/after-repair-remaining/report.json`
+- Timestamped frame-by-frame JPEGs alongside those reports.
+- `after-repair-remaining/timeline.trace.json.gz`: 52,489 sanitized Chrome timeline
+  events. Screenshots are separate JPEG captures, not embedded in this trace.
+
+The following uses **all samples from both completed post-repair recordings**.
+Maxima are not p95 values. Small sample counts are explicitly shown.
+
+| API | Before maximum ms | After median ms | After maximum ms | After samples |
+|---|---:|---:|---:|---:|
+| Chat channels | 26,983 | 1,291 | 4,484 | 40 |
+| Chat messages | 14,289 | 1,404 | 4,650 | 193 |
+| Documents | 13,078 | 944 | 944 | 1 |
+| Document statistics | 12,677 | 654 | 654 | 1 |
+| Invoices | 12,159 | 922 | 4,408 | 4 |
+| Invoice statistics | 12,157 | 945 | 945 | 2 |
+| Auth permissions | 11,939 | 671 | 3,672 | 41 |
+| IT support unread | 11,899 | 1,050 | 2,243 | 9 |
+| Notifications | 10,876 | 878 | 2,451 | 27 |
+| Notification unread | 10,619 | 799 | 4,047 | 28 |
+
+The post-repair top ten by maximum response time were: chat messages 4,650 ms;
+chat channels 4,484; invoices 4,408; workflow-builder statistics 4,257; workflow
+configuration 4,085; notification unread 4,047; permissions 3,672; portal
+submission counts 3,188; carrier portal counts 3,155; announcements 2,541.
+
+There were **40 completed navigation journeys across 35 distinct sidebar
+destinations**, including warm revisits and real browser back/forward actions.
+Warm destination-heading frames were 72/104/129 ms for the final sidebar
+sequence, 133 ms for browser Back and 104 ms for Forward. Associated API activity
+continued for approximately 2.25–2.55 seconds; these heading measurements are
+**not** full data-readiness measurements.
+
+The detector observed zero permanent-shell/sidebar/header removals, zero
+startup-loading markers and zero large pale surfaces in those sampled frames.
+This does not establish that every possible legacy flash has been eliminated.
+
+Both runs returned a service-tickets HTTP 500 (2,340 and 1,700 ms). The first
+FMCSA check stopped responding to Chrome Runtime.evaluate; that route was not
+counted among the 35 completed destinations. A second, focused recording
+captured the FMCSA page rendered, including real authority statistics, but the
+instrumented browser again became unresponsive. That run was stopped; there is
+no trustworthy FMCSA completion time. It is not evidence that an API timed out.
+Nested record pages and every user/permission/browser state are not exhaustively
+covered.
+
+Script transfers were at most 505 ms in these recordings, versus API delays up
+to 26,983 ms before repair. This is not evidence that downloading a route chunk
+was the principal cause of the 20–30-second backend incident.
 
 ## Resource evidence and limits
 
@@ -85,6 +171,19 @@ Railway production Postgres snapshot:
 These snapshots do not prove absence of historical application-pool congestion.
 The default shared application pool is separate from PostgreSQL's server-wide
 500-connection ceiling.
+
+Post-repair live snapshot: one active connection, six idle connections, eight
+background server processes, no observed idle transaction or lock waiter.
+The latest Railway 61-sample **overlapping one-hour** window reported CPU average
+0.00870/max 0.07524 (provider units), memory average 0.1987 GB/current 0.2378 GB.
+This window includes pre-repair activity; it is not a clean before/after resource
+comparison.
+
+The independent Replit telemetry follow-up for 16:49–16:55:54 UTC reported
+692 requests, one 5xx, p50 596 ms, p95 1,594 ms, p99 3,530 ms; CPU average/max
+2.33/4.85%, memory average/max 3.38/4.70%. Its immediately preceding comparison
+window had only five requests and is not a meaningful sidebar/API baseline.
+Full window/aggregation limitations are in `production-telemetry.md`.
 
 Replit production telemetry independently shows severe historical API latency,
 without CPU/memory saturation. Its full time windows, percentile limitations and
@@ -117,7 +216,7 @@ percentiles capped at 10 seconds as exact tail values.
 No frontend components, navigation, CSS, financial algorithms, routes' access
 requirements, or printable documents were changed.
 
-## Exact proposed database changes
+## Exact database changes executed
 
 The manual migration:
 
@@ -144,7 +243,17 @@ It does not write to channels, messages, users or financial tables.
   tables remain unchanged, repeats the migration, injects unexpected schema
   drift, and proves rollback leaves the original rows intact.
 - Development workflow restarted cleanly; login screenshot remains unchanged.
-- Full repository test suite has **not** been rerun for this incident.
+- Full repository test discovery ran 125 files against a newly initialized,
+  disposable local PostgreSQL instance, with external credentials removed:
+  **624 tests, 571 passed, 53 failed**. This is not a green full suite.
+- Failures include provider-dependent tests with credentials intentionally absent,
+  fixture/default requirements and existing static UI expectations. The identical
+  isolated run against the recovery checkpoint produced **613 tests, 560 passed,
+  53 failed**, with the **same failure names** and no new failure names.
+- Comparison evidence: `generated-artifacts/backend-incident/test-comparison.json`.
+  Eleven additional tests passed in the current full run. This establishes no new
+  failures in this controlled setup, not a fully green suite or production proof.
+- No mutation-capable test used the Railway production database.
 
 ## Separate legacy-flash investigation
 
@@ -152,23 +261,26 @@ The live release has matching static HTML/hashed assets across the three Replit
 production domains. HTML is no-cache; hashed assets are immutable. This rules out
 the tested cross-domain release mismatch, not every browser-specific cache case.
 
-No pale legacy content was detected in sampled frames of the limited route run.
+No pale legacy content was detected in sampled frames of the completed route runs.
 Sidebar/header DOM removals were zero. The initial diagnostic selected a
 page-local `AppShell`, which was replaced once when leaving the dashboard; that is
 not proof the permanent outer application shell remounted. The profiler now
 targets the actual `.ff-financial-dashboard-shell`.
 
 **The exact recurring legacy-flash source has not yet been identified.** No
-frontend workaround was applied. A new full trace, backward/forward tests and
-route coverage remain pending after the production load defect is contained.
+frontend workaround was applied. A production timeline and backward/forward
+captures are now available, but the claimed offending frame did not reproduce
+in the completed sampled journeys. Absence in those samples is not proof of a
+universal fix.
 
 ## Production validation plan
 
-After backup verification:
+Remaining validation:
 
-1. Apply the explicitly approved membership-only migration under its brief gate.
-2. Record pre/post unique membership counts, timestamps and primary key metadata.
-3. Repeat live Chrome sidebar/network recordings with the same normal login.
+1. Retain the approved provider restore point.
+2. Continue verifying stable membership uniqueness during normal traffic.
+3. Investigate the FMCSA browser stall and finish nested-record checks without
+   treating diagnostic instrumentation overhead as proven application latency.
 4. Compare exact endpoint times, request counts, content readiness and database
    activity. Confirm memberships remain stable during repeated polls.
 5. Publish backend safeguards only through the user's normal Publish action.
