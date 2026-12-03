@@ -474,6 +474,7 @@ export default function Brokers() {
                            <NeuButton
                             type="button"
                             onClick={() => navigate(`/brokers/${broker.id}`)}
+                            data-nav-href={`/brokers/${broker.id}`}
                              className="h-9 min-h-9 rounded-lg px-2.5 text-[11px] text-[#168d98]"
                           >
                              <ExternalLink className="h-3.5 w-3.5" />View

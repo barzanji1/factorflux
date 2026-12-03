@@ -356,6 +356,7 @@ export default function BrokerActivityPage() {
                             tabIndex={0}
                             aria-label={`Open invoice ${row.invoiceNumber}`}
                             onClick={() => setLocation(`/invoices/${row.invoiceId}`)}
+                            data-nav-href={`/invoices/${row.invoiceId}`}
                             onKeyDown={(event) => {
                               if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault();

@@ -20,7 +20,6 @@ import { NavigationPending } from "@/components/loading/NavigationPending";
 import { StaffSidebarHost } from "@/components/layout/sidebar-host";
 const NotFound = lazyPage([], () => import("@/pages/not-found"));
 const AccessDenied = lazyPage([], () => import("@/pages/access-denied"));
-const Landing = lazyPage(["/landing"], () => import("@/pages/landing"));
 const Dashboard = lazyPage(["/"], () => import("@/pages/dashboard"));
 const NeuPreview = lazyPage(["/neu-preview"], () => import("@/pages/neu-preview"));
 const Invoices = lazyPage(["/invoices"], () => import("@/pages/invoices"));
@@ -134,7 +133,7 @@ function Router() {
         </ProtectedRoute>
       </Route>
       <Route path="/email-log">
-        <ProtectedRoute><Redirect to="/client-email?tab=log" /></ProtectedRoute>
+        <ProtectedRoute><Redirect to="/client-email?tab=log" replace /></ProtectedRoute>
       </Route>
       <Route path="/invoices">
         <ProtectedRoute>
@@ -298,7 +297,7 @@ function Router() {
       </Route>
       <Route path="/landing">
         <ProtectedRoute>
-          <Landing />
+          <Redirect to="/" replace />
         </ProtectedRoute>
       </Route>
       <Route path="/document-rules">
@@ -379,7 +378,7 @@ function Router() {
         <ProtectedRoute><LegacyTicketRedirect /></ProtectedRoute>
       </Route>
       <Route path="/tickets">
-        <ProtectedRoute><Redirect to="/it-support" /></ProtectedRoute>
+        <ProtectedRoute><Redirect to="/it-support" replace /></ProtectedRoute>
       </Route>
       <Route path="/it-support">
         <ProtectedRoute><ItSupport /></ProtectedRoute>

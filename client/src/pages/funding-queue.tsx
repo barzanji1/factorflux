@@ -3,6 +3,7 @@ import { SectionLoading } from "@/components/loading/SectionLoading";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { Check, Download, FileText, Loader2, Search, X } from "lucide-react";
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
@@ -72,7 +73,7 @@ function SheetsPreflightAlerts({ invoiceId }: { invoiceId: number }) {
         : data.alerts.map((alert, index) => (
           <NeuNotice key={`${alert.code}-${index}`} severity={alert.severity} className="text-sm">
             <strong>{alert.title}</strong> — {alert.message}{" "}
-            {alert.link && <a href={alert.link} className="underline">View</a>}
+            {alert.link && <StaffLink href={alert.link} className="underline">View</StaffLink>}
           </NeuNotice>
         ))}
     </div>

@@ -38,7 +38,7 @@ export default function LegacyTicketRedirect() {
 
   useEffect(() => {
     if (legacyQuery.data) {
-      setLocation(`/it-support?requestId=${encodeURIComponent(String(legacyQuery.data.id))}`);
+      setLocation(`/it-support?requestId=${encodeURIComponent(String(legacyQuery.data.id))}`, { replace: true });
     }
   }, [legacyQuery.data, setLocation]);
 

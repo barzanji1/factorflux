@@ -1,4 +1,5 @@
 import { useLocation } from "wouter";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { cn } from "@/lib/utils";
 import { NeuButton as Button } from "@/styles/neu/components";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -255,10 +256,10 @@ export default function RecordDetail({
                         {lr.sub && <p className="truncate text-[11px] text-[#777]">{lr.sub}</p>}
                       </div>
                       {lr.href && (
-                        <a href={lr.href}
+                        <StaffLink href={lr.href}
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#e0e0e0] text-[#168d99] shadow-[-2px_-2px_5px_#fff,2px_2px_5px_#c1c1c1]">
                           <ExternalLink className="h-3.5 w-3.5" />
-                        </a>
+                        </StaffLink>
                       )}
                     </div>
                   );

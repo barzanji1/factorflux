@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
-import RouteLoading from "@/components/layout/route-loading";
+import { AppShell } from "@/components/layout/AppShell";
 import TopNav from "@/components/layout/top-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,8 +14,13 @@ export default function FuelAdvanceDetail() {
   const { data, isLoading } = useQuery<any>({
     ...recordQuery("fuel", id),
   });
-  if (isLoading) return <RouteLoading title="Fuel advance" />;
-  if (!data) return <div className="p-8">Fuel advance not found.</div>;
+  if (isLoading || !data) return <AppShell title="Fuel advance" group="Funding" neu>
+    <section className="space-y-4" aria-busy={isLoading}>
+      <Button variant="outline" onClick={() => navigate("/fuel-advance")}><ArrowLeft className="mr-2 h-4 w-4" />Back to fuel advances</Button>
+      <h1 className="text-xl font-semibold text-foreground">Fuel advance</h1>
+      <p role={isLoading ? "status" : "alert"} className="text-sm text-muted-foreground">{isLoading ? "Fetching fuel advance details…" : "Fuel advance not found."}</p>
+    </section>
+  </AppShell>;
   const money = (v: any) => v === null || v === undefined || v === ""
     ? "—"
     : `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;

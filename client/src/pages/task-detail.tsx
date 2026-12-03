@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRoute } from "wouter";
 import Sidebar from "@/components/layout/sidebar";
-import RouteLoading from "@/components/layout/route-loading";
+import { AppShell } from "@/components/layout/AppShell";
 import TopNav from "@/components/layout/top-nav";
 import { Card, CardContent, CardHeader, CardTitle, Button, AdminPageShell } from "@/components/admin-neu/adapters";
 import { Progress } from "@/components/ui/progress";
@@ -49,8 +49,13 @@ export default function TaskDetail() {
       toast({ title: "Error", description: error instanceof Error ? error.message : "Could not save progress", variant: "destructive" });
     } finally { setSaving(false); queryClient.invalidateQueries({ queryKey: ["/api/tasks", params?.id] }); }
   };
-  if (isLoading) return <RouteLoading title="Task Details" />;
-  if (isError || !task) return <div className="flex min-h-[100dvh] items-center justify-center bg-[#e0e0e0] p-6"><Card className="max-w-md p-8 text-center text-[#a3483e]">Task not found or unavailable.</Card></div>;
+  if (isLoading || isError || !task) return <AppShell title="Task Details" group="Workspace" neu>
+    <section className="space-y-4" aria-busy={isLoading}>
+      <Button variant="outline" onClick={() => navigate("/tasks")}>Back to tasks</Button>
+      <h1 className="text-xl font-semibold text-foreground">Task Details</h1>
+      <p role={isLoading ? "status" : "alert"} className="text-sm text-muted-foreground">{isLoading ? "Fetching task details…" : "Task not found or unavailable."}</p>
+    </section>
+  </AppShell>;
   return <div className="ff-admin-page flex min-h-[100dvh] bg-[#e0e0e0]"><Sidebar /><div className="flex min-w-0 flex-1 flex-col overflow-hidden"><TopNav title="Task Details" subtitle="Track task progress" group="Workspace" /><AdminPageShell className="flex-1 overflow-auto !min-h-0 p-6"><div className="mx-auto max-w-4xl space-y-6">
     <Button variant="outline" onClick={() => navigate("/tasks")}>Back to tasks</Button>
      <Card><CardHeader><CardTitle className="text-2xl">{task.title}</CardTitle><p className="text-muted-foreground">{task.description || "No description provided."}</p></CardHeader><CardContent className="space-y-6">

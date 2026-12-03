@@ -152,6 +152,7 @@ function TaskCard({
               type="button"
               className={cn("text-left text-base font-bold leading-6 text-[#354548] hover:text-[#168d98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]", completed && "line-through")}
               onClick={() => onOpenDetail(task)}
+              data-nav-href={`/tasks/${task.id}`}
               aria-label={`Open task ${task.title}`}
               data-testid={`task-title-${task.id}`}
             >{task.title}</button>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button, Card, Input } from "@/components/admin-neu/adapters";
@@ -38,7 +39,7 @@ export default function BrokerConfirmationSettings() {
     <div className="space-y-4 p-4">
       {query.error && <NeuNotice severity="block" role="alert" className="flex items-center gap-2 text-sm"><AlertCircle className="h-4 w-4" />{(query.error as Error).message}<Button size="sm" variant="outline" onClick={() => query.refetch()}>Retry</Button></NeuNotice>}
       {query.data && <>
-        <p className="text-xs text-[#555]">Automatic collections now use VP at +48/+96 hours, followed by RPS at days 20/35/40 after agent verification. Manage the global switch and dry-run mode in <a className="underline" href="/follow-up">Follow-up → VP / RPS</a>. The public URL below is still used by receipt links. Legacy reminder values are retained for history and do not run a second schedule.</p>
+        <p className="text-xs text-[#555]">Automatic collections now use VP at +48/+96 hours, followed by RPS at days 20/35/40 after agent verification. Manage the global switch and dry-run mode in <StaffLink className="underline" href="/follow-up">Follow-up → VP / RPS</StaffLink>. The public URL below is still used by receipt links. Legacy reminder values are retained for history and do not run a second schedule.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-xs font-bold">Legacy maximum reminders (not scheduled)
             <Input data-testid="confirmation-max-reminders" disabled type="number" min={0} max={3} value={maxReminders} onChange={e => setMaxReminders(Number(e.target.value))} className="mt-1 h-9" />

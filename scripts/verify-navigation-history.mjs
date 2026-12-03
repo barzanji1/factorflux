@@ -1,7 +1,7 @@
 // Real authenticated, read-only production-bundle history/navigation recording.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 const origin = process.env.NEU_SMOKE_BASE_URL;
 assert.ok(origin, "Run through verify-production-performance.ts");
@@ -85,20 +85,23 @@ async function sidebar(label) {
   await evaluate(`document.querySelector('[data-history-target]')?.removeAttribute('data-history-target')`);
 }
 async function record(label, action, expected) {
-  const item = { label, frames: 0, screenshots: [] }, startNetwork = network.length;
+  label = label.replace(/[^a-z0-9_-]/gi, "-");
+  const destination = new URL(expected, origin);
+  const item = { label, expected, frames: 0, screenshots: [] }, startNetwork = network.length;
   recording = item;
   await evaluate(`(()=>{
     const shell=document.querySelector('[data-staff-frame]'),rail=document.querySelector('aside'),header=document.querySelector('header');
     let start=0;const samples=[],removals={shell:0,rail:0,header:0};
     const begin=()=>{if(!start){start=performance.now();performance.mark(${JSON.stringify(label + "-start")})}};
     document.addEventListener('click',begin,{once:true,capture:true});window.addEventListener('popstate',begin,{once:true,capture:true});
+    window.addEventListener('pushState',begin,{once:true,capture:true});
     const observer=new MutationObserver(records=>{for(const r of records)for(const n of r.removedNodes)if(n.nodeType===1)for(const [k,e] of Object.entries({shell,rail,header}))if(e&&(n===e||n.contains(e)))removals[k]++});
     observer.observe(document.body,{childList:true,subtree:true});
     window.__historyRun={samples,removals,observer,done:false};
     function sample(){
       if(!start){requestAnimationFrame(sample);return}
       const run=window.__historyRun, elapsed=performance.now()-start;
-      const main=[...document.querySelectorAll('main')].find(e=>e.getBoundingClientRect().width>0), r=main?.getBoundingClientRect();
+      const main=[...document.querySelectorAll('main')].find(e=>e.getBoundingClientRect().width>0)??document.querySelector('[data-route-viewport]'), r=main?.getBoundingClientRect();
       const paint=[];
       if(r)for(const [a,b]of [[.05,.06],[.35,.12],[.65,.35],[.45,.65]]){
         let e=document.elementFromPoint(r.left+r.width*a,Math.min(innerHeight-1,r.top+r.height*b));
@@ -113,15 +116,17 @@ async function record(label, action, expected) {
         heading:main?.querySelector('h1,h2')?.textContent,mainClass:main?.className,mainColor:main?getComputedStyle(main).backgroundColor:null,
         shellConnected:shell?.isConnected,railConnected:rail?.isConnected,headerConnected:header?.isConnected,
         loading:!!document.querySelector('[data-route-loading],.ff-startup-splash,[data-navigation-pending]'),paint});
-      if(elapsed<1600)requestAnimationFrame(sample);else{run.done=true;observer.disconnect();document.removeEventListener('click',begin,true);window.removeEventListener('popstate',begin,true)}
+      if(elapsed<1600)requestAnimationFrame(sample);else{run.done=true;observer.disconnect();document.removeEventListener('click',begin,true);window.removeEventListener('popstate',begin,true);window.removeEventListener('pushState',begin,true)}
     }requestAnimationFrame(sample);
   })()`);
   await action();
-  await until(`location.pathname===${JSON.stringify(expected)} && window.__historyRun.done`);
+  await until(`location.pathname===${JSON.stringify(destination.pathname)} && location.search===${JSON.stringify(destination.search)} && window.__historyRun.done`);
   item.metrics = await evaluate(`(()=>{const {samples,removals}=window.__historyRun;return {samples,removals}})()`);
+  item.firstDestinationMs = item.metrics.samples.find(s => s.url === destination.pathname + destination.search && s.heading && !s.loading)?.ms ?? null;
   item.network = network.slice(startNetwork);
   recording = undefined;
   journeys.push(item);
+  await writeFile(`${output}/report.partial.json`, JSON.stringify({ journeys }, null, 2));
   console.log(label, JSON.stringify({ screenshots: item.frames, removals: item.metrics.removals,
     headings: [...new Set(item.metrics.samples.map(s => s.heading))],
     mainColors: [...new Set(item.metrics.samples.map(s => s.mainColor))],
@@ -172,6 +177,31 @@ try {
       const prefix = String(index++).padStart(2, "0");
       await record(`${prefix}-${label.replaceAll(" ", "-")}`, () => sidebar(label), path);
       await record(`${prefix}-back-dashboard`, () => evaluate("history.back()"), "/");
+    }
+  }
+  if (process.env.NAV_HISTORY_ALL === "1") {
+    const known = new Set(journeys.map(j => j.expected));
+    const links = await evaluate(`Array.from(document.querySelectorAll('aside button[data-nav-href]')).map(e=>({label:e.getAttribute('aria-label'),href:e.getAttribute('data-nav-href')}))`);
+    let index = 40;
+    for (const { label, href } of links) {
+      if (!label || !href || known.has(href) || href.startsWith("/api/")) continue;
+      known.add(href);
+      await record(`${index++}-all-${label.replaceAll(" ", "-")}`, () => sidebar(label), href);
+      await record(`${index++}-return-dashboard`, () => sidebar("Agent Dashboard"), "/");
+    }
+  }
+  if (process.env.NAV_HISTORY_REGISTERED === "1") {
+    const source = await readFile("client/src/App.tsx", "utf8");
+    const known = new Set(journeys.map(j => j.expected.split(/[?#]/)[0]));
+    const aliases = { "/email-log": "/client-email?tab=log", "/tickets": "/it-support", "/landing": "/" };
+    let index = 90;
+    for (const [, href] of source.matchAll(/<Route path="([^"]+)"/g)) {
+      if (known.has(href) || href.includes(":") || href === "*" || /^\/(?:portal|login|neu-preview)(?:\/|$)/.test(href)) continue;
+      known.add(href);
+      // Exercise real history updates for registered pages without a sidebar
+      // item. No test-only link or bypass is inserted into the application.
+      await record(`${index++}-entry-${href.slice(1)}`, () => evaluate(`history.pushState(null,'',${JSON.stringify(href)})`), aliases[href] ?? href);
+      await record(`${index++}-entry-back`, () => evaluate("history.back()"), "/");
     }
   }
   await send("Page.stopScreencast");

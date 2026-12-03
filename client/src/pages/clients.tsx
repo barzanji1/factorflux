@@ -63,8 +63,8 @@ export default function Clients() {
     setDeletingId(client.id);
     deleteMutation.mutate(client.id);
   };
-  const handleCreateClient = () => { window.location.href = "/carriers/new"; };
-  const handleEditClient = (client: Client) => { window.location.href = `/carriers/${client.id}/edit`; };
+  const handleCreateClient = () => { void navigate("/carriers/new"); };
+  const handleEditClient = (client: Client) => { void navigate(`/carriers/${client.id}/edit`); };
   const activeClients = clients.filter((client) => client.status === "active").length;
   const newClients = clients.filter((client) => client.status === "new_client").length;
   const inactiveClients = clients.filter((client) => client.status === "inactive").length;
@@ -89,7 +89,7 @@ export default function Clients() {
                   {isManager && <option value="all">All carriers</option>}
                   <option value="me">My carriers</option>
                 </NeuSelect>
-                <NeuButton variant="accent" onClick={handleCreateClient}><Plus className="h-4 w-4" />Add carrier</NeuButton>
+                <NeuButton data-nav-href="/carriers/new" variant="accent" onClick={handleCreateClient}><Plus className="h-4 w-4" />Add carrier</NeuButton>
               </div>
             </section>
 
@@ -116,7 +116,7 @@ export default function Clients() {
                   : clients.length ? <NeuTable className="min-w-[900px]">
                     <NeuTableHeader><tr>{["Carrier", "MC#", "DOT#", "Status", "Active since", "Outstanding", "Assigned to", "Actions"].map((label) => <NeuTableHead key={label}>{label}</NeuTableHead>)}</tr></NeuTableHeader>
                     <NeuTableBody>{clients.map((client: Client) => <NeuTableRow key={client.id} className="border-t border-[#c9c9c9]">
-                      <NeuTableCell><button type="button" onClick={() => navigate(`/clients/${client.id}`)} className="text-left font-semibold text-[#354548] hover:text-[#168d98]">{client.name || "Unnamed carrier"}</button></NeuTableCell>
+                      <NeuTableCell><button type="button" data-nav-href={`/clients/${client.id}`} onClick={() => navigate(`/clients/${client.id}`)} className="text-left font-semibold text-[#354548] hover:text-[#168d98]">{client.name || "Unnamed carrier"}</button></NeuTableCell>
                       <NeuTableCell className="font-mono text-xs">{client.mcNumber || "—"}</NeuTableCell>
                       <NeuTableCell className="font-mono text-xs">{client.dotNumber || "—"}</NeuTableCell>
                       <NeuTableCell><NeuBadge tone={client.status === "active" ? "success" : client.status === "new_client" ? "accent" : "neutral"}>{client.status.replace("_", " ")}</NeuBadge></NeuTableCell>
@@ -124,8 +124,8 @@ export default function Clients() {
                       <NeuTableCell className="font-semibold">{(outstandingByClientId.get(String(client.id)) ?? 0).toLocaleString("en-US", { style: "currency", currency: "USD" })}</NeuTableCell>
                       <NeuTableCell><ProcessorIdentity person={(client as any).assignedProcessorUser} compact /></NeuTableCell>
                       <NeuTableCell><div className="flex items-center gap-1">
-                        <NeuButton aria-label={`View ${client.name}`} title="View carrier" onClick={() => navigate(`/clients/${client.id}`)} className="h-9 min-h-9 w-9 rounded-lg p-0"><ExternalLink className="h-4 w-4" /></NeuButton>
-                        <NeuButton aria-label={`Edit ${client.name}`} title="Edit carrier" onClick={() => handleEditClient(client)} className="h-9 min-h-9 w-9 rounded-lg p-0"><Edit className="h-4 w-4" /></NeuButton>
+                        <NeuButton data-nav-href={`/clients/${client.id}`} aria-label={`View ${client.name}`} title="View carrier" onClick={() => navigate(`/clients/${client.id}`)} className="h-9 min-h-9 w-9 rounded-lg p-0"><ExternalLink className="h-4 w-4" /></NeuButton>
+                        <NeuButton data-nav-href={`/carriers/${client.id}/edit`} aria-label={`Edit ${client.name}`} title="Edit carrier" onClick={() => handleEditClient(client)} className="h-9 min-h-9 w-9 rounded-lg p-0"><Edit className="h-4 w-4" /></NeuButton>
                         {isManager && <NeuButton aria-label={`Delete ${client.name}`} title="Delete carrier" disabled={deletingId === client.id} onClick={() => handleDeleteClient(client)} className="h-9 min-h-9 w-9 rounded-lg p-0 text-[#a34e48]"><Trash2 className="h-4 w-4" /></NeuButton>}
                       </div></NeuTableCell>
                     </NeuTableRow>)}</NeuTableBody>

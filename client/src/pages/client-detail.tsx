@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useLocation } from "wouter";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { recordQuery } from "@/lib/record-query";
@@ -7,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import Sidebar from "@/components/layout/sidebar";
-import RouteLoading from "@/components/layout/route-loading";
+import { AppShell } from "@/components/layout/AppShell";
 import TopNav from "@/components/layout/top-nav";
 import InvoiceModal from "@/components/modals/invoice-modal";
 import { AgingPdfDownload } from "@/components/reports/aging-pdf-download";
@@ -30,7 +31,7 @@ import EntityNotes from "@/components/shared/EntityNotes";
 import { CarrierFinancialOverview } from "@/components/carriers/carrier-financial-overview";
 import { SafePaginatedTable } from "@/components/safe-table-pagination";
 import { NeuBadge, NeuButton, NeuCard, NeuPageShell, NeuTab, NeuTabList, NeuTabPanel, NeuTabs, NeuTable, NeuTableBody, NeuTableCell, NeuTableHead, NeuTableHeader, NeuTableRow } from "@/styles/neu/components";
-import { ArrowLeft, CheckCircle2, CircleAlert, Download, Edit2, Eye, EyeOff, FileText, Mail, MessageCircle, Phone, Plus, ShieldCheck, UserRound, XCircle, ChevronDown, Trash2, Pencil } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Download, Edit2, Eye, EyeOff, FileText, Mail, MessageCircle, Phone, Plus, ShieldCheck, UserRound, XCircle, ChevronDown, Trash2, Pencil } from "lucide-react";
 
 function ProfileSection(props: Parameters<typeof BaseProfileSection>[0]) {
   return <BaseProfileSection {...props} neuStyle />;
@@ -269,8 +270,13 @@ export default function ClientDetail() {
     if (!canUseCarrierChat && profileTab === "messages") setProfileTab("profile");
   }, [canUseCarrierChat, profileTab]);
 
-  if (isLoading) return <RouteLoading title="Carrier profile" />;
-  if (!client) return <div className="flex min-h-[100dvh]"><Sidebar /><main className="flex flex-1 flex-col items-center justify-center bg-[#d4d0c8]"><CircleAlert className="mb-2 h-10 w-10 text-[#9c4343]" /><p className="font-bold text-[#263b44]">Carrier record not found</p><Button variant="outline" className="mt-4 rounded-sm" onClick={() => navigate("/clients")}><ArrowLeft className="mr-2 h-4 w-4" />Back to carriers</Button></main></div>;
+  if (isLoading || !client) return <AppShell title="Carrier profile" group="Operations" neu>
+    <section className="space-y-4" aria-busy={isLoading}>
+      <Button variant="outline" onClick={() => navigate("/clients")}><ArrowLeft className="mr-2 h-4 w-4" />Back to carriers</Button>
+      <h1 className="text-xl font-semibold text-foreground">Carrier profile</h1>
+      <p role={isLoading ? "status" : "alert"} className="text-sm text-muted-foreground">{isLoading ? "Fetching carrier details…" : "Carrier record not found"}</p>
+    </section>
+  </AppShell>;
 
   const physical = { address: first(onboarding, "physicalAddress") || client.address, city: first(onboarding, "physicalCity", "city"), state: first(onboarding, "physicalState", "state"), zip: first(onboarding, "physicalZip", "zipCode") };
   const mailing = { address: first(onboarding, "mailingAddress"), city: first(onboarding, "mailingCity"), state: first(onboarding, "mailingState"), zip: first(onboarding, "mailingZip") };
@@ -398,7 +404,7 @@ export default function ClientDetail() {
               <ProfileSection title="Preferred brokers"><MiniTable columns={["Broker", "Reference"]} rows={((onboarding.preferredBrokers || []) as any[]).map((broker) => [broker.name || broker, broker.mcNumber || "Onboarding"]) } empty="No preferred brokers are recorded" /></ProfileSection>
               <ProfileSection title="UCC">{docs(["UCC-1-UT Initial Financing Statement", "UCC-3-UT Continuation"])}</ProfileSection>
               <ProfileSection title="Other documents">{docs(["Other Documents", "Envelope", "Logo"])}</ProfileSection>
-              <ProfileSection title="Invoices" eyebrow="Funding activity" action={<ProfileActionButton onClick={() => setInvoiceOpen(true)} size="sm"><Plus className="h-3 w-3" />Create invoice</ProfileActionButton>}><MiniTable columns={["Invoice", "Date", "Amount", "Status"]} rows={clientInvoices.map((invoice) => [<a key={invoice.id} className="font-semibold text-[#168d98] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</a>, date(invoice.invoiceDate || invoice.createdAt), money(invoice.amount), <NeuBadge key={`status-${invoice.id}`} tone={["paid", "settled"].includes(invoice.status) ? "success" : ["rejected", "void"].includes(invoice.status) ? "warning" : "accent"}>{invoice.status}</NeuBadge>])} empty="No invoices are recorded for this carrier" /></ProfileSection>
+              <ProfileSection title="Invoices" eyebrow="Funding activity" action={<ProfileActionButton onClick={() => setInvoiceOpen(true)} size="sm"><Plus className="h-3 w-3" />Create invoice</ProfileActionButton>}><MiniTable columns={["Invoice", "Date", "Amount", "Status"]} rows={clientInvoices.map((invoice) => [<StaffLink key={invoice.id} className="font-semibold text-[#168d98] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</StaffLink>, date(invoice.invoiceDate || invoice.createdAt), money(invoice.amount), <NeuBadge key={`status-${invoice.id}`} tone={["paid", "settled"].includes(invoice.status) ? "success" : ["rejected", "void"].includes(invoice.status) ? "warning" : "accent"}>{invoice.status}</NeuBadge>])} empty="No invoices are recorded for this carrier" /></ProfileSection>
               <ProfileSection title="Aging report" className="scroll-mt-4" ><div id="aging-report" className="space-y-3"><p className="text-[11px] text-[#718187]">Download open funded invoices in the carrier aging format.</p><AgingPdfDownload carrierId={clientId} minDays={agingDays} onMinDaysChange={setAgingDays} compact /></div></ProfileSection>
             </div>
             </div>

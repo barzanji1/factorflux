@@ -1,4 +1,5 @@
 import { forwardRef, useMemo, useState } from "react";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -317,7 +318,7 @@ export default function BulkInvoices() {
               return <NeuCard key={`${alert.code}-${index}`} className={cn("rounded-[14px] p-4", blockStyle)}>
                 <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{alert.title || alert.code}</strong><NeuBadge tone={tone}>{alert.severity === "block" ? "Block" : alert.severity === "ack" ? "Acknowledgement required" : "Information"}</NeuBadge></div>
                 <p className="mt-2 text-sm leading-relaxed text-[#555555]">{alert.message}</p>
-                {(alert.link || alert.invoiceId) && <a className="mt-2 inline-block text-xs font-bold text-[#168b91] underline underline-offset-2" href={alert.link || `/invoices/${alert.invoiceId}`} target={alert.link?.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{alert.invoiceNumber ? `View invoice ${alert.invoiceNumber}` : "View matching invoice"}</a>}
+                {(alert.link || alert.invoiceId) && <StaffLink className="mt-2 inline-block text-xs font-bold text-[#168b91] underline underline-offset-2" href={alert.link || `/invoices/${alert.invoiceId}`} target={alert.link?.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{alert.invoiceNumber ? `View invoice ${alert.invoiceNumber}` : "View matching invoice"}</StaffLink>}
                 {!!alert.affectedItems?.length && <div className="mt-3 border-t border-[#888888]/25 pt-3"><p className="text-[10px] font-bold uppercase tracking-wide text-[#666666]">Affected tickets</p><ul className="mt-1 list-inside list-disc space-y-0.5 text-xs text-[#555555]">{alert.affectedItems.map((item) => <li key={item}>{item}</li>)}</ul></div>}
                 {alert.severity === "ack" && <div className="mt-3 border-t border-[#888888]/25 pt-3">
                   <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-[#444444]"><input type="checkbox" className="mt-0.5 accent-[#27aab8]" checked={!!acknowledgements[alert.code]?.acknowledged} onChange={(event) => setAcknowledgements((current) => ({ ...current, [alert.code]: { acknowledged: event.target.checked, reason: current[alert.code]?.reason ?? "" } }))} />I have reviewed and acknowledge this alert</label>

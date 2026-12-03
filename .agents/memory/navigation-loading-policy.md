@@ -3,6 +3,46 @@ name: Navigation loading continuity
 description: Avoid large gray placeholder flashes and layout jumps during sidebar navigation.
 ---
 
+Include native record/alert anchors, shared relation links, form create/edit
+buttons and location assignments in navigation audits, not only sidebar
+buttons and router links. Internal staff destinations must use the shared
+router-backed link while API downloads, external links and modified clicks
+retain native browser behavior.
+
+**Why:** Sidebar/history-only recordings stayed clean while plain anchors in
+profiles restarted the document, exposing the cold-entry startup mark and
+route fallback even with a warm route and cached data.
+
+**How to apply:** Record document-navigation events and changed frames across
+execution-context replacement. An in-page recorder alone can disappear during
+the very reload it must detect. Keep cold-entry UI for genuine entry, not
+internal navigation; do not hide reloads with animation or delete valid CSS.
+
+Audit data-pending branches as well as Suspense boundaries. Preserve record
+headings and usable back controls while cold data loads; do not return a
+route-wide skeleton from an individual record's query branch.
+
+**Why:** Warm invoice journeys passed while cold carrier, task and fuel
+detail queries still explicitly rendered the same route skeleton.
+
+Canonicalizing compatibility URLs must replace, rather than append, browser
+history entries.
+
+**Why:** Wouter redirects do not default to replacement in this project.
+Pushing a canonical URL left the old alias behind, so Back returned to the
+alias and immediately navigated forward again.
+
+**How to apply:** Include compatibility aliases and cold nested records in
+forward/back recordings, not only sidebar destinations and warm records.
+
+Do not treat initial record-data arrival as a status revision and invalidate
+reads that just fetched. Keep explicit fresh-on-mount checks for action gates,
+document status and audit timelines, plus invalidation for real changes.
+
+**Why:** The initial invoice-status effect doubled navigation reads; simply
+removing all refreshes would instead hide new events or actionable state when
+returning to a cached record.
+
 Keep page structure and the current design visible while destination data loads; do not replace recognizable content with large gray blocks. Coverage must include every internal page, not only Calendar or pages using shared insights.
 
 **Why:** The user repeatedly described initial loading placeholders as the old system flashing during sidebar navigation. Their Calendar screenshot identified a skeleton/layout issue distinct from route permission checks, and they explicitly clarified that it happens on every page.

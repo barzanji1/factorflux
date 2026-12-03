@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { QueryClient } from "@tanstack/react-query";
-import { isRecordPrefetch, loadRecord, recordForHref, recordQuery, RECORD_INTENT_HEADER } from "./record-query";
+import { isRecordPrefetch, loadRecord, recordForHref, recordQuery, recordRevisionChanged, RECORD_INTENT_HEADER } from "./record-query";
+
+test("first invoice data does not restart mounted reads but real revisions still refresh", () => {
+  const current = { id: 42, status: "submitted" };
+  assert.equal(recordRevisionChanged(undefined, current), false);
+  assert.equal(recordRevisionChanged(current, { ...current }), false);
+  assert.equal(recordRevisionChanged(current, { ...current, status: "approved" }), true);
+  assert.equal(recordRevisionChanged(current, { id: 43, status: current.status }), true);
+  const source = readFileSync("client/src/pages/invoice-detail.tsx", "utf8");
+  for (const endpoint of ["timeline", "available-transitions", "document-status"]) {
+    const query = source.slice(source.indexOf(`queryKey: ["/api/invoices", invoiceId, "${endpoint}"]`));
+    assert.match(query.slice(0, query.indexOf("\n  });")), /refetchOnMount: "always"/);
+  }
+});
 
 test("record identity and cache keys match normal page reads", () => {
   assert.deepEqual(recordQuery("invoice", 42).queryKey, ["/api/invoices", 42, "detail"]);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { Building2, CheckCircle2, Plus, Search, ShieldAlert, Truck, Upload, X } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { NeuBadge, NeuButton, NeuCard, NeuInput, NeuTextarea } from "@/styles/neu";
@@ -1423,9 +1424,9 @@ export default function CreateInvoiceModal({
                 <strong className="block">{alert.severity === "block" ? "BLOCK — " : "ACKNOWLEDGEMENT REQUIRED — "}{alert.title}</strong>
                 <p className="mt-1">{alert.message}</p>
                 {(alert.link || alert.invoiceId) && (
-                  <a className="mt-2 inline-block font-bold text-blue-800 underline" href={alert.link || `/invoices/${alert.invoiceId}`} target={alert.link?.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
+                  <StaffLink className="mt-2 inline-block font-bold text-blue-800 underline" href={alert.link || `/invoices/${alert.invoiceId}`} target={alert.link?.startsWith("http") ? "_blank" : undefined} rel="noreferrer">
                     {alert.invoiceNumber ? `View invoice ${alert.invoiceNumber}` : "View matching invoice"}
-                  </a>
+                  </StaffLink>
                 )}
                 {alert.severity === "ack" && (
                   <div className="mt-3 border-t border-gray-400 pt-2">

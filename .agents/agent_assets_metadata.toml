@@ -400,3 +400,17 @@ mtime_ms = 1796233333156
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/62a28ec0-a4ff-476e-a102-5b6a1a284a7f/4875a4e3-77d8-4447-9619-5b25fc2fac03"
 storage_version_token = "1796233362357138"
 content_type = "text/html"
+
+[[outputs]]
+id = "n_eta5AW1fMTBrUra6ptu"
+uri = "file://generated-artifacts/system-navigation/navigation-evidence.html"
+type = "html"
+title = "FactorFlux navigation: recordings, timings and diff"
+description = "Actual before/after frames, downloadable Chrome traces, API timings, route coverage, validation results and the complete source diff. No deployment performed."
+logical_id = "423c08d4-a46f-4285-bf75-c3428f7c5dc7"
+content_hash = "sha256:98fa0837430be0f4b6f77689d2988053172e830d6dfada626e8427b82776bfb6"
+size = 4885443
+mtime_ms = 1796258891639
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/423c08d4-a46f-4285-bf75-c3428f7c5dc7/08edce3a-c3bb-41ec-9706-0d655ec8c4ff"
+storage_version_token = "1796258910681229"
+content_type = "text/html"

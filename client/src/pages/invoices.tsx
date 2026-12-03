@@ -390,6 +390,7 @@ export default function Invoices() {
                               <div className="flex items-center gap-2">
                                 <ActionIconButton
                                   title="View Full Detail"
+                                  href={`/invoices/${invoice.id}`}
                                   onClick={() => navigate(`/invoices/${invoice.id}`)}
                                   icon={<ChevronRight className="h-4 w-4" />}
                                 />
@@ -524,14 +525,17 @@ function ActionIconButton({
   title,
   icon,
   onClick,
+  href,
 }: {
   title: string;
   icon: React.ReactNode;
   onClick?: () => void;
+  href?: string;
 }) {
   return (
     <NeuButton
       onClick={onClick}
+      data-nav-href={href}
       title={title}
       className="h-9 w-9 min-h-9 rounded-xl p-0 text-[#68746f]"
     >

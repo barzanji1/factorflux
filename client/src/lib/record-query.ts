@@ -32,3 +32,9 @@ export function isRecordPrefetch(input: RequestInfo | URL, init?: RequestInit) {
   const headers = init?.headers ?? (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined);
   return new Headers(headers).get(RECORD_INTENT_HEADER) === "1";
 }
+
+export type RecordRevision = { id: number; status: string };
+/** Initial data arrival is not a revision; mounted queries already fetch it. */
+export function recordRevisionChanged(previous: RecordRevision | undefined, next: RecordRevision) {
+  return previous !== undefined && (previous.id !== next.id || previous.status !== next.status);
+}

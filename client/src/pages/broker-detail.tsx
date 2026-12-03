@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation, useParams } from "wouter";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { recordQuery } from "@/lib/record-query";
@@ -332,11 +333,11 @@ export default function BrokerDetail() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <TopNav title="Broker profile" group="Risk" neu />
           <NeuPageShell className="!min-h-0 flex-1 p-5">
-            <div className="mx-auto max-w-[1500px] animate-pulse space-y-5">
-              <div className="h-28 rounded-2xl bg-[#d3d3d3]" />
-              <div className="h-48 rounded-2xl bg-[#d3d3d3]" />
-              <div className="h-64 rounded-2xl bg-[#d3d3d3]" />
-            </div>
+            <section className="mx-auto max-w-[1500px] space-y-4" aria-busy="true">
+              <NeuButton variant="outline" onClick={() => navigate("/brokers")}>Back to brokers</NeuButton>
+              <h1 className="text-xl font-semibold text-foreground">Broker profile</h1>
+              <p role="status" className="text-sm text-muted-foreground">Fetching broker details…</p>
+            </section>
           </NeuPageShell>
         </div>
       </div>
@@ -462,7 +463,7 @@ export default function BrokerDetail() {
                         <NeuTableBody>
                           {brokerInvoices.map((invoice: any) => (
                             <NeuTableRow key={invoice.id} className="border-t border-[#c9c9c9]">
-                              <NeuTableCell><a className="font-semibold text-[#168d98] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber || `Invoice ${invoice.id}`}</a></NeuTableCell>
+                              <NeuTableCell><StaffLink className="font-semibold text-[#168d98] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber || `Invoice ${invoice.id}`}</StaffLink></NeuTableCell>
                               <NeuTableCell>{formatDate(invoice.invoiceDate ?? invoice.createdAt)}</NeuTableCell>
                               <NeuTableCell className="font-semibold">{formatMoney(invoice.amount)}</NeuTableCell>
                               <NeuTableCell><NeuBadge tone={invoice.status === "funded" || invoice.status === "settled" ? "success" : invoice.status === "rejected" ? "warning" : "neutral"}>{String(invoice.status || "unknown").replace(/_/g, " ")}</NeuBadge></NeuTableCell>

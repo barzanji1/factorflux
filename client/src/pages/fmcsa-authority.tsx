@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useRiskToast as useToast } from "@/components/risk/risk-controls";
@@ -717,7 +718,7 @@ export default function FmcsaAuthority() {
                                     <div>
                                       <p className="font-medium text-slate-900 dark:text-white">
                                         {c.entityType === "carrier" && c.entityName
-                                          ? <a href={`/carriers/${c.entityId}`} className="hover:underline">{c.entityName}</a>
+                                          ? <StaffLink href={`/carriers/${c.entityId}`} className="hover:underline">{c.entityName}</StaffLink>
                                           : c.entityName ?? "—"}
                                       </p>
                                       {c.legalName && c.legalName !== c.entityName && (

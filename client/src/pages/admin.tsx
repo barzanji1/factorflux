@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { StaffLink } from "@/components/shared/StaffLink";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAdminToast, AdminPageShell, Button, Badge, Input, Card, CardContent, CardDescription, CardHeader, CardTitle, DialogContent, AlertDialogContent, SelectContent, Tabs as NeuTabs, TabsList as NeuTabList, TabsTrigger as NeuTab, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin-neu/adapters";
 import "@/components/admin-neu/admin-neu-page.css";
@@ -1075,10 +1076,10 @@ export default function Admin() {
 
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">Registered Carrier Accounts</h3>
-                  <a href="/portal-submissions" className="flex items-center gap-1.5 text-xs text-blue-600 hover:underline">
+                  <StaffLink href="/portal-submissions" className="flex items-center gap-1.5 text-xs text-blue-600 hover:underline">
                     <ExternalLink className="h-3.5 w-3.5" />
                     View all submissions
-                  </a>
+                  </StaffLink>
                 </div>
 
                 <Card className="ff-admin-surface border border-[hsl(var(--border))]">

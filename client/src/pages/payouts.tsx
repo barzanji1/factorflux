@@ -423,6 +423,7 @@ export default function Payouts() {
                                 variant="outline"
                                 size="sm"
                                 onClick={() => navigate(`/payouts/${p.id}`)}
+                                data-nav-href={`/payouts/${p.id}`}
                                 className="h-7 gap-1.5 px-2 text-xs"
                               >
                                 <ExternalLink className="h-3.5 w-3.5" />Detail

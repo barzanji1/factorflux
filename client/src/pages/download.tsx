@@ -3,16 +3,24 @@ import ContextualDownload from "@/components/contextual-download";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Download, ArrowLeft, CheckCircle } from "lucide-react";
+import { useLocation } from "wouter";
+import Sidebar from "@/components/layout/sidebar";
+import TopNav from "@/components/layout/top-nav";
 
 export default function DownloadPage() {
+  const [, navigate] = useLocation();
   return (
+    <>
+    <Sidebar />
+    <TopNav title="Download FactorFlux" group="Workspace" neu />
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <Button 
             variant="outline" 
-            onClick={() => window.location.href = '/'}
+            data-nav-href="/"
+            onClick={() => navigate("/")}
             className="flex items-center gap-2"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -202,5 +210,6 @@ export default function DownloadPage() {
         </div>
       </div>
     </div>
+    </>
   );
 }

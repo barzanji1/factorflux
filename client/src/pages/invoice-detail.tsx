@@ -1,7 +1,8 @@
 import { useParams, useLocation } from "wouter";
-import { recordQuery } from "@/lib/record-query";
+import { StaffLink } from "@/components/shared/StaffLink";
+import { recordQuery, recordRevisionChanged, type RecordRevision } from "@/lib/record-query";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ChargebackLifecycle from "@/components/invoices/chargeback-lifecycle";
 import EntityNotes from "@/components/shared/EntityNotes";
 import { FundingProgressPanel } from "@/components/client-funding/FundingProgressPanel";
@@ -483,6 +484,7 @@ export default function InvoiceDetail() {
       return r.json();
     },
     enabled: !isNaN(invoiceId),
+    refetchOnMount: "always",
   });
 
   const { data: receipts = [], isLoading: receiptsLoading } = useQuery<FundingReceipt[]>({
@@ -529,9 +531,14 @@ export default function InvoiceDetail() {
     refetchInterval: detail?.status === "docs_pending" ? 2000 : false,
   });
 
+  const previousRevision = useRef<RecordRevision>();
   useEffect(() => {
     if (!detail?.status) return;
+    const next = { id: invoiceId, status: detail.status };
+    const changed = recordRevisionChanged(previousRevision.current, next);
+    previousRevision.current = next;
     setOverrideOpen(false);
+    if (!changed) return;
     void qc.invalidateQueries({ queryKey: ["/api/invoices", invoiceId, "document-status"] });
     void qc.invalidateQueries({ queryKey: ["/api/invoices", invoiceId, "available-transitions"] });
     void qc.invalidateQueries({ queryKey: ["/api/invoices", invoiceId, "timeline"] });
@@ -1910,7 +1917,7 @@ export default function InvoiceDetail() {
               </Select>
             ) : (
               <NeuNotice severity="ack" className="text-sm">
-                No bank accounts on file for this carrier — <a className="font-semibold underline" href={`/vault?clientId=${carrierId}`}>add one in Vault</a>
+                No bank accounts on file for this carrier — <StaffLink className="font-semibold underline" href={`/vault?clientId=${carrierId}`}>add one in Vault</StaffLink>
               </NeuNotice>
             )}
           </div>
@@ -1940,7 +1947,7 @@ export default function InvoiceDetail() {
                   <SelectTrigger className="ff-invoice-select-trigger"><SelectValue placeholder="Select bank account" /></SelectTrigger>
                   <SelectContent className="ff-invoice-neu-select-content">{carrierBankAccounts.map((account: any) => <SelectItem key={account.id} value={String(account.id)}>{account.bankName} — {account.accountType ? account.accountType.charAt(0).toUpperCase() + account.accountType.slice(1) : "Account"} ending in {account.lastFour}</SelectItem>)}</SelectContent>
                 </Select>
-              ) : <NeuNotice severity="ack" className="mt-1 text-sm">No bank accounts on file — <a className="font-semibold underline" href={`/vault?clientId=${carrierId}`}>add in carrier Vault</a></NeuNotice>}
+              ) : <NeuNotice severity="ack" className="mt-1 text-sm">No bank accounts on file — <StaffLink className="font-semibold underline" href={`/vault?clientId=${carrierId}`}>add in carrier Vault</StaffLink></NeuNotice>}
             </div>}
           </div>
           {editOpen && <EntityNotes key={`edit-invoice:${invoiceId}`} entityType="invoice" entityId={invoiceId} />}

@@ -423,6 +423,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
                       key={item.name}
                       type="button"
                       onClick={() => navigateTo(item.href)}
+                      data-nav-href={item.href}
                       onPointerEnter={() => preloadPage(item.href)}
                       onPointerDown={() => preloadPage(item.href)}
                       onFocus={() => preloadPage(item.href)}

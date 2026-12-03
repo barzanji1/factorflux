@@ -149,7 +149,13 @@ export default function CarrierOnboarding() {
     } catch (error: any) { toast({ title: "Unable to save carrier", description: error.message, variant: "destructive" }); }
   };
 
-  if (editing && isLoading) return <AppShell title="Carrier onboarding" group="Operations"><div className="animate-pulse space-y-4"><div className="h-16 rounded-2xl bg-[#d2d2d2]" /><div className="h-80 rounded-2xl bg-[#d2d2d2]" /></div></AppShell>;
+  if (editing && isLoading) return <AppShell title="Edit carrier" group="Operations">
+    <section className="space-y-4" aria-busy="true">
+      <Button variant="outline" onClick={() => navigate("/clients")}>Back to carriers</Button>
+      <h1 className="text-xl font-semibold text-foreground">Edit carrier</h1>
+      <p role="status" className="text-sm text-muted-foreground">Fetching carrier details…</p>
+    </section>
+  </AppShell>;
   return <AppShell title={editing ? "Edit carrier" : "New carrier onboarding"} subtitle="Structured intake · sensitive data protected" group="Operations">
     <div className="ff-admin-page mx-auto max-w-[1500px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#c9c9c9] pb-4">
