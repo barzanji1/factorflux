@@ -13,7 +13,20 @@ const wrap = (fn: (req: any, res: any) => Promise<unknown>): RequestHandler => a
     if (error instanceof z.ZodError) { res.status(400).json({ message: error.issues[0]?.message || "Invalid ticket data." }); return; }
     if (error instanceof TicketError) { res.status(error.status).json({ message: error.message }); return; }
     if (error instanceof multer.MulterError) { res.status(400).json({ message: "Upload one PDF, JPEG, or PNG up to 15 MB." }); return; }
-    console.error("[serviceTickets] Request failed:", error instanceof Error ? error.name : "UnknownError");
+    const databaseError = error as { code?: unknown; message?: unknown };
+    const code = typeof databaseError.code === "string" && /^[A-Z0-9]{5}$/.test(databaseError.code)
+      ? databaseError.code : "UNKNOWN";
+    // Preserve actionable SQLSTATE without logging SQL text, ticket data, or
+    // provider errors. Do not pretend an uninstalled workflow is an empty list.
+    console.error("[serviceTickets] Request failed:", JSON.stringify({ code }));
+    if (code === "42P01" && typeof databaseError.message === "string"
+      && /relation "(?:public\.)?service_ticket(?:s|_assignments|_status_history|_email_outbox)" does not exist/.test(databaseError.message)) {
+      res.setHeader("Retry-After", "60");
+      res.setHeader("Cache-Control", "no-store");
+      res.status(503).json({ code: "SERVICE_TICKETS_SCHEMA_MISSING",
+        message: "Service Tickets is unavailable because its database migration has not been installed. Contact an administrator." });
+      return;
+    }
     res.status(500).json({ message: "Unable to complete the service ticket request." });
   }
 };

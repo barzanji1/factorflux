@@ -14,11 +14,17 @@ const browser = spawn("/repl/tools/bin/chromium", [
 ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let buffer = "", sequence = 0, session, current, traceDone, tracing = false;
 const pending = new Map(), requests = new Map(), network = [], journeys = [], files = [];
+const documentNavigations = [];
+const watchdog = setTimeout(async () => {
+  await save().catch(() => {});
+  browser.kill("SIGKILL");
+  process.exit(1);
+}, 120000);
 function send(method, params = {}, scoped = true) {
   return new Promise((resolve, reject) => {
     const id = ++sequence, timer = setTimeout(() => {
       pending.delete(id); reject(new Error(`CDP timeout: ${method}`));
-    }, 65000);
+    }, 15000);
     pending.set(id, { resolve, reject, timer });
     browser.stdio[3].write(JSON.stringify({ id, method, params, ...(scoped && session ? { sessionId: session } : {}) }) + "\0");
   });
@@ -29,6 +35,10 @@ browser.stdio[4].on("data", chunk => {
   while ((boundary = buffer.indexOf("\0")) >= 0) {
     const m = JSON.parse(buffer.slice(0, boundary)); buffer = buffer.slice(boundary + 1);
     const p = m.params;
+    if (m.method === "Page.frameNavigated" && !p.frame.parentId) {
+      const url = new URL(p.frame.url);
+      documentNavigations.push({ at: Date.now(), path: url.pathname, journey: current?.path });
+    }
     if (m.method === "Network.requestWillBeSent" && p.request.url.startsWith(origin)) {
       const path = new URL(p.request.url).pathname;
       requests.set(p.requestId, { path, method: p.request.method, type: p.type, start: p.timestamp, journey: current?.path });
@@ -66,7 +76,7 @@ browser.stdio[4].on("data", chunk => {
   }
 });
 async function evaluate(expression) {
-  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, timeout: 20000 });
+  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, timeout: 5000 });
   if (r.exceptionDetails) throw new Error("Browser evaluation failed");
   return r.result.value;
 }
@@ -87,7 +97,8 @@ async function save() {
     averageMs: Math.round(times.reduce((a, b) => a + b, 0) / times.length),
   })).sort((a, b) => b.maxMs - a.maxMs);
   await writeFile(`${output}/report.json`, JSON.stringify({ origin, capturedAt: new Date().toISOString(),
-    top10: ranked.slice(0, 10), journeys, network }, null, 2));
+    legacySurfaceScan: process.env.PERF_LIGHT !== "1",
+    top10: ranked.slice(0, 10), journeys, network, documentNavigations }, null, 2));
   return ranked.slice(0, 10);
 }
 async function stopTrace() {
@@ -142,24 +153,38 @@ try {
   await send("Tracing.start", { categories: "devtools.timeline,blink.user_timing,disabled-by-default-devtools.screenshot",
     transferMode: "ReturnAsStream" }, false);
   tracing = true;
-  const actions = [...paths, "/invoices", "/brokers", "/invoices"].map(path => ({ path, action: "sidebar" }));
-  actions.push({ path: "/brokers", action: "back" }, { path: "/invoices", action: "forward" });
+  const actions = process.env.PERF_ACTIONS ? JSON.parse(process.env.PERF_ACTIONS)
+    : [...paths, "/invoices", "/brokers", "/invoices"].map(path => ({ path, action: "sidebar" }));
+  if (!process.env.PERF_ACTIONS) actions.push({ path: "/brokers", action: "back" }, { path: "/invoices", action: "forward" });
   for (const [index, { path, action }] of actions.entries()) {
+    if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")
+      || !["sidebar", "link", "internal-back", "back", "forward"].includes(action)) throw Error("Invalid diagnostic action");
     current = { index, path, action, started: Date.now(), lastApiFinish: Date.now(), lastFrame: 0, frames: 0, screenshots: [] };
     const startIndex = network.length;
     await evaluate(`(()=>{
       const shell=document.querySelector('.ff-financial-dashboard-shell'),rail=document.querySelector('aside'),header=document.querySelector('header');
       const begin=performance.now(),samples=[],removals={shell:0,rail:0,header:0};
       const observer=new MutationObserver(rs=>{for(const r of rs)for(const n of r.removedNodes)for(const [k,e]of Object.entries({shell,rail,header}))if(e&&(n===e||n.nodeType===1&&n.contains(e)))removals[k]++});
-      observer.observe(document.body,{subtree:true,childList:true});
-      window.__backendProfile={samples,removals,observer,begin};
+      const light=${process.env.PERF_LIGHT === "1"};
+      if(light){for(const parent of new Set([shell?.parentNode,rail?.parentNode,header?.parentNode]))if(parent)observer.observe(parent,{childList:true})}
+      else observer.observe(document.body,{subtree:true,childList:true});
+      window.__backendProfile={samples,removals,observer,begin,lastSample:0};
       function sample(){const s=window.__backendProfile;if(s.stopped)return;const main=document.querySelector('main');
-        const pale=Array.from(main?.querySelectorAll('section,article,[data-ff-surface],.ff-card,[class*="bg-white"]')||[]).filter(e=>{const r=e.getBoundingClientRect(),v=getComputedStyle(e).backgroundColor.match(/[\\d.]+/g)?.map(Number);return r.width*r.height>5000&&r.top<innerHeight&&r.bottom>0&&v?.slice(0,3).every(n=>n>175)&&(v.length<4||v[3]>.8)}).map(e=>({tag:e.tagName,class:e.className,color:getComputedStyle(e).backgroundColor}));
+        if(light&&performance.now()-s.lastSample<80){requestAnimationFrame(sample);return}s.lastSample=performance.now();
+        const pale=light?[]:Array.from(main?.querySelectorAll('section,article,[data-ff-surface],.ff-card,[class*="bg-white"]')||[]).filter(e=>{const r=e.getBoundingClientRect(),v=getComputedStyle(e).backgroundColor.match(/[\\d.]+/g)?.map(Number);return r.width*r.height>5000&&r.top<innerHeight&&r.bottom>0&&v?.slice(0,3).every(n=>n>175)&&(v.length<4||v[3]>.8)}).map(e=>({tag:e.tagName,class:e.className,color:getComputedStyle(e).backgroundColor}));
         samples.push({ms:Math.round(performance.now()-begin),path:location.pathname,heading:main?.querySelector('h1,h2')?.textContent,theme:document.documentElement.dataset.theme,loading:!!document.querySelector('[data-route-loading],.ff-startup-splash'),pale});
         requestAnimationFrame(sample)}requestAnimationFrame(sample);
       const action=${JSON.stringify(action)};
       if(action==='back')history.back();
       else if(action==='forward')history.forward();
+      else if(action==='link'){
+        const link=Array.from(document.querySelectorAll('main a[href],main [data-nav-href]')).find(e=>new URL(e.getAttribute('data-nav-href')||e.href,location.origin).pathname===${JSON.stringify(path)});
+        if(!link)throw Error('Record link missing');link.click();
+      }
+      else if(action==='internal-back'){
+        const button=Array.from(document.querySelectorAll('main button')).find(e=>e.textContent.trim()==='Back to Invoices');
+        if(!button)throw Error('Internal back button missing');button.click();
+      }
       else {
         const link=Array.from(document.querySelectorAll('aside button[aria-label]')).find(e=>e.getAttribute('aria-label')===${JSON.stringify(mapping.find(m => m.path === path)?.label)});
         if(link)link.click();else throw Error('Sidebar link missing');
@@ -193,9 +218,11 @@ try {
   }, null, 2));
   throw error;
 } finally {
-  await stopTrace().catch(() => {});
+  await Promise.race([stopTrace().catch(() => {}), sleep(5000)]);
   await Promise.all(files);
   await send("Browser.close", {}, false).catch(() => {});
   browser.kill();
+  clearTimeout(watchdog);
+  for (const item of pending.values()) clearTimeout(item.timer);
   await rm(profile, { recursive: true, force: true });
 }

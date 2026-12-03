@@ -428,3 +428,17 @@ mtime_ms = 1796317322290
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f2451899-5376-43b6-8dee-7dd32a49f7c2/0d1a457f-f898-4646-a39e-79c5b0ec74bb"
 storage_version_token = "1796317332038761"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "hKl5tX4FfYBfFNY7i5esH"
+uri = "file://docs/production-incident-phase2-2026-12-03.md"
+type = "text"
+title = "FactorFlux P0 — Phase 2 production report"
+description = "Confirmed repairs, production timings, integrity findings, remaining test failures, and controlled deployment/rollback gates. Incident remains open."
+logical_id = "d837d8f9-f098-4436-b1bb-56d5c6723409"
+content_hash = "sha256:1616220780b6c597f0006f960a97817e892641f790fde0f3fd7bc7053c2e1579"
+size = 18539
+mtime_ms = 1796319487361
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d837d8f9-f098-4436-b1bb-56d5c6723409/663bf936-70fe-40be-b039-042979c8796f"
+storage_version_token = "1796319616649735"
+content_type = "text/markdown"

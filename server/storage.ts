@@ -2,6 +2,7 @@ import { refreshInvoiceDocumentRequirements } from "./services/invoiceDocumentWo
 import { releaseHeldInvoice } from "./services/invoiceCreationHold";
 import { createStaffAgent, findStaffByEmail } from "./services/staffAccounts";
 import { normalizeStaffEmail } from "../shared/staff-auth";
+import { latestBrokerAuthorityQuery, latestCarrierAuthorityQuery } from "./services/authorityLatest";
 import {
   users,
   clients,
@@ -1803,15 +1804,8 @@ export class DatabaseStorage implements IStorage {
   async getLatestAuthorityChecks(): Promise<AuthorityCheckSnapshot[]> {
     // Return the most recent check per entity (entityType + entityId)
     const [rows, carrierRows] = await Promise.all([
-      db
-        .select()
-        .from(brokerAuthorityChecks)
-        .orderBy(desc(brokerAuthorityChecks.checkedAt)),
-      db
-        .select({ check: carrierAuthorityChecks, entityName: clients.name })
-        .from(carrierAuthorityChecks)
-        .leftJoin(clients, eq(carrierAuthorityChecks.carrierId, clients.id))
-        .orderBy(desc(carrierAuthorityChecks.checkedAt)),
+      latestBrokerAuthorityQuery(),
+      latestCarrierAuthorityQuery(),
     ]);
 
     const snapshots: AuthorityCheckSnapshot[] = [

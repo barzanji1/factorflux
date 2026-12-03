@@ -27,6 +27,8 @@ const url = `postgresql://incident_test@127.0.0.1:${port}/postgres`;
 Object.assign(env, {
   DATABASE_URL: url, NEON_DATABASE_URL: url, RAILWAY_DATABASE_URL: url,
   SESSION_SECRET: "isolated-test-only",
+  // Classifier unit tests replace fetch; this is not a real provider key.
+  ANTHROPIC_API_KEY: "isolated-test-fixture-not-a-credential",
 });
 delete env.RAILWAY_DATABASE_PUBLIC_ENDPOINT;
 const command = (name, args) => execFileSync(name, args, {
@@ -48,20 +50,32 @@ try {
   // This normalization is confined to disposable test setup.
   await client.query(exported.slice(offset)
     .replace(/CREATE (UNIQUE )?INDEX "/g, "CREATE $1INDEX IF NOT EXISTS \""));
+  // Exercise the actual pending production migration against fresh empty
+  // tables, not just Drizzle's tables-only approximation of its constraints.
+  await client.query("DROP TABLE service_ticket_email_outbox,service_ticket_status_history,service_tickets,service_ticket_assignments CASCADE");
+  await client.query(await readFile(resolve(source, "migrations/0063_service_tickets.sql"), "utf8"));
+  const ticketTriggers = await client.query(`SELECT count(*)::int AS n FROM pg_trigger g
+    JOIN pg_class t ON t.oid=g.tgrelid WHERE t.relname IN ('service_tickets','service_ticket_status_history') AND NOT g.tgisinternal`);
+  if (ticketTriggers.rows[0].n !== 3) throw new Error("Service Tickets migration trigger validation failed");
   for (const file of ["0023_funding_receipts.sql", "0056_contractor_payroll.sql",
-    "0059_broker_activity_atomic_capture.sql", "0063_service_tickets.sql"]) {
+    "0059_broker_activity_atomic_capture.sql"]) {
     const text = await readFile(resolve(source, "migrations", file), "utf8");
     const functions = [...text.matchAll(/CREATE (?:OR REPLACE )?FUNCTION[\s\S]*?\$(\w*)\$[\s\S]*?\$\1\$\s*;/g)].map(m => m[0]);
-    const triggers = [...text.matchAll(/CREATE (?:CONSTRAINT )?TRIGGER[\s\S]*?EXECUTE (?:FUNCTION|PROCEDURE)[\s\S]*?;/g)].map(m => m[0]);
+    const triggers = [...text.matchAll(/CREATE (?:OR REPLACE )?(?:CONSTRAINT )?TRIGGER[\s\S]*?EXECUTE (?:FUNCTION|PROCEDURE)[\s\S]*?;/g)].map(m => m[0]);
     for (const sql of [...functions, ...triggers]) await client.query(sql);
   }
   await client.query(`INSERT INTO users(id,email,first_name,role,status,is_test_account) VALUES
     ('isolated-admin','admin@example.invalid','Isolated','admin','active',true),
     ('isolated-employee','employee@example.invalid','Isolated','employee','active',true)`);
   await client.query("INSERT INTO chat_channels(name,type) VALUES('general','channel'),('operations','channel')");
+  await client.query("INSERT INTO clients(name,status) VALUES('Isolated Test Carrier','active')");
+  await client.query("INSERT INTO broker_confirmation_settings(id,public_base_url) VALUES(1,'https://example.invalid') ON CONFLICT DO NOTHING");
+  await client.query("INSERT INTO broker_collection_settings(id) VALUES(1) ON CONFLICT DO NOTHING");
+  await client.query("INSERT INTO email_broadcast_dispatch(id) VALUES(1) ON CONFLICT DO NOTHING");
+  console.log(JSON.stringify({ serviceTicketsMigrationValidated: true, ticketTriggers: ticketTriggers.rows[0].n }));
   await client.end();
   client = null;
-  const tests = command("find", ["server", "client", "shared", "scripts", "-type", "f",
+  const tests = process.env.TEST_FILES?.split(",") || command("find", ["server", "client", "shared", "scripts", "-type", "f",
     "(", "-name", "*.test.ts", "-o", "-name", "*.test.tsx", "-o", "-name", "*.spec.ts", ")"])
     .toString().trim().split("\n").sort();
   const fd = openSync(`${output}/${label}.log`, "w");

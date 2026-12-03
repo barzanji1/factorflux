@@ -175,3 +175,30 @@ test("HTTP ticket routes reject unauthenticated and cross-origin writes; assignm
     assert.equal((await fetch(`${url}/7/decision`, { method: "POST", headers: { "X-Test-Role": "employee", Origin: "https://evil.test", "Content-Type": "application/json" }, body: '{"action":"process"}' })).status, 403);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+test("missing ticket schema fails explicitly without leaking database errors", async () => {
+  const app = express();
+  registerServiceTicketRoutes(app, "/api/service-tickets", (req: any, _res, next) => {
+    req.user = { id: "isolated", role: "admin" }; next();
+  }, () => staff, "staff");
+  const query = mock.method(pool, "query", async () => {
+    throw Object.assign(new Error('relation "service_tickets" does not exist'), { code: "42P01" });
+  });
+  const logs: unknown[][] = [];
+  const logging = mock.method(console, "error", (...args) => { logs.push(args); });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    if (!server.listening) await new Promise<void>(resolve => server.once("listening", resolve));
+    const address = server.address() as import("node:net").AddressInfo;
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/service-tickets`);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = await response.json();
+    assert.equal(body.code, "SERVICE_TICKETS_SCHEMA_MISSING");
+    assert(!JSON.stringify(body).includes('relation "'));
+    assert(JSON.stringify(logs).includes("42P01"));
+    assert(!JSON.stringify(logs).includes("does not exist"));
+  } finally {
+    query.mock.restore(); logging.mock.restore();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

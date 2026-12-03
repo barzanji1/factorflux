@@ -61,6 +61,16 @@ Legacy database constraints can be stricter than the current Drizzle insert type
 
 **How to apply:** Inspect actual required columns when seeding new fixture types and follow the existing validated create shape. Do not loosen database constraints merely to make fixtures pass.
 
+PostgreSQL catalog arrays should cast identifier elements to `text` before
+aggregating them for Node metadata audits.
+
+**Why:** Catalog `name[]` results can arrive through `pg` as an unparsed string,
+not a JavaScript array. Treating them as arrays can invalidate an otherwise
+read-only integrity audit.
+
+**How to apply:** Use `attname::text` inside array constructors/aggregations and
+validate result types before comparing composite keys or foreign-key columns.
+
 Historical credential verification requires an actual private comparison, not just delivery status or a correctly shaped password hash.
 
 **Why:** Original encrypted mail can be unreadable from the workspace even while production account metadata and delivered-email records are available.

@@ -1,5 +1,11 @@
 # FactorFlux production backend incident — investigation in progress
 
+> **Historical Phase 1 report.** The canonical current status, subsequent approved
+> Service Tickets migration, new integrity findings, and deployment gates are in
+> [the Phase 2 report](production-incident-phase2-2026-12-03.md).
+> The measurements below describe their stated historical windows; they are not
+> claims that the later Service Tickets failure still persists.
+
 ## Status
 
 **Incident not resolved. The approved production membership repair committed successfully.
