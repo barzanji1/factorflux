@@ -31,6 +31,8 @@ export default defineConfig({
   },
   root: path.resolve(import.meta.dirname, "client"),
   build: {
+    // Preserve Vite 5's browser support instead of adopting newer defaults.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
   },
