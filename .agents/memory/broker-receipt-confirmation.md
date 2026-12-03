@@ -45,6 +45,16 @@ The manual Paid action is a collections stop marker, not evidence of cash postin
 
 **How to apply:** Clearly explain the distinction in the UI. Future reconciliation should invoke the same stop boundary only after independently validating payment.
 
+Collections constraint recovery must not automatically resume live customer mail.
+
+**Why:** Provider acceptance is external to the database transaction. A failed
+event write can leave delivery uncertain even when the database rolled back;
+restoring database keys alone is not proof that retrying is safe.
+
+**How to apply:** Pause/drain all writer hosts before a separately approved repair,
+preserve every canonical workflow record, reconcile uncertain provider
+acceptances, and explicitly review scheduler ownership and due sends before resuming.
+
 Label an unsent broker confirmation action “Send”; use “Resend” only after a send is recorded. Determine availability separately from that label.
 
 **Why:** The user explicitly requested “Send” for the Pending / Not sent state, rather than “Resend unavailable.” Lack of a previous send is not itself a reason to prohibit the first send.

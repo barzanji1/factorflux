@@ -442,3 +442,17 @@ mtime_ms = 1796319487361
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d837d8f9-f098-4436-b1bb-56d5c6723409/663bf936-70fe-40be-b039-042979c8796f"
 storage_version_token = "1796319616649735"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "nan_U1KWW8t1Ev7T9kuz_"
+uri = "file://docs/reviews/collections-repair-review.md"
+type = "text"
+title = "Collections repair — SQL review package"
+description = "Exact scope, rollback-only safeguards, worker/email recovery prerequisites, and 16 passing isolated PostgreSQL tests. Production execution is not approved."
+logical_id = "57b24c0c-a115-409f-84d4-494a12480b06"
+content_hash = "sha256:fefe30f0c9851b1489ca2271fe12906c40eb56f49e74a835391664a2e615ae3c"
+size = 7804
+mtime_ms = 1796320553989
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/57b24c0c-a115-409f-84d4-494a12480b06/eda463b8-302f-4e6f-8398-0b89ddcaf21a"
+storage_version_token = "1796320579163954"
+content_type = "text/markdown"
