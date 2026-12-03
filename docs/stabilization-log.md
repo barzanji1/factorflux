@@ -11,13 +11,13 @@ test records. Publishing requires the workspace Publish action.
 
 | Phase | Status |
 |---|---|
-| 1. Collections repair | Database repair committed/verified; live mail stays off pending two unresolved provider outcomes |
-| 2. Missing primary keys | Not started; gated by complete Phase 1 verification |
+| 1. Collections repair | Closed by user; collections resumed; two email outcomes assigned to external manual review |
+| 2. Missing primary keys | Complete: 16 per-table repairs committed; all original 19 tables verified keyed on production |
 | 3. Backend performance | Not started; existing prepared code remains unpublished |
 | 4. Test cleanup | Not started; full suite must reach zero failures |
 
-Existing migration `0064_chat_membership_key.sql` is retained. New changes start
-at the next unused number, `0065`; do not overwrite existing history.
+Existing migration `0064_chat_membership_key.sql` is retained. This stabilization
+used `0065`–`0083`; the next unused number is `0084`. Do not overwrite history.
 The original 19 missing-PK tables include the three collections tables. After
 Phase 1, re-audit those 19 and repair only the remaining affected tables, each
 in its own transaction/migration.
@@ -141,7 +141,7 @@ Execution receipt, migration digests, count receipts and post-commit evidence:
 The local tests ran on PostgreSQL 16; production verification used actual
 Railway PostgreSQL, not the development database.
 
-## Remaining Phase 1 gate — uncertain delivery reconciliation
+## Historical Phase 1 gate — subsequently assigned to manual review by user
 
 At 18:46:26 UTC the three flagged attempts were classified without exposing
 recipients, payloads, bearer/idempotency keys or provider IDs:
@@ -166,8 +166,9 @@ confirmed `https://resend.com/login` still showed the logged-out login form
 (screenshot `becm6j`); no replacement session or further handoff was opened.
 No customer messages were inspected, no provider outcomes were reconciled,
 and no production changes or email resumption occurred during that follow-up.
-Until reconciliation is complete **collections remain globally disabled and
-Phases 2–4 have not started**.
+At that stop point collections were globally disabled and Phases 2–4 had not
+started. The user's later explicit closure/resumption instruction below
+supersedes this gate; the provider outcomes have not been represented as resolved.
 
 ## Post-repair production verification and current stop point
 
@@ -191,7 +192,155 @@ Phases 2–4 have not started**.
   remain pending rather than being represented as passed.
 
 Latest evidence: `generated-artifacts/stabilization/phase1-final-verification.json`.
-**Incident remains open. Next required input: read access to Resend delivery
-receipts, either through the existing connection with appropriate permissions
-or a newly authorized secure sign-in. No live-mail resumption is authorized
-by the successful database repair alone.**
+The incident remained open at that stop point. Resumption required separate
+user authorization, subsequently provided below; the database repair itself
+was not treated as automatic permission to resume.
+
+## User closed Phase 1 and authorized Phase 2
+
+The user explicitly closed Phase 1, assigned the two uncertain email outcomes
+to manual verification outside this workflow, instructed immediate collections
+resumption, and authorized restoring the original audit's missing primary keys.
+This is a specific operational authorization, not a claim that delivery was
+reconciled or that uncertain emails may be manually retried by this workflow.
+
+### 0067 — authorized collections resume
+
+Committed **20:02:23.483 UTC**, **33 ms**.
+`migrations/0067_collections_authorized_resume.sql` verified all three restored
+keys and the exact valid/ready event-step index, acquired the worker mutex,
+and changed only `settings.enabled` from false to true. All other settings
+values stayed unchanged. Fresh production reads confirmed enabled/live and
+one settings record. No email was manually sent or retried by this operation.
+
+Evidence: `generated-artifacts/stabilization/phase2/collections-resume-receipt.json`.
+The expanded collections SQL suite passed **20/20** tests, including missing
+authorization/key rejection and exact preservation of non-enabled fields.
+
+### Phase 2 preflight and repair design
+
+The fresh actual Railway read-only audit completed **713 scans**, zero incomplete
+scans, zero detected orphaned relationships, and confirmed **16** tables still
+missing primary keys. The three collections tables from the original list of
+19 already have correct keys and will not be re-repaired.
+
+The previously accepted provider recovery point remains listed, kept until
+deleted, without an expiry; no newer backup is listed. Prior Phase 1 UI evidence
+confirmed its Restore action. No restore test, new backup or stronger recovery
+status is claimed.
+
+Numbered changes `0068`–`0083` each target exactly one remaining table.
+Run only through `scripts/run-primary-key-repairs.ts`; these manual controlled
+migrations intentionally reject execution without the runner's transaction,
+exclusive lock, reviewed context and temporary canonical snapshot.
+They are not connected to startup, build, publishing or an API endpoint.
+
+For each table, the shared runner rejects unexpected relation kinds, row
+security, inheritance, triggers/rules, incoming references, occupied names,
+conflicting values, changed deletion counts or unsafe sequence state. It uses
+NOWAIT locking rather than queuing an exclusive lock, caps statement/total
+maintenance time, limits working memory, and commits only after:
+
+1. Every canonical full-row JSONB value is preserved in both directions.
+2. The exact reviewed count of identical physical copies was removed.
+3. The correct validated primary key and valid/ready backing index exist.
+4. All other columns, types, defaults, identity definitions, constraints and
+   indexes match their pre-transaction metadata.
+5. Sequence state/configuration is unchanged.
+
+`broker_confirmation_settings.id` intentionally defaults to the singleton
+constant `1`, not a sequence; this existing definition is checked and retained.
+`client_vault.id` uses an existing identity sequence, which is also retained.
+No new foreign keys or unrelated unique constraints are included in this scope.
+
+The new suite passed **30/30** tests, exercising every numbered migration,
+the actual reviewed duplicate counts (including the two large history tables),
+canonical preservation, duplicate rejection, safe reruns, and rollback on
+conflicting data, unexpected metadata, lock contention or injected corruption.
+Evidence: `generated-artifacts/stabilization/phase2/primary-key-tests.log`.
+### Phase 2 production commits and final verification
+
+All **16** remaining repairs committed independently between
+**20:15:43.032 and 20:15:58.953 UTC**. Every transaction passed its full
+canonical, metadata, key/index and sequence validations before COMMIT.
+Exactly **133,997 redundant physical copies** were removed; no canonical
+record was discarded or merged. New legitimate rows accumulated since the
+earlier audit were retained, rather than forcing the tables back to old totals.
+
+| Migration | Table | Before | After | Redundant copies | Elapsed ms |
+|---|---|---:|---:|---:|---:|
+| 0068 | activities | 158 | 79 | 79 | 646 |
+| 0069 | ai_chat_logs | 2 | 1 | 1 | 615 |
+| 0070 | broker_authority_alerts | 3,075 | 1,827 | 1,248 | 678 |
+| 0071 | broker_authority_checks | 68,167 | 35,340 | 32,827 | 3,175 |
+| 0072 | broker_branches | 8 | 4 | 4 | 633 |
+| 0073 | broker_confirmation_settings | 2 | 1 | 1 | 551 |
+| 0074 | broker_credit_scores | 208,089 | 108,411 | 99,678 | 4,389 |
+| 0075 | broker_follow_up_reminders | 16 | 8 | 8 | 648 |
+| 0076 | broker_follow_up_templates | 8 | 4 | 4 | 622 |
+| 0077 | broker_follow_ups | 2 | 1 | 1 | 615 |
+| 0078 | chat_channels | 6 | 3 | 3 | 633 |
+| 0079 | chat_messages | 14 | 7 | 7 | 636 |
+| 0080 | client_email_logs | 10 | 5 | 5 | 619 |
+| 0081 | client_vault | 2 | 1 | 1 | 612 |
+| 0082 | compliance_integration_runs | 142 | 74 | 68 | 823 |
+| 0083 | doc_extraction_jobs | 124 | 62 | 62 | 623 |
+
+The independent post-repair Railway audit finished at **20:17:28.593 UTC**:
+
+- **131** actual public tables audited.
+- **Zero** tables without a primary key.
+- All **19** originally identified tables now have their expected validated
+  keys: three from Phase 1, sixteen from Phase 2.
+- **Zero** duplicate groups among audited identity/declared unique keys.
+- **Zero** detected orphaned relationships.
+- **711** read-only verification scans; **zero** incomplete scans.
+- Previously repaired chat memberships remained **14 rows / 14 real pairs**
+  with their correct composite primary key.
+
+Fresh runtime read at **20:18:46 UTC** reconfirmed collections enabled/live,
+one settings row, and zero database lock waiters. Existing schedulers use their
+normal cadence; no forced email batch was invoked. That snapshot had one active
+verification connection, five idle connections, and one idle-in-transaction
+connection; it is not a connection-pool congestion benchmark.
+
+No application source, frontend/CSS, financial calculations, column types,
+defaults, sequence values, foreign keys or unrelated unique constraints were
+changed. Chat/message tables lost only identical copies, not genuine history.
+No release was published.
+
+### Remaining scope and verification limits
+
+The **88** previously recorded non-primary-key drift entries are unchanged:
+61 missing declared foreign keys, 17 missing named indexes, three missing
+declared unique constraints, six extra columns and one extra table.
+Named-index drift does not necessarily mean equivalent index coverage is
+absent. These were not silently changed under primary-key-only authorization.
+
+The **30/30** new repair tests and **20/20** collections SQL tests passed.
+Strict TypeScript checking of the changed repair tools/tests and whitespace
+checks passed. Tests used disposable local PostgreSQL; final integrity checks
+used the actual Railway production database.
+The full application test suite and production API latency measurements have
+not been represented as passing: Phases 3 and 4 remain pending.
+
+The public production login page rendered after all repairs. Signed-in
+production pages were not browser-verified. The development Preview workflow
+was already failed before the key repair; one restart briefly served requests
+but it failed again. Its logs contain React hook/Fragment metadata warnings,
+without an established process-exit cause. No frontend changes or repeated
+restarts were used to mask that separate issue.
+
+Validation failure before a per-table COMMIT rolls that table back. All actual
+commits passed. Any future rollback/recovery must be separately reviewed; do
+not automatically drop the restored keys, reintroduce duplicates or restore
+an older whole-database backup over newer legitimate financial records.
+
+Evidence under `generated-artifacts/stabilization/phase2/`:
+- `before/integrity-audit.json` and `after/integrity-audit.json`
+- Individual numbered migration receipts and `repair-receipts.json`
+- `sequence-preflight.json` and `final-verification-summary.json`
+- `final-runtime-state.json`, `primary-key-tests.log`, `resume-sql-tests.log`
+
+**Phase 2 is complete for the authorized primary-key scope. The broader
+production incident is not declared resolved.**

@@ -11,6 +11,7 @@ const review = await readFile("docs/reviews/collections-repair.review.sql", "utf
 const originalMigration = await readFile("migrations/0040_broker_collections.sql", "utf8");
 const pauseMigration = await readFile("migrations/0065_collections_stabilization_pause.sql", "utf8");
 const controlledRepair = await readFile("migrations/0066_collections_integrity_repair.sql", "utf8");
+const resumeMigration = await readFile("migrations/0067_collections_authorized_resume.sql", "utf8");
 const ending = /ROLLBACK; -- REVIEW-ONLY:[^\n]*\s*$/;
 assert(ending.test(review), "The distributable must end in ROLLBACK.");
 const disabledGuard = `  IF EXISTS (SELECT 1 FROM public.broker_collection_settings WHERE enabled IS DISTINCT FROM false) THEN
@@ -57,7 +58,7 @@ after(async () => {
 
 async function fixture() {
   await client.query("ROLLBACK");
-  await client.query("SET search_path=public; SET factorflux.reviewed_collections_repair = ''; SET factorflux.stabilization_pause_approved = ''");
+  await client.query("SET search_path=public; SET factorflux.reviewed_collections_repair = ''; SET factorflux.stabilization_pause_approved = ''; SET factorflux.collections_resume_approved = ''");
   await client.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
   await client.query("CREATE TABLE users(id varchar PRIMARY KEY); CREATE TABLE invoices(id integer PRIMARY KEY)");
   await client.query(originalMigration);
@@ -105,6 +106,19 @@ async function rejectWithoutChanges(pattern: RegExp, script = localCommitVariant
 }
 
 describe("review-only collections repair", { concurrency: false }, () => {
+  test("authorized resume requires restored keys and changes only enabled", async () => {
+    await fixture();
+    await rejectWithoutChanges(/Explicit authorization to resume/,resumeMigration);
+    await client.query("SET factorflux.collections_resume_approved='phase1-closed-manual-provider-review'");
+    await rejectWithoutChanges(/Required collections primary key not restored/,resumeMigration);
+    await acknowledge();
+    await client.query(controlledRepair);
+    const before = await state();
+    await client.query(resumeMigration);
+    const after = await state();
+    assert.deepEqual(after,{...before,rows:{...before.rows,
+      broker_collection_settings:(before.rows.broker_collection_settings as any[]).map(r=>({payload:{...r.payload,enabled:true}}))}});
+  });
   test("stabilization pause requires authorization and preserves every non-enabled value", async () => {
     await fixture();
     await client.query("UPDATE broker_collection_settings SET enabled=true");

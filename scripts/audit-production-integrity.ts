@@ -9,7 +9,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 const config = databaseConfig();
 if (process.env.NODE_ENV !== "production" || config.source !== "RAILWAY_DATABASE_URL")
   throw new Error("This audit requires the explicit Railway production source.");
-const output = "generated-artifacts/backend-incident/phase2";
+const output = process.argv[2] ?? "generated-artifacts/backend-incident/phase2";
+if (!/^generated-artifacts\/[A-Za-z0-9_/-]+$/.test(output))
+  throw new Error("Audit output must remain within generated-artifacts.");
 await mkdir(output, { recursive: true });
 const quote = (s: string) => {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(s)) throw new Error("Unsupported metadata identifier");
