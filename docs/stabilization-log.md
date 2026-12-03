@@ -160,6 +160,12 @@ The API connector cannot read provider receipts. Read-only provider-UI access
 requires a separate Resend sign-in. The bounded sign-in handoff timed out;
 successful Resend authentication/read access has not been established. Do not
 automatically reopen a timed-out handoff or treat it as permission to continue.
+The user then explicitly selected secure sign-in again. That newly authorized
+handoff also timed out. A subsequent read-only observation of the existing tab
+confirmed `https://resend.com/login` still showed the logged-out login form
+(screenshot `becm6j`); no replacement session or further handoff was opened.
+No customer messages were inspected, no provider outcomes were reconciled,
+and no production changes or email resumption occurred during that follow-up.
 Until reconciliation is complete **collections remain globally disabled and
 Phases 2–4 have not started**.
 
