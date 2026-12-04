@@ -21,11 +21,17 @@ Use actual FactorFlux data, never fabricated metrics.
 
 **How to apply:** Source every KPI, chart, gauge, and comparison from authorized real data and existing financial calculations. Missing or unavailable data must remain an explicit empty/unavailable state rather than sample values or a fabricated zero.
 
-The Arctic Glass prototype is an explicit Agent Dashboard-only exception, not a new shared BackOffice or login theme. Preserve the dashboard layout, KPI carousel, chart/data behavior and financial functionality; do not spread its material to other routes without approval.
+Arctic Glass is the exclusive signature design of the Agent Dashboard, not a shared BackOffice or login theme. Preserve its frosted appearance, metallic edges, dimensional surfaces and teal reflections while prioritizing rendering performance. Keep operational pages lightweight and responsive; do not extend the full glass treatment to other pages.
 
-**Why:** The user explicitly requested the supplied frosted-glass reference only for the Agent Dashboard and required a checkpoint and a rendering benchmark.
+**Why:** The user explicitly confirmed retaining Arctic Glass as the Agent Dashboard's exclusive signature design after reviewing the optimization and its measured trade-offs.
 
-**How to apply:** Keep presentation local, verify neighboring pages after in-app navigation, and disclose any measured rendering trade-off rather than assuming glass has no cost.
+**How to apply:** Keep presentation local, preserve all existing functionality, layouts, authentication and financial logic, verify neighboring pages after in-app navigation, and disclose measured rendering trade-offs rather than assuming glass has no cost.
+
+For the Arctic Glass dashboard, prioritize rendering speed without reverting to the flat design. Simulate frost with static translucent gradients, thin metallic edges, inset highlights and teal reflections; avoid backdrop filters and unnecessary compositing.
+
+**Why:** The user explicitly chose performance optimization while preserving the Arctic Glass identity after the prototype showed slower tail frame times.
+
+**How to apply:** Keep the navy dimensional material dashboard-scoped, retain operational interactions, and compare scrolling, carousel, chart hover and navigation against the original under controlled production-build conditions. Do not claim parity from median frame time alone.
 
 The staff migration must cover shared controls and body-level overlays, not just route containers. Keep printable documents unchanged.
 

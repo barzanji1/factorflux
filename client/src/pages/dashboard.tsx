@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
@@ -105,6 +105,23 @@ function identityMismatch(data: { viewer: { id: string; role: string } } | undef
 }
 
 export default function Dashboard() {
+  // The permanent toolbar is outside this route. Toggle its local paint marker
+  // once per mount, instead of making its material depend on whole-frame :has.
+  useLayoutEffect(() => {
+    const marked = new Set<Element>();
+    const mark = () => document.querySelectorAll(".ff-neu-top-nav").forEach(toolbar => {
+      toolbar.classList.add("ff-arctic-toolbar");
+      marked.add(toolbar);
+    });
+    mark();
+    // The header host registers its first toolbar during the same commit.
+    // Apply before the next paint after that layout-effect update is flushed.
+    const frame = requestAnimationFrame(mark);
+    return () => {
+      cancelAnimationFrame(frame);
+      marked.forEach(toolbar => toolbar.classList.remove("ff-arctic-toolbar"));
+    };
+  }, []);
   const [, go] = useLocation();
   const { user, permissions } = useAuth();
   const secondaryReady = useStaffEntryReady();

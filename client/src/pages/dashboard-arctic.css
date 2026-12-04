@@ -35,9 +35,7 @@
   --ff-chart-ink: #f0f8fb;
   color: var(--arctic-ink) !important;
   background:
-    radial-gradient(ellipse at 74% 1%, rgba(46, 119, 146, .32), transparent 39%),
-    radial-gradient(ellipse at 20% 28%, rgba(16, 77, 102, .2), transparent 44%),
-    linear-gradient(135deg, #071827 0%, #0a2234 46%, #071a2b 100%) !important;
+    radial-gradient(ellipse at 74% 1%, #173c50, #091e30 52%, #071a2b 100%) !important;
 }
 
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
@@ -53,10 +51,9 @@
   background: transparent !important;
 }
 
-/* The permanent frame hosts the toolbar outside the route's DOM subtree.
- * Gate ONLY that toolbar on the mounted dashboard; never style the shared
- * frame/sidebar or carry this material into a neighboring route. */
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav {
+/* The dashboard's layout effect adds this local toolbar marker and removes it
+ * on unmount. Avoid relational selectors over the entire permanent frame. */
+:root .ff-neu-top-nav.ff-arctic-toolbar {
   --arctic-ink: #edf7fb;
   --arctic-cyan: #55e1dc;
   --arctic-edge-bright: rgba(204, 236, 249, .62);
@@ -64,34 +61,36 @@
   color: var(--arctic-ink) !important;
   background:
     linear-gradient(110deg, rgba(151, 198, 216, .12), rgba(28, 76, 98, .27) 62%, rgba(9, 35, 52, .58)) !important;
-  box-shadow: inset 0 1px rgba(230, 246, 252, .18), 0 4px 12px rgba(0, 9, 17, .15) !important;
+  box-shadow: inset 0 1px rgba(230, 246, 252, .18) !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(h1, p, span, button) {
+:root .ff-neu-top-nav.ff-arctic-toolbar :is(h1, p, span, button) {
   color: var(--arctic-ink) !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-notification-count {
+:root .ff-neu-top-nav.ff-arctic-toolbar .ff-neu-notification-count {
   color: #062334 !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search {
+:root .ff-neu-top-nav.ff-arctic-toolbar .ff-neu-top-search {
   border: 1px solid rgba(198, 229, 242, .44) !important;
   border-radius: 14px !important;
   color: var(--arctic-ink) !important;
-  background: linear-gradient(180deg, rgba(192, 224, 237, .18), rgba(58, 107, 130, .28)) !important;
-  box-shadow: inset 0 1px 0 rgba(245, 252, 255, .25), inset 0 -8px 18px rgba(26, 73, 94, .15), 0 6px 17px rgba(0, 10, 19, .18) !important;
+  background: linear-gradient(180deg, rgba(192, 224, 237, .18), rgba(58, 107, 130, .28)) #102b3d !important;
+  box-shadow: inset 0 1px rgba(245, 252, 255, .25), inset 0 -1px rgba(85, 225, 220, .2) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search::placeholder {
+:root .ff-neu-top-nav.ff-arctic-toolbar .ff-neu-top-search::placeholder {
   color: #c2d6df !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(
+:root .ff-neu-top-nav.ff-arctic-toolbar :is(
   .ff-neu-new-button, .ff-neu-dashboard-refresh, button.rounded-xl
 ) {
   border: 1px solid rgba(194, 228, 242, .38) !important;
   border-radius: 12px !important;
   background: linear-gradient(180deg, rgba(150, 194, 213, .2), rgba(35, 82, 103, .42)) !important;
   color: var(--arctic-ink) !important;
-  box-shadow: inset 0 1px 0 rgba(240, 250, 255, .2), 0 5px 14px rgba(0, 9, 17, .18) !important;
+  box-shadow: inset 0 1px 0 rgba(240, 250, 255, .2) !important;
 }
-:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(
+:root .ff-neu-top-nav.ff-arctic-toolbar :is(
   .ff-neu-new-button, .ff-neu-dashboard-refresh, button.rounded-xl
 ):hover {
   border-color: var(--arctic-edge-bright) !important;
@@ -99,11 +98,9 @@
   color: var(--arctic-cyan) !important;
 }
 
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  :root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search:focus {
-    -webkit-backdrop-filter: blur(4px) !important;
-    backdrop-filter: blur(4px) !important;
-  }
+:root .ff-neu-top-nav.ff-arctic-toolbar .ff-neu-top-search:focus {
+  border-color: var(--arctic-edge-bright) !important;
+  background: linear-gradient(180deg, rgba(192, 224, 237, .23), rgba(58, 107, 130, .32)) #102b3d !important;
 }
 
 /* Shared frosted panels: metallic top edge and a restrained teal lower bounce. */
@@ -117,9 +114,9 @@
   border: 1px solid rgba(191, 226, 241, .3) !important;
   border-radius: 15px !important;
   color: var(--arctic-ink) !important;
-  background:
-    linear-gradient(155deg, rgba(197, 226, 238, .19) 0%, rgba(88, 141, 165, .14) 31%, rgba(13, 48, 68, .52) 100%),
-    linear-gradient(0deg, rgba(50, 193, 190, .1), transparent 24%) !important;
+  /* A pre-tinted base makes the final surface opaque to the painter. The
+   * translucent frost still has depth, without blending the scrolling scene. */
+  background: linear-gradient(180deg, rgba(197, 226, 238, .19), rgba(88, 141, 165, .1) 35%, rgba(13, 48, 68, .35) 80%, rgba(50, 193, 190, .16)) #102d40 !important;
   box-shadow:
     inset 0 1px 0 rgba(242, 251, 255, .33),
     inset 0 -2px 0 rgba(70, 224, 218, .23) !important;
@@ -159,18 +156,14 @@
   outline-offset: -1px;
   border-radius: 12px;
   padding-inline: 12px !important;
-  background:
-    linear-gradient(105deg, rgba(197, 227, 240, .2), rgba(97, 155, 177, .13) 50%, rgba(40, 91, 111, .23)),
-    linear-gradient(0deg, rgba(70, 215, 207, .1), transparent 58%);
+  background: linear-gradient(105deg, rgba(197, 227, 240, .2), rgba(97, 155, 177, .13) 50%, rgba(70, 215, 207, .12)) #102e40;
   box-shadow: inset 0 1px 0 rgba(246, 252, 255, .3), inset 0 -1px rgba(82, 225, 219, .27);
 }
 
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-card {
   border-color: rgba(195, 230, 244, .43) !important;
   border-radius: 16px !important;
-  background:
-    linear-gradient(155deg, rgba(188, 224, 239, .23), rgba(79, 133, 157, .15) 45%, rgba(13, 47, 67, .48)),
-    linear-gradient(0deg, rgba(47, 215, 209, .13), transparent 38%) !important;
+  background: linear-gradient(180deg, rgba(188, 224, 239, .23), rgba(79, 133, 157, .12) 45%, rgba(13, 47, 67, .32) 78%, rgba(47, 215, 209, .18)) #102d40 !important;
   box-shadow:
     inset 0 1px 0 rgba(244, 251, 255, .37),
     inset 0 -1px 0 rgba(79, 230, 222, .31) !important;
@@ -181,19 +174,17 @@
   border-radius: 10px !important;
   background: linear-gradient(180deg, rgba(190, 225, 239, .26), rgba(34, 83, 105, .48)) !important;
   color: var(--arctic-ink) !important;
-  box-shadow: inset 0 1px rgba(255, 255, 255, .28), 0 5px 14px rgba(0, 9, 17, .22) !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .28) !important;
 }
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-live-dot {
   background: #62e8c5 !important;
-  box-shadow: 0 0 8px rgba(98, 232, 197, .42) !important;
+  box-shadow: none !important;
 }
 
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-chart-card {
   border-color: rgba(191, 226, 241, .38) !important;
   border-radius: 17px !important;
-  background:
-    linear-gradient(155deg, rgba(191, 223, 237, .21), rgba(85, 139, 162, .15) 38%, rgba(12, 45, 65, .53)),
-    linear-gradient(0deg, rgba(48, 206, 199, .12), transparent 36%) !important;
+  background: linear-gradient(180deg, rgba(191, 223, 237, .21), rgba(85, 139, 162, .1) 38%, rgba(12, 45, 65, .35) 80%, rgba(48, 206, 199, .16)) #102d40 !important;
   box-shadow:
     inset 0 1px 0 rgba(244, 251, 255, .36),
     inset 0 -2px 0 rgba(76, 222, 216, .29) !important;
@@ -205,7 +196,7 @@
   border-color: rgba(119, 225, 224, .35);
   border-radius: 10px !important;
   background: linear-gradient(145deg, rgba(93, 203, 203, .2), rgba(28, 90, 111, .3)) !important;
-  box-shadow: inset 0 1px rgba(244, 252, 255, .18), 0 4px 12px rgba(0, 10, 18, .14) !important;
+  box-shadow: inset 0 1px rgba(244, 252, 255, .18) !important;
 }
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-chart-card .recharts-cartesian-grid line,
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .recharts-cartesian-grid line {
@@ -228,7 +219,7 @@
   border-radius: 11px !important;
   background: rgba(13, 39, 56, .96) !important;
   color: var(--ff-chart-ink) !important;
-  box-shadow: 0 10px 24px rgba(0, 8, 16, .3) !important;
+  box-shadow: inset 0 1px rgba(244, 252, 255, .18) !important;
 }
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.recharts-tooltip-item, .recharts-tooltip-label) {
   color: var(--ff-chart-ink) !important;
@@ -237,10 +228,13 @@
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-action-face {
   border-color: rgba(191, 226, 241, .32) !important;
   border-radius: 15px !important;
-  background:
-    linear-gradient(150deg, rgba(180, 217, 233, .2), rgba(78, 133, 157, .14) 48%, rgba(13, 46, 65, .53)),
-    linear-gradient(0deg, rgba(55, 199, 195, .1), transparent 30%) !important;
+  background: linear-gradient(150deg, rgba(180, 217, 233, .2), rgba(78, 133, 157, .1) 48%, rgba(13, 46, 65, .35) 80%, rgba(55, 199, 195, .15)) #102d40 !important;
   box-shadow: inset 0 1px 0 rgba(241, 250, 255, .3), inset 0 -2px rgba(70, 218, 214, .24) !important;
+}
+/* Idle floating is decorative, not part of the cards' flip/open behavior.
+ * Keep the active carousel's transform layer; stop idle card layer churn. */
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-action-card, .ff-action-count.has-count) {
+  animation: none !important;
 }
 :root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
   .ff-action-front-button, .ff-action-title, .ff-action-back-head
@@ -311,16 +305,15 @@
 }
 
 @media (max-width: 767px) {
-  :root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search:focus {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
   :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-dashboard-intro {
     border-radius: 13px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-track {
+    will-change: auto;
+  }
   :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-link:hover .ff-neu-kpi-card {
     transform: none;
   }

@@ -26,3 +26,9 @@ Benchmark a visual skin only after confirming its actual computed paint. A class
 **Why:** High-specificity legacy paint rules made an initial prototype appear active while suppressing its gradients and shadows. Separate cold runs also mixed data-loading costs into material measurements.
 
 **How to apply:** Assert computed backgrounds/shadows, keep the same browser/data/geometry for paired samples, and report median frame time, slow-frame percentiles and environment limitations separately.
+
+Retain benchmark measurements before running auxiliary interaction assertions, and report route commitment separately from populated charts.
+
+**Why:** A valid timing run can otherwise be lost to a later UI-test timing error. A fast route commit can still precede chart readiness, so it does not prove navigation parity.
+
+**How to apply:** Save raw samples independently of follow-on assertions, respect existing interaction transition locks, and disclose all requested readiness endpoints and missed targets.

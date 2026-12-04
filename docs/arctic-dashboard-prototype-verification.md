@@ -2,6 +2,10 @@
 
 Verified December 4, 2026. **Preview only; not published.**
 
+This records the initial prototype. The current performance refinement and
+controlled three-material comparison are documented in
+[Arctic Glass rendering optimization](arctic-dashboard-speed-verification.md).
+
 ## Scope and recovery
 
 The supplied Arctic Glass reference was applied to the existing Agent Dashboard as a local CSS material layer. The dashboard imports the stylesheet and opts its route shell into the skin; its component tree, query logic, KPI carousel, chart renderers, data, permissions and financial actions were not changed.
