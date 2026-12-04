@@ -375,7 +375,7 @@ additional production data repairs or schema changes are included.
   handling are also present in the already-prepared backend diff.
   The optional chat maintenance gate remains disabled.
 
-Compared with served source baseline `64b67e0f`, the prepared application diff
+At the Phase 3 preflight, compared with served source baseline `64b67e0f`, the prepared application diff
 is limited to 17 backend source/test files (530 insertions, 60 deletions).
 There are **no client, shared-schema, package or lockfile differences** from
 that baseline. This phase changed only the diagnostic benchmark's output
@@ -466,3 +466,21 @@ Evidence:
 **Publishing and post-release production verification are still pending.
 The two-second target is not yet achieved: the current warm FMCSA endpoint
 still exceeds it. Phase 3 and the overall incident remain open.**
+
+### Separately requested skeleton palette correction
+
+After the backend preflight, the user identified the recurring light flash as
+light-gray skeleton paint and explicitly requested a navy correction. Shared
+page/table/chart placeholders and the generic Skeleton now use centralized
+navy tokens based on `#1e3a5f`; the old transparent/tiny-line paint replacement
+was removed. Navigation, loading timing, layouts, API and financial logic were
+not changed. The earlier no-client-diff statement describes the preflight,
+not this separately authorized palette fix.
+
+Production build and typecheck passed. An isolated Chrome fixture rendered the
+real shared components with compiled production CSS: 39 placeholders in each
+theme computed to `rgb(30, 58, 95)`, retained nonzero geometry, and left the
+green status indicator unchanged. This is component-level browser evidence,
+not a claim that every authenticated route was separately visited.
+Screenshots and results: `generated-artifacts/skeleton-palette/`.
+The correction has not been published.

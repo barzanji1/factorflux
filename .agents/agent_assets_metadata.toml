@@ -470,3 +470,17 @@ mtime_ms = 1796329294559
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/ec14c7f8-3d4d-4e78-851a-428b3477bec8/0323e8eb-fd4c-4a33-a276-fde3651962af"
 storage_version_token = "1796329359077448"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "oKm0l-lr97HMjogHHjTKf"
+uri = "file://generated-artifacts/skeleton-palette/dark.png"
+type = "image"
+title = "Navy loading placeholders"
+description = "Real shared page, table and chart skeletons rendered with production CSS in an isolated Chrome verification fixture."
+logical_id = "4b715a71-ee27-4aea-bf7a-e77cb564cec7"
+content_hash = "sha256:87841188fbb4412d4875ddeebc14922e4c8228f659043140cbd3d3adb0cd5194"
+size = 31895
+mtime_ms = 1796347471964
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/4b715a71-ee27-4aea-bf7a-e77cb564cec7/315e9f90-a2a8-4d62-a939-c415054d0285"
+storage_version_token = "1796347598625097"
+content_type = "image/png"

@@ -72,3 +72,15 @@ The desktop sidebar and header belong to the signed-in session, not to each page
 **Why:** Width continuity checks passed while navigation rebuilt the sidebar; later production-build measurements found the header was still removed on every navigation. The user requested permanent shell ownership, not more loading states.
 
 **How to apply:** Assert the same connected shell, sidebar and header nodes across route changes, not merely stable geometry. Preserve route titles/actions, pinning, scroll, focus, live notifications and permission-filtered links.
+
+The user identified the recurring visible “legacy flash” as light-gray loading
+skeletons on the dark background, not a navigation bug. Loading placeholders
+must use dark navy tones (`#1e3a5f` or similar), including shared page, table
+and chart placeholders.
+
+**Why:** Repeated navigation changes did not address the mismatched placeholder
+palette the user was seeing.
+
+**How to apply:** Inspect the actual pending-state colors and CSS cascade first.
+Do not change routing, add delays, or hide placeholders to fix a palette mismatch.
+Verify rendered loading colors, including when the staff theme is navy in both modes.

@@ -79,10 +79,10 @@
 .ff-loading-placeholder {
   display: block;
   height: 11px;
-  border: 1px solid rgba(115, 134, 137, 0.09);
+  border: 1px solid var(--ff-skeleton-line);
   border-radius: 999px;
-  background: linear-gradient(100deg, #d5dddc 0%, #e8edeb 48%, #d5dddc 100%);
-  box-shadow: inset 1px 1px 2px rgba(123, 140, 139, 0.08);
+  background: linear-gradient(100deg, var(--ff-skeleton-base) 0%, var(--ff-skeleton-highlight) 48%, var(--ff-skeleton-base) 100%);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.12);
 }
 
 .ff-loading-placeholder--short { width: 34%; }
@@ -181,15 +181,15 @@
   overflow: hidden;
   padding: 20px 10px 22px;
   border-radius: 12px;
-  background: repeating-linear-gradient(to bottom, transparent 0 47px, rgba(114, 135, 138, 0.12) 48px 49px);
+  background: repeating-linear-gradient(to bottom, transparent 0 47px, var(--ff-skeleton-grid) 48px 49px);
 }
 
 .ff-loading-chart-plot__bar {
   width: min(8%, 30px);
   min-width: 12px;
   border-radius: 8px 8px 3px 3px;
-  background: linear-gradient(180deg, #bbd5d4, #d2dfdd);
-  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.44);
+  background: linear-gradient(180deg, var(--ff-skeleton-highlight), var(--ff-skeleton-base));
+  box-shadow: inset 1px 0 0 var(--ff-skeleton-line);
 }
 
 .ff-loading-chart-plot__line {
@@ -198,12 +198,12 @@
   width: 84%;
   height: 2px;
   border-radius: 2px;
-  background: #c0d7d4;
+  background: var(--ff-skeleton-base);
   transform-origin: left center;
 }
 
 .ff-loading-chart-plot__line--one { top: 47%; transform: rotate(-8deg); }
-.ff-loading-chart-plot__line--two { top: 61%; transform: rotate(5deg); background: #d0ded9; }
+.ff-loading-chart-plot__line--two { top: 61%; transform: rotate(5deg); background: var(--ff-skeleton-highlight); }
 
 @media (max-width: 767px) {
   .ff-loading-page__cards { grid-template-columns: 1fr; }

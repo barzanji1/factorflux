@@ -1,3 +1,10 @@
+:root {
+  --ff-skeleton-base: #1e3a5f;
+  --ff-skeleton-highlight: #25476a;
+  --ff-skeleton-line: #294c71;
+  --ff-skeleton-grid: rgba(112, 157, 196, .1);
+}
+
 /*
  * Authenticated loading presentation. Both shared Skeletons and older inline
  * placeholders use animate-pulse; do not let those flash gray/beveled blocks.
@@ -21,7 +28,6 @@
 ) {
   animation: none !important;
 }
-
 :is(
   .ff-institutional-root.ff-institutional-root.ff-institutional-root,
   body:has(.ff-institutional-root) [role="dialog"],
@@ -29,6 +35,10 @@
 ) :is(
   .animate-pulse:not([data-ff-status-pulse]):empty,
   .animate-pulse:not([data-ff-status-pulse]) :empty,
+  .ff-skeleton,
+  .ff-loading-placeholder,
+  .ff-loading-chart-plot__bar,
+  .ff-loading-chart-plot__line,
   .ff-neu-metric-skeleton :empty,
   .ff-neu-chart-skeleton :empty,
   .ff-neu-skeleton-card :empty,
@@ -38,36 +48,8 @@
   .ff-action-skeleton-value,
   .ff-action-back-skeleton :empty
 ) {
-  background: transparent !important;
-  border-color: transparent !important;
+  background: var(--ff-skeleton-base) !important;
+  border-color: var(--ff-skeleton-line) !important;
   box-shadow: none !important;
   animation: none !important;
-}
-
-/* A small, still loading mark, not a flashing slab or a fake data value.
- * Only div/span/i placeholders get it; never table rows or structural cells.
- * No motion is needed, including under prefers-reduced-motion.
- */
-:is(
-  .ff-institutional-root.ff-institutional-root.ff-institutional-root,
-  body:has(.ff-institutional-root) [role="dialog"],
-  body:has(.ff-institutional-root) [role="alertdialog"]
-) :is(
-  div.animate-pulse:not([data-ff-status-pulse]):empty,
-  span.animate-pulse:not([data-ff-status-pulse]):empty,
-  .animate-pulse:not([data-ff-status-pulse]) :is(div, span):empty,
-  .ff-neu-metric-skeleton span,
-  .ff-neu-chart-skeleton span,
-  .ff-activity-skeleton :is(i, span),
-  .ff-action-skeleton-icon,
-  .ff-action-skeleton-line,
-  .ff-action-skeleton-value,
-  .ff-action-back-skeleton i
-) {
-  background-image: linear-gradient(
-    90deg, transparent, rgba(8, 127, 135, .24), transparent
-  ) !important;
-  background-repeat: no-repeat !important;
-  background-position: center !important;
-  background-size: min(28px, 65%) 2px !important;
 }
