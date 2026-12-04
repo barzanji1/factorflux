@@ -31,13 +31,9 @@ export async function setupVite(app: Express, server: Server) {
   const vite = await createViteServer({
     ...viteConfig,
     configFile: false,
-    customLogger: {
-      ...viteLogger,
-      error: (msg, options) => {
-        viteLogger.error(msg, options);
-        process.exit(1);
-      },
-    },
+    // Vite also forwards browser console.error messages here. Diagnostics
+    // must remain visible without terminating the shared Express backend.
+    customLogger: viteLogger,
     server: serverOptions,
     appType: "custom",
   });
@@ -67,6 +63,7 @@ export async function setupVite(app: Express, server: Server) {
       next(e);
     }
   });
+  return vite;
 }
 
 export function serveStatic(app: Express) {

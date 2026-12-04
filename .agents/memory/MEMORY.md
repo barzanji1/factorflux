@@ -25,7 +25,7 @@
 - [API authorization coverage](api-authorization-coverage.md) — inventory every concrete API prefix; alternate aliases and signed provider callbacks must not fall through generic auth.
 - [Direct-message identity](direct-message-identity.md) — canonical DM keys must encode participant IDs unambiguously; delimiter joins can collide and expose private threads.
 - [Controlled Radix sliders](controlled-radix-sliders.md) — controlled sliders need local draft state during drag; committing against unchanged query data can make them nonfunctional.
-- [Dev-overlay verification](dev-overlay-verification.md) — distinguish development-overlay click blockers from app exceptions; normal-looking screenshots can miss an intercepting overlay.
+- [Development diagnostics](dev-overlay-verification.md) — distinguish overlay blockers from app errors; forwarded browser warnings must not terminate the Express server.
 - [Invoice paperwork integrity](invoice-paperwork-integrity.md) — commit invoice rows atomically and durably retry failed S3 compensation; never leave partial paperwork.
 - [Invoice timeline source](invoice-timeline-source.md) — event_ledger is the sole invoice timeline source; format audit payloads server-side and never merge activity/history rows.
 - [Funding lifecycle integrity](funding-lifecycle-integrity.md) — payout, funded state, and audit writes are atomic; Fund and Hold must use compare-and-set transitions.

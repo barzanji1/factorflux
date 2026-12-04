@@ -14,3 +14,9 @@ Visible modal popovers also need pointer hit-testing: a portaled picker can be d
 **Why:** A staff picker looked correct and had valid handlers, but actual clicks never reached its options; screenshots and exception checks alone missed the blocker.
 
 **How to apply:** Compare the intended option with `elementFromPoint`, then inspect computed pointer events and stacking order on the popup and its ancestors. Keep any correction scoped to the affected popup rather than relaxing modal behavior globally.
+
+Development-server error logging is not a fatal-error boundary.
+
+**Why:** Vite forwards browser `console.error` diagnostics, including nonfatal React warnings, through its server-side error logger. Treating every logger call as fatal can stop the shared Express backend while its API requests are otherwise healthy.
+
+**How to apply:** Preserve the native logger and error overlay. Handle genuine startup failures at the startup boundary, not in a general logging callback. Verify forwarded diagnostics leave the HTTP server responsive.
