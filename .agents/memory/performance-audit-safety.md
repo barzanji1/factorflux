@@ -20,3 +20,9 @@ Do not equate loading-state continuity checks with fast navigation. When the use
 **Why:** Local compiled-bundle checks passed for layout continuity while the user still experienced production navigation delays. A clean layout assertion does not establish a latency budget, and a cached route can still wait on a network prerequisite.
 
 **How to apply:** Separate code downloads, authorization preparation, page-data requests, and main-thread work. State the test location, cache conditions, and what “rendered” means; do not present local harness timings as deployed-site measurements.
+
+Benchmark a visual skin only after confirming its actual computed paint. A class name or loaded stylesheet is not proof that legacy surface guards allowed the new material to render. Compare an already-loaded page with the skin enabled/disabled in alternating runs, and check a neighboring route through in-app navigation rather than a fresh document.
+
+**Why:** High-specificity legacy paint rules made an initial prototype appear active while suppressing its gradients and shadows. Separate cold runs also mixed data-loading costs into material measurements.
+
+**How to apply:** Assert computed backgrounds/shadows, keep the same browser/data/geometry for paired samples, and report median frame time, slow-frame percentiles and environment limitations separately.

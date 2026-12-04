@@ -5,10 +5,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 /** Real Chromium, ephemeral cookie storage, no real credentials or providers. */
-export async function presenceBrowser() {
+export async function presenceBrowser({ origin } = {}) {
   const profile = await mkdtemp(path.join(tmpdir(), "staff-presence-browser-"));
   const browser = spawn("/repl/tools/bin/chromium", [
     "--headless", "--no-sandbox", "--remote-debugging-pipe", "--no-proxy-server",
+    ...(origin ? [
+      `--host-resolver-rules=MAP ${new URL(origin).hostname} 127.0.0.1`,
+      `--unsafely-treat-insecure-origin-as-secure=${origin}`,
+    ] : []),
     `--user-data-dir=${profile}`, "--disable-background-networking", "about:blank",
   ], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
   let id = 0, sessionId, buffer = "";

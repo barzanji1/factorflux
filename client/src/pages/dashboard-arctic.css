@@ -1,0 +1,328 @@
+/*
+ * Arctic Glass skin for the Agent Dashboard only.
+ * Paint and surface depth live here; component geometry and dashboard behavior
+ * remain owned by their existing styles and components.
+ */
+/* Existing legacy-surface guards have very high-specificity !important rules.
+ * A local named layer gives these important paint declarations priority without
+ * editing the shared guards or spreading the prototype to another route. */
+@layer ff-arctic-dashboard {
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard {
+  --arctic-ink: #edf7fb;
+  --arctic-copy: #c7dce5;
+  --arctic-muted: #9db9c8;
+  --arctic-edge: rgba(185, 222, 239, .32);
+  --arctic-edge-bright: rgba(204, 236, 249, .62);
+  --arctic-cyan: #55e1dc;
+  --arctic-glass: rgba(116, 171, 194, .14);
+  --arctic-glass-deep: rgba(22, 63, 84, .55);
+  --ff-backoffice-bg: #071a2a;
+  --ff-backoffice-rail: #061827;
+  --ff-backoffice-panel: rgba(89, 140, 164, .14);
+  --ff-backoffice-panel-raised: rgba(137, 183, 202, .18);
+  --ff-backoffice-panel-hover: rgba(89, 177, 193, .2);
+  --ff-backoffice-ink: var(--arctic-ink);
+  --ff-backoffice-copy: var(--arctic-copy);
+  --ff-backoffice-muted: var(--arctic-muted);
+  --ff-backoffice-line: rgba(185, 222, 239, .26);
+  --ff-backoffice-line-strong: rgba(197, 231, 245, .42);
+  --ff-backoffice-cyan: var(--arctic-cyan);
+  --ff-chart-grid: rgba(201, 226, 239, .22);
+  --ff-chart-muted: #c3d9e3;
+  --ff-chart-legend: #d6e7ee;
+  --ff-chart-tooltip: #102b3c;
+  --ff-chart-border: rgba(192, 226, 242, .42);
+  --ff-chart-ink: #f0f8fb;
+  color: var(--arctic-ink) !important;
+  background:
+    radial-gradient(ellipse at 74% 1%, rgba(46, 119, 146, .32), transparent 39%),
+    radial-gradient(ellipse at 20% 28%, rgba(16, 77, 102, .2), transparent 44%),
+    linear-gradient(135deg, #071827 0%, #0a2234 46%, #071a2b 100%) !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-main-column, .ff-neu-page-shell, .ff-neu-app-shell, .ff-app-shell,
+  [data-route-viewport], main, [data-radix-scroll-area-viewport]
+) {
+  color: var(--arctic-ink) !important;
+  background: transparent !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard [data-route-viewport] > div {
+  color: var(--arctic-ink) !important;
+  background: transparent !important;
+}
+
+/* The permanent frame hosts the toolbar outside the route's DOM subtree.
+ * Gate ONLY that toolbar on the mounted dashboard; never style the shared
+ * frame/sidebar or carry this material into a neighboring route. */
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav {
+  --arctic-ink: #edf7fb;
+  --arctic-cyan: #55e1dc;
+  --arctic-edge-bright: rgba(204, 236, 249, .62);
+  border-bottom: 1px solid rgba(191, 226, 242, .22) !important;
+  color: var(--arctic-ink) !important;
+  background:
+    linear-gradient(110deg, rgba(151, 198, 216, .12), rgba(28, 76, 98, .27) 62%, rgba(9, 35, 52, .58)) !important;
+  box-shadow: inset 0 1px rgba(230, 246, 252, .18), 0 4px 12px rgba(0, 9, 17, .15) !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(h1, p, span, button) {
+  color: var(--arctic-ink) !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-notification-count {
+  color: #062334 !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search {
+  border: 1px solid rgba(198, 229, 242, .44) !important;
+  border-radius: 14px !important;
+  color: var(--arctic-ink) !important;
+  background: linear-gradient(180deg, rgba(192, 224, 237, .18), rgba(58, 107, 130, .28)) !important;
+  box-shadow: inset 0 1px 0 rgba(245, 252, 255, .25), inset 0 -8px 18px rgba(26, 73, 94, .15), 0 6px 17px rgba(0, 10, 19, .18) !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search::placeholder {
+  color: #c2d6df !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(
+  .ff-neu-new-button, .ff-neu-dashboard-refresh, button.rounded-xl
+) {
+  border: 1px solid rgba(194, 228, 242, .38) !important;
+  border-radius: 12px !important;
+  background: linear-gradient(180deg, rgba(150, 194, 213, .2), rgba(35, 82, 103, .42)) !important;
+  color: var(--arctic-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(240, 250, 255, .2), 0 5px 14px rgba(0, 9, 17, .18) !important;
+}
+:root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav :is(
+  .ff-neu-new-button, .ff-neu-dashboard-refresh, button.rounded-xl
+):hover {
+  border-color: var(--arctic-edge-bright) !important;
+  background: linear-gradient(180deg, rgba(157, 211, 225, .26), rgba(38, 104, 119, .48)) !important;
+  color: var(--arctic-cyan) !important;
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  :root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search:focus {
+    -webkit-backdrop-filter: blur(4px) !important;
+    backdrop-filter: blur(4px) !important;
+  }
+}
+
+/* Shared frosted panels: metallic top edge and a restrained teal lower bounce. */
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-card, .qc-card, .ff-stat-card, [data-slot="card"], [data-card],
+  .ff-expenses-surface, .recovery-neu-chart, .ff-neu-kpi-card,
+  .ff-neu-chart-card, .ff-neu-work-section, .ff-neu-bottom-card,
+  .ff-neu-queue-card, .ff-action-face, .ff-institutional-neu-card,
+  .ff-institutional-neu-tabpanel, .insight-stat, .insight-chart
+) {
+  border: 1px solid rgba(191, 226, 241, .3) !important;
+  border-radius: 15px !important;
+  color: var(--arctic-ink) !important;
+  background:
+    linear-gradient(155deg, rgba(197, 226, 238, .19) 0%, rgba(88, 141, 165, .14) 31%, rgba(13, 48, 68, .52) 100%),
+    linear-gradient(0deg, rgba(50, 193, 190, .1), transparent 24%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(242, 251, 255, .33),
+    inset 0 -2px 0 rgba(70, 224, 218, .23) !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-dashboard, .ff-neu-page-shell
+) {
+  color: var(--arctic-ink) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-page-title, .ff-neu-dashboard-summary, .ff-neu-section-title,
+  .ff-neu-card-kicker, .ff-neu-bottom-count,
+  .ff-neu-kpi-card > div:last-child > p:first-child
+) {
+  color: #f0f8fb !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-eyebrow, .ff-neu-chart-caption, .ff-neu-small-count,
+  .ff-neu-dashboard-note, .ff-action-hint,
+  .ff-neu-kpi-card > div:first-child > p,
+  .ff-neu-kpi-card > div:last-child > p:last-child
+) {
+  color: #b9d0dc !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-section-number, .ff-neu-dashboard-note svg, .ff-neu-chart-mark,
+  .ff-neu-bottom-icon, .ff-neu-kpi-card > div:first-child > span,
+  .ff-neu-text-link, .ff-neu-link-button, .ff-action-icon, .ff-action-go
+) {
+  color: var(--arctic-cyan) !important;
+}
+
+/* The existing intro becomes the queue's single wide pane of etched glass. */
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-dashboard-intro {
+  outline: 1px solid rgba(198, 230, 242, .44);
+  outline-offset: -1px;
+  border-radius: 12px;
+  padding-inline: 12px !important;
+  background:
+    linear-gradient(105deg, rgba(197, 227, 240, .2), rgba(97, 155, 177, .13) 50%, rgba(40, 91, 111, .23)),
+    linear-gradient(0deg, rgba(70, 215, 207, .1), transparent 58%);
+  box-shadow: inset 0 1px 0 rgba(246, 252, 255, .3), inset 0 -1px rgba(82, 225, 219, .27);
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-card {
+  border-color: rgba(195, 230, 244, .43) !important;
+  border-radius: 16px !important;
+  background:
+    linear-gradient(155deg, rgba(188, 224, 239, .23), rgba(79, 133, 157, .15) 45%, rgba(13, 47, 67, .48)),
+    linear-gradient(0deg, rgba(47, 215, 209, .13), transparent 38%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(244, 251, 255, .37),
+    inset 0 -1px 0 rgba(79, 230, 222, .31) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-link { border-radius: 17px !important; }
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-arrow {
+  border: 1px solid rgba(211, 237, 248, .45);
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, rgba(190, 225, 239, .26), rgba(34, 83, 105, .48)) !important;
+  color: var(--arctic-ink) !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .28), 0 5px 14px rgba(0, 9, 17, .22) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-live-dot {
+  background: #62e8c5 !important;
+  box-shadow: 0 0 8px rgba(98, 232, 197, .42) !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-chart-card {
+  border-color: rgba(191, 226, 241, .38) !important;
+  border-radius: 17px !important;
+  background:
+    linear-gradient(155deg, rgba(191, 223, 237, .21), rgba(85, 139, 162, .15) 38%, rgba(12, 45, 65, .53)),
+    linear-gradient(0deg, rgba(48, 206, 199, .12), transparent 36%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(244, 251, 255, .36),
+    inset 0 -2px 0 rgba(76, 222, 216, .29) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-chart-mark,
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-bottom-icon, .ff-neu-carousel-arrow, .ff-neu-kpi-arrow
+) {
+  border-color: rgba(119, 225, 224, .35);
+  border-radius: 10px !important;
+  background: linear-gradient(145deg, rgba(93, 203, 203, .2), rgba(28, 90, 111, .3)) !important;
+  box-shadow: inset 0 1px rgba(244, 252, 255, .18), 0 4px 12px rgba(0, 10, 18, .14) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-chart-card .recharts-cartesian-grid line,
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .recharts-cartesian-grid line {
+  stroke: rgba(199, 226, 239, .24) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .recharts-tooltip-cursor {
+  fill: var(--arctic-cyan) !important;
+  fill-opacity: .1 !important;
+  stroke: none !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .recharts-cartesian-axis-tick-value {
+  fill: #c6dce6 !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-chart-card .recharts-default-tooltip,
+  .ff-neu-chart-card .recharts-tooltip-wrapper > div,
+  .recharts-default-tooltip, .recharts-tooltip-wrapper > div
+) {
+  border: 1px solid var(--ff-chart-border) !important;
+  border-radius: 11px !important;
+  background: rgba(13, 39, 56, .96) !important;
+  color: var(--ff-chart-ink) !important;
+  box-shadow: 0 10px 24px rgba(0, 8, 16, .3) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.recharts-tooltip-item, .recharts-tooltip-label) {
+  color: var(--ff-chart-ink) !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-action-face {
+  border-color: rgba(191, 226, 241, .32) !important;
+  border-radius: 15px !important;
+  background:
+    linear-gradient(150deg, rgba(180, 217, 233, .2), rgba(78, 133, 157, .14) 48%, rgba(13, 46, 65, .53)),
+    linear-gradient(0deg, rgba(55, 199, 195, .1), transparent 30%) !important;
+  box-shadow: inset 0 1px 0 rgba(241, 250, 255, .3), inset 0 -2px rgba(70, 218, 214, .24) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-action-front-button, .ff-action-title, .ff-action-back-head
+) {
+  color: var(--arctic-ink) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-action-label, .ff-action-turn, .ff-action-back-stat small,
+  .ff-action-back-stat span, .ff-action-detail-label, .ff-action-muted
+) {
+  color: #b6cdd9 !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-action-front-button:hover {
+  background: rgba(66, 196, 196, .12) !important;
+  box-shadow: none !important;
+}
+
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-section-heading {
+  border-color: rgba(190, 223, 239, .23) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-neu-work-section, .ff-neu-queue-card) .ff-neu-table {
+  color: #c8dce5 !important;
+  background: transparent !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-neu-work-section, .ff-neu-queue-card) .ff-neu-table thead {
+  color: #c0d5df !important;
+  background: rgba(156, 197, 215, .11) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-neu-work-section, .ff-neu-queue-card) .ff-neu-table :is(th, td),
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-data-table :is(th, td) {
+  border-color: rgba(184, 220, 237, .2) !important;
+  color: #c8dce5 !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-neu-work-section, .ff-neu-queue-card) .ff-neu-table tbody tr:hover,
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-data-table tbody tr:hover {
+  background: rgba(66, 198, 195, .1) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(.ff-neu-table-footer, .ff-neu-section-heading) {
+  border-color: rgba(187, 222, 238, .22) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-activity-summary-pill, .ff-activity-event-card,
+  .ff-neu-alert-count, .ff-neu-skeleton-card
+) {
+  border: 1px solid rgba(187, 222, 238, .27) !important;
+  border-radius: 12px !important;
+  color: var(--arctic-ink) !important;
+  background: linear-gradient(145deg, rgba(163, 202, 219, .15), rgba(21, 60, 80, .45)) !important;
+  box-shadow: inset 0 1px rgba(241, 250, 255, .18), inset 0 -1px rgba(70, 212, 210, .13) !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-skeleton-card, .ff-neu-metric-skeleton,
+  .ff-neu-chart-skeleton span, .ff-activity-skeleton-pills span,
+  .ff-activity-skeleton-row, .ff-neu-metric-skeleton span
+) {
+  background: rgba(143, 190, 208, .16) !important;
+  box-shadow: none !important;
+}
+:root .ff-financial-dashboard-shell.ff-arctic-dashboard :is(
+  .ff-neu-financial-error, .ff-neu-section-error,
+  .ff-action-error, .ff-activity-error
+) {
+  border: 1px solid rgba(240, 139, 145, .34);
+  border-radius: 13px;
+  background: rgba(87, 35, 44, .4) !important;
+  color: #ffd9dc !important;
+  box-shadow: inset 0 1px rgba(255, 255, 255, .12) !important;
+}
+
+@media (max-width: 767px) {
+  :root .ff-institutional-root:has(.ff-arctic-dashboard) .ff-neu-top-nav .ff-neu-top-search:focus {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-dashboard-intro {
+    border-radius: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .ff-financial-dashboard-shell.ff-arctic-dashboard .ff-neu-kpi-link:hover .ff-neu-kpi-card {
+    transform: none;
+  }
+}
+}

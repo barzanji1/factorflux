@@ -21,6 +21,12 @@ Use actual FactorFlux data, never fabricated metrics.
 
 **How to apply:** Source every KPI, chart, gauge, and comparison from authorized real data and existing financial calculations. Missing or unavailable data must remain an explicit empty/unavailable state rather than sample values or a fabricated zero.
 
+The Arctic Glass prototype is an explicit Agent Dashboard-only exception, not a new shared BackOffice or login theme. Preserve the dashboard layout, KPI carousel, chart/data behavior and financial functionality; do not spread its material to other routes without approval.
+
+**Why:** The user explicitly requested the supplied frosted-glass reference only for the Agent Dashboard and required a checkpoint and a rendering benchmark.
+
+**How to apply:** Keep presentation local, verify neighboring pages after in-app navigation, and disclose any measured rendering trade-off rather than assuming glass has no cost.
+
 The staff migration must cover shared controls and body-level overlays, not just route containers. Keep printable documents unchanged.
 
 **Why:** The user rejected the incomplete migration because Create/Edit Invoice, forms, buttons, and modal windows retained legacy surfaces.

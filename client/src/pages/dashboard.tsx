@@ -21,6 +21,7 @@ import { TeamActivityFeed } from "@/components/dashboard/TeamActivityFeed";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementBanner } from "@/components/team-announcements";
 import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
+import "./dashboard-arctic.css";
 
 const countKinds = [
   ["email_bounced", "Bounced email"],
@@ -187,7 +188,7 @@ export default function Dashboard() {
       subtitle="Your work, follow-ups and operational alerts"
       group="Workspace"
       neu
-      className="ff-financial-dashboard-shell"
+      className="ff-financial-dashboard-shell ff-arctic-dashboard"
       actions={<NeuButton
         type="button"
         aria-label="Refresh dashboard"
