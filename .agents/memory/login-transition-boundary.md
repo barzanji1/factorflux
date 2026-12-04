@@ -1,13 +1,19 @@
 ---
 name: Login entry and navigation
-description: Subtle native sign-in crossfade, no fullscreen decorative effects, and no startup or destination loading flashes.
+description: Approved card-local Liquid Glass Gateway, readiness-based diagonal peel, and verified authentication before navigation.
 ---
 
-Successful staff sign-in may use a subtle native opacity crossfade into the prepared dashboard. Do not reintroduce the outward Sign In ripple, a cloned glass card, or a fullscreen success overlay. Keep the card-local hover effects separate and unchanged.
+Preserve the resting login design exactly. The current approved direction is a subtle card-local authentication ripple and teal perimeter light, followed by two diagonal glass panels peeling toward opposite corners in under 400ms once the dashboard is ready. Reduced motion skips the peel. Credential-free optical copies are allowed for this transition; never duplicate live form values or change generic glass hover effects.
 
-**Why:** The user removed the outward ripple after repeated sign-in glitches, then explicitly requested a smooth, gradual fade because the production sign-on felt abrupt. The new fade request supersedes the earlier no-animation direction, not the ban on ripples or copied overlays.
+**Why:** The user's explicit Liquid Glass Gateway request superseded the older native-crossfade direction and ban on card copies. It did not authorize changing the resting login, authentication, or ordinary internal navigation.
 
-**How to apply:** Authenticate normally and prepare destination code while the real form stays steady. Scope native opacity transitions to staff login into the dashboard; ordinary staff navigation uses content-only feedback to preserve sidebar interaction. Reveal a structural dashboard skeleton immediately rather than holding the login snapshot for API completion. Keep transition styling alive through animation completion, clean it up on interruption, and skip animation for reduced motion or unsupported browsers. Preserve cancellation and every server/route permission check.
+**How to apply:** Authenticate normally, commit verified access and prepare the destination. Optical copies must contain no live controls and must remap SVG definitions and references. Keep all transition-specific styling temporary and separate from ordinary navigation. Preserve cancellation and every server/route permission check.
+
+Resolved financial data alone is not dashboard render readiness. Initial work queues and Recharts measurements can still schedule long main-thread work after the first SVG appears.
+
+**Why:** Production-build tracing found repeated style recalculation during chart text measurement and additional React commits after financial data settled. Starting the peel then exceeded the exit budget even with a shorter CSS duration.
+
+**How to apply:** Wait for the actual initial dashboard sections, measured chart SVGs and a browser idle opportunity; do not substitute a fixed delay or wait for unrelated polling. Measure the real production build, including slow-data and reduced-motion paths.
 
 The login page intentionally loads eagerly. Anonymous home visits should enter login without first mounting the authenticated loading shell.
 

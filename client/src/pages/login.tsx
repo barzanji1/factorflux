@@ -2,6 +2,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { loadPage } from "@/lib/lazy-page";
 import { loadStaffRoute } from "@/lib/staff-entry";
+import { illuminateLoginCard, prepareLoginGateway } from "@/lib/login-gateway";
 import { LiquidGlassPanel } from "@/components/liquid-glass/LiquidGlassPanel";
 import { useStaffLoginRipples } from "@/hooks/use-staff-login-ripples";
 import { Loader2, Lock, Mail, Eye, EyeOff } from "lucide-react";
@@ -15,6 +16,7 @@ import { NeuNotice } from "@/components/shared/NeuNotice";
 import { staffLoginSchema } from "@shared/staff-auth";
 import "./login.css";
 import "./staff-login-ripples.css";
+import "./login-gateway.css";
 
 const loginSchema = staffLoginSchema;
 
@@ -35,6 +37,7 @@ export default function LoginPage() {
   const cardRef = useRef<HTMLDivElement>(null);
   const transitionBusy = useRef(false);
   const authenticationBusy = useRef(false);
+  const stopIllumination = useRef<(() => void) | undefined>();
   authenticationBusy.current = isLoading;
   useStaffLoginRipples(cardRef, false, transitionBusy, authenticationBusy);
   const mounted = useRef(true);
@@ -43,6 +46,7 @@ export default function LoginPage() {
     performance.mark("staff-login:mounted");
     return () => {
       mounted.current = false;
+      stopIllumination.current?.();
       performance.mark("staff-login:unmounted");
     };
   }, []);
@@ -56,7 +60,10 @@ export default function LoginPage() {
   });
 
   const onSubmit = async (data: LoginFormData) => {
+    if (authenticationBusy.current) return;
     authenticationBusy.current = true;
+    stopIllumination.current?.();
+    if (cardRef.current) stopIllumination.current = illuminateLoginCard(cardRef.current);
     setIsLoading(true);
     setError("");
 
@@ -71,13 +78,21 @@ export default function LoginPage() {
       if (!mounted.current) performance.mark("staff-login:abandoned");
       if (!mounted.current) return;
       if (success) {
-        // Keep the real form steady while the destination loads. No copied
-        // glass panel, fullscreen overlay, or expanding success ripples.
         const prepared = await destination;
         performance.mark("staff-login:destination-ready");
         if (prepared.error) throw prepared.error;
         if (!mounted.current) return;
-        startTransition(() => setLocation("/"));
+        const gateway = mainRef.current && cardRef.current
+          ? prepareLoginGateway(mainRef.current, cardRef.current) : undefined;
+        transitionBusy.current = true;
+        stopIllumination.current?.();
+        startTransition(() => {
+          void Promise.resolve(setLocation("/")).then(() => {
+            if (window.location.pathname === "/login") gateway?.cancel();
+            else gateway?.inspect();
+          }, () => gateway?.cancel());
+        });
+        gateway?.inspect();
       } else {
         setError("Invalid email or password. Please try again.");
         setShakeCount((count) => count + 1);
@@ -87,6 +102,12 @@ export default function LoginPage() {
       setError("Login failed. Please check your connection and try again.");
       setShakeCount((count) => count + 1);
       setIsLoading(false);
+    } finally {
+      stopIllumination.current?.();
+      if (mounted.current) {
+        authenticationBusy.current = false;
+        transitionBusy.current = false;
+      }
     }
   };
 

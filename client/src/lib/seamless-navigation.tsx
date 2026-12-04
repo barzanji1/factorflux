@@ -12,7 +12,6 @@ const readBrowser = () => location.pathname + location.search + location.hash;
 let writing = false;
 let listening = false;
 let subscribers = 0;
-let activeTransition: { skipTransition(): void } | undefined;
 let pendingHref: string | null = null;
 const pendingListeners = new Set<() => void>();
 export function usePendingNavigation() {
@@ -35,61 +34,10 @@ const controller = createNavigationController({
     pendingHref = href;
     for (const listener of pendingListeners) listener();
   },
-  async present(commit, href, from) {
-    const staffSignIn = pathname(from) === "/login" && pathname(href) === "/";
-    const root = document.documentElement;
-    // Only sign-in needs a whole-window snapshot. On staff navigation that
-    // snapshot intercepts hover/focus and makes the live sidebar collapse.
-    // Prepared pages already have immediate content-only loading feedback.
-    if (!staffSignIn ||
-      pathname(href) === pathname(from) ||
-      typeof document.startViewTransition !== "function" ||
-      (staffSignIn && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
-      activeTransition?.skipTransition();
-      activeTransition = undefined;
-      delete root.dataset.pageTransition;
-      delete root.dataset.loginTransition;
-      commit();
-      return;
-    }
-    activeTransition?.skipTransition();
-    root.dataset.pageTransition = "holding";
-    if (staffSignIn) root.dataset.loginTransition = "fade";
-    else delete root.dataset.loginTransition;
-    let transition: ReturnType<Document["startViewTransition"]>;
-    try {
-      transition = document.startViewTransition(() => {
-        commit();
-        // Reveal the destination's structural loading state immediately.
-        // Data queries run independently; polling must never delay a page.
-      });
-    } catch {
-      delete root.dataset.pageTransition;
-      delete root.dataset.loginTransition;
-      commit();
-      return;
-    }
-    activeTransition = transition;
-    const finish = () => {
-      if (activeTransition !== transition) return;
-      activeTransition = undefined;
-      delete root.dataset.pageTransition;
-      delete root.dataset.loginTransition;
-    };
-    // Keep the login-only duration active until the actual fade finishes,
-    // not merely until the dashboard mounts behind the native snapshot.
-    void transition.finished.then(finish, finish);
-    void transition.ready.catch(() => undefined);
-    try {
-      // Native snapshots retain the last painted page, not a cloned React tree.
-      // No duplicate controls, SVG IDs, effects, auth bypass or hidden requests.
-      await transition.updateCallbackDone;
-    } finally {
-      if (activeTransition === transition) {
-        delete root.dataset.pageTransition;
-      }
-    }
-    // A newer navigation or reduced-motion policy may skip the animation.
+  async present(commit) {
+    // Sign-in presentation is card-local and owns its readiness/cleanup.
+    // Never combine it with the superseded 650ms whole-window crossfade.
+    commit();
   },
   error(error) {
     toast({ title: "Page could not open", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" });
