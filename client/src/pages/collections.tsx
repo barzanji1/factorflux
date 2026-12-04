@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { PageInsights } from "@/components/PageInsights";
 import { NeuTable } from "@/styles/neu/components";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
@@ -531,7 +532,7 @@ export default function CollectionsPage() {
                             </td>
                             <td className="text-[11.5px] text-[#666]">
                               {c.assignedUser
-                                ? `${c.assignedUser.firstName ?? ""} ${c.assignedUser.lastName ?? ""}`.trim() || "Assigned"
+                                ? <StaffName userId={c.assignedUser.id}>{`${c.assignedUser.firstName ?? ""} ${c.assignedUser.lastName ?? ""}`.trim() || "Assigned"}</StaffName>
                                 : <span className="text-[#999]">—</span>}
                             </td>
                             <td className="pr-5">

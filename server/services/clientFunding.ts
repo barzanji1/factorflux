@@ -30,7 +30,7 @@ export async function clientFundingProgress(submissionId: number, canUpdate: boo
   const sub = (await pool.query("SELECT * FROM carrier_submissions WHERE id=$1", [submissionId])).rows[0];
   if (!sub) throw new ClientApiError(404, "Submission not found.");
   const [invoice, history] = await Promise.all([invoiceForSubmission(sub), pool.query(`SELECT id,from_status AS "from",to_status AS "to",reason,
-    actor_name AS "actorName",changed_at AS "changedAt" FROM client_funding_events WHERE submission_id=$1 ORDER BY id DESC LIMIT 50`, [submissionId])]);
+    actor_id AS "actorId",actor_name AS "actorName",changed_at AS "changedAt" FROM client_funding_events WHERE submission_id=$1 ORDER BY id DESC LIMIT 50`, [submissionId])]);
   return {
     submissionId, invoiceId: invoice?.id ?? null, number: sub.invoice_number || String(sub.id),
     fundingStatus: sub.funding_status, step1ReceivedAt: iso(sub.step_1_received_at)!,
@@ -115,7 +115,7 @@ export async function changeClientFundingStep(submissionId: number, actorId: str
 export async function clientNotes(submissionId: number, pageValue: unknown) {
   const page = clientPage(pageValue);
   const [items, total] = await Promise.all([
-    pool.query(`SELECT id,message,sender_type AS "senderType",author_name AS "authorName",created_at AS "createdAt"
+    pool.query(`SELECT id,message,sender_type AS "senderType",staff_user_id AS "staffUserId",author_name AS "authorName",created_at AS "createdAt"
       FROM client_submission_notes WHERE submission_id=$1 ORDER BY id DESC LIMIT 15 OFFSET $2`, [submissionId, page.offset]),
     pool.query("SELECT count(*)::int AS n FROM client_submission_notes WHERE submission_id=$1", [submissionId]),
   ]);
@@ -131,7 +131,7 @@ export async function addClientNote(submissionId: number, sender: { type: "clien
       : (await tx.query("SELECT concat_ws(' ',first_name,last_name) AS name FROM users WHERE id=$1 AND status='active'", [sender.id])).rows[0];
     if (!actor) throw new ClientApiError(403, "Account access is disabled.");
     const row = (await tx.query(`INSERT INTO client_submission_notes(submission_id,sender_type,portal_user_id,staff_user_id,author_name,message)
-      VALUES($1,$2,$3,$4,$5,$6) RETURNING id,message,sender_type AS "senderType",author_name AS "authorName",created_at AS "createdAt"`,
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id,message,sender_type AS "senderType",staff_user_id AS "staffUserId",author_name AS "authorName",created_at AS "createdAt"`,
     [submissionId, sender.type, sender.type === "client" ? sender.id : null, sender.type === "staff" ? sender.id : null, actor.name?.trim() || "TPF staff", message])).rows[0];
     if (sender.type === "staff") await queueClientPush(tx, sub.portal_user_id, submissionId, `note/${row.id}`, `New message on submission #${sub.invoice_number || sub.id}`);
     return { ...row, createdAt: iso(row.createdAt) };

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type 
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload, ClipboardList } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BrokerInvoiceStatus, BrokerPortalAccount, BrokerPortalDocument, BrokerPortalInvoice, BrokerPortalNote, BrokerPortalSession } from "../../../../shared/broker-portal";
@@ -413,9 +414,9 @@ function DocumentRow({ document }: { document: BrokerPortalDocument }) {
   return <div className="bp-doc-row"><div className="bp-file-icon"><FileText className="h-4 w-4" /></div><div className="bp-doc-meta"><strong>{document.name}</strong><span>{document.type.replaceAll("_", " ")} · {size} · {formatDate(document.createdAt)}</span></div><a className="bp-button quiet" href={document.downloadUrl} target="_blank" rel="noreferrer" aria-label={`Download ${document.name}`}><Download className="h-4 w-4" /></a></div>;
 }
 
-function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote; parentAvailable: boolean; onReply: () => void }) {
+function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote & { staffUserId?: string | null }; parentAvailable: boolean; onReply: () => void }) {
   return <article className={`bp-message ${note.authorKind}`}>
-    <div className="bp-message-head"><span className="bp-message-author">{note.authorKind === "staff" ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-[9px] text-primary">{note.authorName.slice(0, 1).toUpperCase()}</span>}{note.authorName}{note.authorKind === "staff" && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[9px] text-primary">TPF team</span>}</span><time dateTime={note.createdAt}>{formatDate(note.createdAt)}</time></div>
+    <div className="bp-message-head"><span className="bp-message-author">{note.authorKind === "staff" ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <span className="grid h-5 w-5 place-items-center rounded-full bg-primary/10 text-[9px] text-primary">{note.authorName.slice(0, 1).toUpperCase()}</span>}{note.authorKind === "staff" ? <StaffName userId={note.staffUserId}>{note.authorName}</StaffName> : note.authorName}{note.authorKind === "staff" && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[9px] text-primary">TPF team</span>}</span><time dateTime={note.createdAt}>{formatDate(note.createdAt)}</time></div>
     {note.parentId !== null && <div className="mb-2 text-[10px] text-muted-foreground">{parentAvailable ? `Reply to message #${note.parentId}` : `Reply to earlier note #${note.parentId}; it may be on another page.`}</div>}
     <p className="bp-message-body">{note.message}</p>
     <div className="mt-2 text-right"><button type="button" className="bp-link inline-flex items-center gap-1 text-[10px]" onClick={onReply}><Reply className="h-3 w-3" />Reply</button></div>

@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { NeuButton, NeuCard } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 import "./entity-notes.css";
 
 export type EntityNoteType =
@@ -252,7 +253,7 @@ function EntityNotesContent({ entityType, entityId, focusNoteId, onFocused }: En
                     {note.author?.profileImageUrl ? <img src={note.author.profileImageUrl} alt="" /> : initials}
                   </span>
                   <span className="ff-entity-note__identity">
-                    <strong>{name}</strong><time dateTime={note.createdAt}>{relativeTime(note.createdAt)}</time>
+                    <strong><StaffName userId={note.author?.id}>{name}</StaffName></strong><time dateTime={note.createdAt}>{relativeTime(note.createdAt)}</time>
                   </span>
                   {note.editedAt && <span className="ff-entity-note__edited">(edited)</span>}
                 </div>

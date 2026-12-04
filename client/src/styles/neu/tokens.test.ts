@@ -10,7 +10,11 @@ test("neumorphic depth stays compact for cards, pressed surfaces and controls", 
   assert.equal(neuTokenClasses.concave, "shadow-[inset_3px_3px_6px_#c8c8c8,inset_-3px_-3px_6px_#ffffff]");
   assert.equal(neuTokenClasses.flat, "shadow-[2px_2px_4px_#c8c8c8,-2px_-2px_4px_#ffffff]");
   assert.equal(neuTokenClasses.button, "shadow-[3px_3px_6px_#c8c8c8,-3px_-3px_6px_#ffffff]");
-  assert.equal(neuTokenClasses.input, "!shadow-[inset_2px_2px_4px_#c8c8c8,inset_-2px_-2px_4px_#ffffff]");
+  const inputFallback = "inset_2px_2px_4px_#c8c8c8,inset_-2px_-2px_4px_#ffffff";
+  assert.equal(neuTokenClasses.input, `!shadow-[var(--ff-control-shadow,${inputFallback})]`,
+    "Preserve the exact compact inset fallback while allowing the staff theme override");
+  const theme = readFileSync("client/src/styles/ff-backoffice-controls.css", "utf8");
+  assert.match(theme, /@media screen\s*\{[\s\S]*?:root:has\(\.ff-neu-sidebar\)\s*\{[^}]*--ff-control-shadow:\s*none;/);
   assert.match(neuTokenClasses.buttonPressed, /^active:shadow-\[inset_3px_3px_6px/);
 });
 

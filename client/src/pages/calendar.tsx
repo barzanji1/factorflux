@@ -17,6 +17,7 @@ import {
   NeuTabs,
 } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { AgentPresence } from "@/components/staff/AgentPresence";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChevronLeft, ChevronRight, Plus, Trash2, X } from "lucide-react";
 
@@ -366,6 +367,7 @@ function EventDialog({ event, open, setOpen, users, carriers, brokers, invoices,
                   <option value="">Unassigned</option>
                   {users.map(u => <option key={u.id} value={u.id}>{u.name || `${u.firstName || ""} ${u.lastName || ""}` || u.email}</option>)}
                 </NeuSelect>
+                {form.assignedTo && <span className="mt-1 block normal-case"><AgentPresence userId={form.assignedTo} /></span>}
               </label>}
               <label className={fieldClass}>Carrier
                 <NeuSelect className={selectClass} value={form.carrierId || (form as any).clientId || ""} onChange={e => update("carrierId", e.target.value)}>

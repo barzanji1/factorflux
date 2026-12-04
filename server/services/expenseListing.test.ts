@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { and, eq, ilike, sql } from "drizzle-orm";
+import { and, eq, ilike } from "drizzle-orm";
 import { db, pool } from "../db";
 import { expenses, users } from "@shared/schema";
 import { listExpenses } from "./expenseListing";
@@ -9,13 +9,13 @@ import { listExpenses } from "./expenseListing";
 test("expense pagination preserves full-scope totals and exports; fixtures always roll back", async () => {
   const rollback = new Error("fixture rollback");
   try {
-    const email = process.env.DEV_ADMIN_EMAIL?.trim().toLowerCase();
-    assert(email, "Existing development test identity is required");
-    const [staff] = await db.select({ id: users.id }).from(users)
-      .where(sql`lower(trim(${users.email})) = ${email}`).limit(1);
-    assert(staff, "Existing development test identity was not found");
     await db.transaction(async tx => {
       const prefix = `performance-fixture-${randomUUID()}`;
+      const [staff] = await tx.insert(users).values({
+        id: prefix, email: `${prefix}@example.invalid`, firstName: "Fictional Expense Tester",
+        role: "employee", status: "active", isTestAccount: true,
+      }).returning({ id: users.id });
+      assert(staff, "The isolated expense identity must be created in the rollback transaction");
       await tx.insert(expenses).values(Array.from({ length: 31 }, (_, index) => ({
         title: `${prefix}-${index}`, submittedBy: staff.id, category: "other" as const,
         status: "submitted" as const, amountCents: 100, expenseDate: new Date(),

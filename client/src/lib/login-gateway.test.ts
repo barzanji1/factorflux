@@ -16,9 +16,11 @@ test("gateway exit budget stays below 400ms and animates only transform/opacity"
   });
 });
 
-test("gateway prepares against real dashboard readiness rather than a minimum timer", () => {
+test("gateway prepares against authorized shell readiness, not analytics or a minimum timer", () => {
   assert.match(source, /MutationObserver/);
   assert.match(source, /data-dashboard-loading/);
+  assert.match(source, /data-login-gateway-ready/);
+  assert.doesNotMatch(source, /querySelectorAll\("\.recharts/);
   assert.match(source, /getBoundingClientRect\(\)\.height/);
   assert.doesNotMatch(source, /setTimeout\([^,]*inspect/);
   assert.match(source, /cancelAnimationFrame/);

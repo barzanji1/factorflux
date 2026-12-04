@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock3, MailWarning, RotateCcw } from "lucide-react";
 import { NeuBadge, NeuButton, NeuCard, NeuInput, NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 import EntityNotes from "@/components/shared/EntityNotes";
 
 type Lifecycle = {
   invoiceId: number; carrierName: string; originalAmount: number | null;
   verifiedDebit: number; refundedAmount: number; refundableAmount: number;
   resolutionStatus: string; blockedReason: string | null;
-  events: Array<{ id: number; eventType: string; createdAt: string; actorName: string; amount: string | null; reason: string; reference: string }>;
+  events: Array<{ id: number; eventType: string; createdAt: string; actorId?: string | null; actorName: string; amount: string | null; reason: string; reference: string }>;
   refunds: Array<{ id: number; amount: string; refundDate: string; reference: string; notes: string; approvedBy: string; createdBy: string; approverName?: string; actorName?: string; emailStatus?: string; emailError?: string }>;
 };
 type Approver = { id: string; name: string };
@@ -112,13 +113,13 @@ export default function ChargebackLifecycle({ invoiceId, onChanged }: { invoiceI
           <div className="flex w-5 shrink-0 flex-col items-center"><span className="z-10 mt-1 h-2.5 w-2.5 rounded-full border-2 border-[#27aab8] bg-[#e0e0e0]" />{index < sortedEvents.length - 1 && <span className="absolute bottom-0 top-4 w-px bg-[#b8c6c5]" />}</div>
           <div className="min-w-0 flex-1 rounded-lg bg-[#e0e0e0] px-3 py-2 shadow-[2px_2px_5px_#c1c1c1,-2px_-2px_5px_#fff]">
             <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold capitalize">{event.eventType.replace(/_/g, " ")}</span><NeuBadge tone={event.eventType === "refunded" ? "success" : "neutral"}>{dateLabel(event.createdAt)}</NeuBadge></div>
-            <p className="mt-1 text-xs text-[#666]">{event.actorName || "System"}{event.amount != null && <span> · {money(event.amount)}</span>}{event.reference && <span> · Ref {event.reference}</span>}</p>
+            <p className="mt-1 text-xs text-[#666]"><StaffName userId={event.actorId}>{event.actorName || "System"}</StaffName>{event.amount != null && <span> · {money(event.amount)}</span>}{event.reference && <span> · Ref {event.reference}</span>}</p>
             {event.reason && <p className="mt-1 text-xs">{event.reason}</p>}
           </div>
         </li>)}
       </ol> : <p className="rounded-lg bg-[#e0e0e0] p-4 text-xs text-[#777]">No lifecycle events have been recorded.</p>}
       {!!lifecycle.refunds.length && <div className="mt-4 border-t border-[#c0c0c0] pt-3"><h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#666]">Refund ledger</h4>
-        <div className="space-y-2">{lifecycle.refunds.map(refund => <div key={refund.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-[#cecece] pb-2 text-xs last:border-0"><span>{dateLabel(refund.refundDate)} · {refund.reference || "No payment reference"}{refund.approvedBy && <span className="block text-[#666]">Approved by {refund.approverName || refund.approvedBy}</span>}{refund.actorName && <span className="block text-[#666]">Recorded by {refund.actorName}</span>}{refund.notes && <span className="block text-[#666]">{refund.notes}</span>}{refund.emailStatus && refund.emailStatus !== "sent" && <span role="status" className="block text-[#963b31]">Carrier notification {refund.emailStatus}: {refund.emailError || "Awaiting delivery confirmation"}</span>}</span><strong className="font-mono">{money(refund.amount)}</strong></div>)}</div>
+        <div className="space-y-2">{lifecycle.refunds.map(refund => <div key={refund.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-[#cecece] pb-2 text-xs last:border-0"><span>{dateLabel(refund.refundDate)} · {refund.reference || "No payment reference"}{refund.approvedBy && <span className="block text-[#666]">Approved by <StaffName userId={refund.approvedBy}>{refund.approverName || refund.approvedBy}</StaffName></span>}{refund.actorName && <span className="block text-[#666]">Recorded by <StaffName userId={refund.createdBy}>{refund.actorName}</StaffName></span>}{refund.notes && <span className="block text-[#666]">{refund.notes}</span>}{refund.emailStatus && refund.emailStatus !== "sent" && <span role="status" className="block text-[#963b31]">Carrier notification {refund.emailStatus}: {refund.emailError || "Awaiting delivery confirmation"}</span>}</span><strong className="font-mono">{money(refund.amount)}</strong></div>)}</div>
       </div>}
       <div className="border-t border-[#c0c0c0] px-4 py-4">
         <EntityNotes key={`chargeback:${invoiceId}`} entityType="chargeback" entityId={invoiceId} />

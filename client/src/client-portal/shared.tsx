@@ -4,6 +4,7 @@ import {
   Bell, Check, FileCheck2, FilePlus2, Gauge, Home, RefreshCw, UserRound
 } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { fmtDate, type Session, type Submission } from "./api";
 
 export const cx = (...classes: Array<string | false | undefined>) => classes.filter(Boolean).join(" ");
@@ -68,4 +69,4 @@ export function Field({ label, children, full=false }: { label:string; children:
   return <div className={cx("cp-field",full&&"full-row")}><label htmlFor={id}>{label}</label>{nativeField ? cloneElement(child, { id }) : children}</div>;
 }
 export function ProfileField({label,value}:{label:string;value:string}){return <div className="cp-profile-field"><label>{label}</label><strong>{value||"—"}</strong></div>}
-export function NoteBubble({note}:{note:{id:number;authorName:string;createdAt:string;message:string;senderType:string}}){return <div className={cx("cp-note",note.senderType==="client"&&"client")}><small>{note.authorName} · {fmtDate(note.createdAt)}</small><p>{note.message}</p></div>}
+export function NoteBubble({note}:{note:{id:number;authorName:string;createdAt:string;message:string;senderType:string;staffUserId?:string|null}}){return <div className={cx("cp-note",note.senderType==="client"&&"client")}><small>{note.senderType==="staff"?<StaffName userId={note.staffUserId}>{note.authorName}</StaffName>:note.authorName} · {fmtDate(note.createdAt)}</small><p>{note.message}</p></div>}

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Mail, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NeuBadge, NeuCard, NeuButton } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 export interface ClientEmailLogEntry {
   id: number;
@@ -54,7 +55,7 @@ export function ClientEmailLog({ clientId }: { clientId: number }) {
                   <NeuBadge tone={entry.status === "sent" ? "success" : entry.status === "failed" ? "warning" : entry.status === "unconfirmed" ? "warning" : "accent"} className={cn("px-2 py-0.5 text-[9px] uppercase tracking-wide", entry.status === "failed" && "text-[#a3483e]")}>{entry.status}</NeuBadge>
                   <span className="min-w-0 flex-1 truncate text-xs font-semibold text-[#304a52]">{entry.subject || "(No subject)"}</span>
                   <span className="text-[10px] text-[#647876]">{dateTime(entry.sentAt || entry.createdAt)}</span>
-                  <span className="text-[10px] text-[#73817f]">{entry.agentName || "Staff"}</span>
+                  <span className="text-[10px] text-[#73817f]"><StaffName userId={entry.agentId}>{entry.agentName || "Staff"}</StaffName></span>
                 </NeuButton>
                 {open && <div className="space-y-3 border-t border-[#d2dbd8] bg-white/70 p-3 text-xs">
                   <dl className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
@@ -62,7 +63,7 @@ export function ClientEmailLog({ clientId }: { clientId: number }) {
                     <div><dt className="text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">From</dt><dd className="mt-0.5 break-all text-[#344f54]">{entry.fromEmail || "—"}</dd></div>
                     <div><dt className="text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">Reply-to</dt><dd className="mt-0.5 break-all text-[#344f54]">{entry.replyTo || "—"}</dd></div>
                     {!!entry.ccEmails?.length && <div><dt className="text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">CC</dt><dd className="mt-0.5 break-all text-[#344f54]">{entry.ccEmails.join(", ")}</dd></div>}
-                    <div><dt className="text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">Sent by</dt><dd className="mt-0.5 text-[#344f54]">{entry.agentName || "Staff"} · {dateTime(entry.sentAt || entry.createdAt)}</dd></div>
+                    <div><dt className="text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">Sent by</dt><dd className="mt-0.5 text-[#344f54]"><StaffName userId={entry.agentId}>{entry.agentName || "Staff"}</StaffName> · {dateTime(entry.sentAt || entry.createdAt)}</dd></div>
                   </dl>
                   {entry.errorMessage && <p className="border border-[#d4a49d] bg-[#fff1ee] p-2 text-[11px] text-[#8d433a]">{entry.errorMessage}</p>}
                   <div><p className="mb-1 text-[9px] font-bold uppercase tracking-wider text-[#7a8986]">Message</p><p className="whitespace-pre-wrap border border-[#d6dfdc] bg-[#f7f9f7] p-3 leading-relaxed text-[#34494c]">{entry.body || "No message body recorded."}</p></div>

@@ -7,6 +7,7 @@ import { useAnnouncement, useAnnouncementActions, useAnnouncements } from "@/hoo
 import { NeuButton, NeuCard, NeuSelect, NeuTextarea } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 const colors: Record<Exclude<AnnouncementHighlight, null> | "neutral", { label: string; ink: string; wash: string; edge: string }> = {
   neutral: { label: "No highlight", ink: "#66716c", wash: "#e4e6e3", edge: "#8b9690" },
@@ -97,7 +98,7 @@ export function TeamAnnouncementBanner({ compact = false }: { compact?: boolean 
         <button type="button" onClick={goToDetail} className="min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#168f99]" aria-label={`Open announcement: ${item.headline}`}>
           <span className="block text-[9px] font-bold uppercase tracking-[0.14em]" style={{ color: tone.ink }}>Team announcement</span>
           <span className="block truncate text-sm font-bold leading-5 text-[#35423e]">{item.headline}</span>
-          <span className="mt-1 block truncate text-xs text-[#66736e]">{item.authorName} <span aria-hidden="true">·</span> {formatDate(postedAt(item))}</span>
+          <span className="mt-1 block truncate text-xs text-[#66736e]"><StaffName userId={item.authorId} showPresenceLabel={false}>{item.authorName}</StaffName> <span aria-hidden="true">·</span> {formatDate(postedAt(item))}</span>
         </button>
         <div className="flex shrink-0 items-center gap-1">
           {items.length > 1 && <>
@@ -185,7 +186,7 @@ function AnnouncementCard({ item, onEdit, onDelete, onOpen }: { item: Announceme
       <div className="min-w-0 flex-1">
         {onOpen ? <button type="button" onClick={() => onOpen(item)} className="break-words text-left text-sm font-bold leading-5 text-[#35423e] hover:text-[#168f99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#168f99]" aria-label={`Open announcement: ${item.headline}`}>{item.headline}</button> : <h3 className="break-words text-sm font-bold leading-5 text-[#35423e]">{item.headline}</h3>}
         <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[#56635e]">{item.message || item.headline}</p>
-        <p className="mt-2 text-[10px] text-[#77817e]"><span className="font-semibold text-[#55615c]">{item.authorName}</span> <span aria-hidden="true">·</span> <time dateTime={postedAt(item)}>{formatDate(postedAt(item))}</time></p>
+        <p className="mt-2 text-[10px] text-[#77817e]"><span className="font-semibold text-[#55615c]"><StaffName userId={item.authorId} showPresenceLabel={false}>{item.authorName}</StaffName></span> <span aria-hidden="true">·</span> <time dateTime={postedAt(item)}>{formatDate(postedAt(item))}</time></p>
       </div>
       {(item.canEdit || item.canDelete) && <div className="flex shrink-0 gap-1">
         {item.canEdit && <NeuButton variant="ghost" size="icon" onClick={() => onEdit(item)} aria-label={`Edit announcement: ${item.headline}`} className="!h-8 !min-h-8 !w-8"><Pencil className="h-3.5 w-3.5" /></NeuButton>}
@@ -248,7 +249,7 @@ export function TeamAnnouncementWorkspace({ active }: { active: boolean }) {
                 <p className="text-[10px] font-bold uppercase tracking-[0.12em]" style={{ color: selectedTone.ink }}>Team announcement</p>
                 <h3 className="mt-1 break-words text-base font-bold leading-6 text-[#35423e]">{selected.headline}</h3>
                 <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-[#45514c]">{selected.message || selected.headline}</p>
-                <p className="mt-4 text-xs text-[#64716c]"><span className="font-semibold text-[#46534e]">{selected.authorName}</span> <span aria-hidden="true">·</span> <time dateTime={postedAt(selected)}>{formatDate(postedAt(selected))}</time></p>
+                <p className="mt-4 text-xs text-[#64716c]"><span className="font-semibold text-[#46534e]"><StaffName userId={selected.authorId}>{selected.authorName}</StaffName></span> <span aria-hidden="true">·</span> <time dateTime={postedAt(selected)}>{formatDate(postedAt(selected))}</time></p>
               </div>
               <div className="flex gap-1">
                 {selected.canEdit && <NeuButton variant="ghost" size="icon" onClick={() => setComposer(selected)} aria-label="Edit this announcement"><Pencil className="h-4 w-4" /></NeuButton>}

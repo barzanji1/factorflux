@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, FileText, Plus, Search, ShieldCheck, X } from "lucide-react";
 import { ticketTotal, type ServiceTicket } from "@shared/service-tickets";
 import { brokerJson, brokerRequest, BrokerPortalError } from "@/pages/broker/useBrokerPortal";
@@ -60,6 +61,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, canManageAssignments = false }: { role: Role; csrfToken?: string; embedded?: boolean; canManageAssignments?: boolean }) {
+  const secondaryReady = useStaffEntryReady();
   const queryClient = useQueryClient();
   const defaultStatus: ListStatus = role === "staff" ? "queue" : role === "broker" ? "pending_broker" : "all";
   const [status, setStatus] = useState<ListStatus>(defaultStatus);
@@ -76,6 +78,7 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
   const tickets = useQuery<PageData>({
     queryKey: listKey(role, search, status, page),
     queryFn: ({ signal }) => request<PageData>(role, `?search=${encodeURIComponent(search)}&status=${status}&page=${page}`, { signal }),
+    enabled: !embedded || role !== "staff" || secondaryReady,
     retry: false,
     refetchInterval: () => document.visibilityState === "visible" ? (role === "broker" ? 10_000 : 30_000) : false,
     refetchIntervalInBackground: false,
@@ -158,7 +161,7 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
           </div>
           {role === "staff" && status === "queue" && <p className="mb-3 text-xs text-muted-foreground">Only approved and edited tickets appear here. Processing tickets are listed separately for payment confirmation.</p>}
           {tickets.isError && <div role="alert" className="mb-4 flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"><span>{tickets.error instanceof Error ? tickets.error.message : "Tickets could not be loaded."}</span><Button size="sm" variant="outline" onClick={() => void tickets.refetch()}>Retry</Button></div>}
-          {tickets.isLoading ? <div className="divide-y divide-border rounded-lg border border-border" aria-label="Loading service tickets">{Array.from({ length: 4 }, (_, index) => <div key={index} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-5"><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /></div>)}</div>
+          {tickets.isPending ? <div className="divide-y divide-border rounded-lg border border-border" aria-label="Loading service tickets">{Array.from({ length: 4 }, (_, index) => <div key={index} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-5"><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /></div>)}</div>
             : tickets.data && (tickets.data.tickets.length ? <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="bg-muted text-[11px] uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Ticket / service date</th>{role !== "carrier" && <th className="px-4 py-3">Carrier</th>}<th className="px-4 py-3">Broker</th><th className="px-4 py-3 text-right">Hours / rate</th><th className="px-4 py-3 text-right">Current total</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Submitted</th><th className="px-4 py-3">Updated</th><th><span className="sr-only">Open</span></th></tr></thead>

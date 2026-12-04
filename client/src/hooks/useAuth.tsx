@@ -4,6 +4,8 @@ import { useLocation } from "wouter";
 import { createPermissionRefresh, samePermissions } from "@/lib/permission-refresh";
 import { toast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
+import { prefetchDashboardEntry } from "@/lib/dashboard-entry";
+import { staffEntryGate } from "@/lib/staff-entry-readiness";
 
 interface User {
   id: string;
@@ -45,6 +47,11 @@ async function fetchPermissions(): Promise<string[]> {
   return data.permissions;
 }
 
+async function permissionsFromSession(result: { permissions?: unknown }): Promise<string[]> {
+  return Array.isArray(result.permissions) && result.permissions.every((key: unknown) => typeof key === "string")
+    ? result.permissions : fetchPermissions();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const [user, setUser] = useState<User | null>(null);
@@ -59,12 +66,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useRef(createPermissionRefresh<string[]>());
   const refreshWarningShown = useRef(false);
   const lastPermissionPath = useRef(location);
+  const loginPending = useRef(false);
+  const sessionGeneration = useRef(0);
 
   const clearSession = useCallback(() => {
+    ++sessionGeneration.current;
+    staffEntryGate.reset();
     refresh.current.invalidate();
     queryClient.clear();
     activeUser.current = undefined;
     setUser(null);
+    setIsLoading(false);
     setIsAuthenticated(false);
     setPermissions([]);
     setPermissionsLoaded(false);
@@ -107,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.role, permissions]);
 
   const checkAuth = useCallback(async () => {
+    const generation = sessionGeneration.current;
     try {
       setPermissionsLoaded(false);
       setPermissionsLoading(true);
@@ -116,13 +129,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       console.log("LocalStorage - isAuthenticated:", authFlag, "userData:", !!userData);
 
-      if (authFlag === "true" && userData) {
-        const parsedUser = JSON.parse(userData);
-        setUser(parsedUser);
-        setIsAuthenticated(true);
-        console.log("Setting authenticated state from localStorage");
+      if (authFlag === "true" && userData && window.location.pathname !== "/login") {
+        // A cached hint selects verification, never authenticated API access.
+        JSON.parse(userData);
 
         const response = await fetch("/api/auth/verify", { credentials: "include" });
+        if (generation !== sessionGeneration.current) return;
         if (!response.ok) {
           console.log("Server verification failed, clearing auth state");
           localStorage.removeItem("isAuthenticated");
@@ -133,11 +145,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           console.log("Server verification successful");
           const verifyData = await response.json();
-          if (verifyData.user) {
-            setUser(verifyData.user);
-            localStorage.setItem("user", JSON.stringify(verifyData.user));
-          }
-          const perms = await fetchPermissions();
+          if (!verifyData.user?.id || !verifyData.user?.role) throw new Error("Invalid verified session.");
+          const perms = await permissionsFromSession(verifyData);
+          if (generation !== sessionGeneration.current) return;
+          setUser(verifyData.user);
+          setIsAuthenticated(true);
+          localStorage.setItem("user", JSON.stringify(verifyData.user));
           setPermissions(perms);
           setPermissionsLoaded(true);
           setPermissionsError(null);
@@ -150,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPermissionsLoaded(true);
       }
     } catch (error) {
+      if (generation !== sessionGeneration.current) return;
       console.error("Auth check failed:", error);
       setUser(null);
       setIsAuthenticated(false);
@@ -158,12 +172,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("isAuthenticated");
       localStorage.removeItem("user");
     } finally {
-      setPermissionsLoading(false);
-      setIsLoading(false);
+      if (generation === sessionGeneration.current) {
+        setPermissionsLoading(false);
+        setIsLoading(false);
+      }
     }
   }, []);
 
   const login = useCallback(async (username: string, password: string): Promise<boolean> => {
+    if (loginPending.current) return false;
+    loginPending.current = true;
+    const generation = sessionGeneration.current;
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
@@ -174,9 +193,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (response.ok) {
         const result = await response.json();
-        // Finish the permission request before publishing authenticated state.
-        // Otherwise the route-refresh effect starts a duplicate request.
-        const perms = await fetchPermissions();
+        // Reuse the fresh server snapshot; fall back safely during a rolling
+        // release against an older server, never to locally cached permissions.
+        const perms = await permissionsFromSession(result);
+        if (generation !== sessionGeneration.current) return false;
+        ++sessionGeneration.current;
         refresh.current.invalidate();
         refreshWarningShown.current = false;
         lastPermissionPath.current = "/";
@@ -185,6 +206,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // A code cache is session-independent; financial/API data is not.
         // Never reuse a previous identity's indefinitely-fresh query entries.
         queryClient.clear();
+        staffEntryGate.begin();
+        prefetchDashboardEntry(queryClient, result.user, perms);
         // Wouter's history update is synchronous. Commit the verified session
         // first, even when the prepared destination resolves in this microtask.
         flushSync(() => {
@@ -194,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setPermissionsLoaded(true);
           setPermissionsError(null);
           setPermissionsLoading(false);
+          setIsLoading(false);
         });
 
         return true;
@@ -202,6 +226,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error("Login failed:", error);
       throw error;
+    } finally {
+      loginPending.current = false;
     }
   }, []);
 

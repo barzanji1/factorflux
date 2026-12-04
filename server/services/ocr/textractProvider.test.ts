@@ -1,10 +1,29 @@
-import test from "node:test";
+import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import PDFDocument from "pdfkit";
 import { AnalyzeExpenseCommand, type AnalyzeExpenseCommandOutput } from "@aws-sdk/client-textract";
 import { TextractProvider, decodeExpense } from "./textractProvider";
 import { OcrExtractionAdapter } from "./registry";
 import { fieldsFromText } from "./ocrFields";
 import type { OcrProvider } from "./types";
+
+let fixtureDirectory: string, fixturePdf: string;
+before(async () => {
+  fixtureDirectory = await mkdtemp(join(tmpdir(), "textract-adapter-"));
+  fixturePdf = join(fixtureDirectory, "fictional-invoice.pdf");
+  const document = new PDFDocument(), chunks: Buffer[] = [];
+  const bytes = new Promise<Buffer>((resolve, reject) => {
+    document.on("data", chunk => chunks.push(chunk));
+    document.on("end", () => resolve(Buffer.concat(chunks)));
+    document.on("error", reject);
+  });
+  document.text("Fictional OCR adapter invoice INV-9012").end();
+  await writeFile(fixturePdf, await bytes);
+});
+after(async () => { if (fixtureDirectory) await rm(fixtureDirectory, { recursive: true, force: true }); });
 
 const expense: AnalyzeExpenseCommandOutput = {
   $metadata: {},
@@ -49,7 +68,7 @@ test("adapter never uses fallback to hide a thrown provider error", async () => 
     fallbackCalls++; return { text: "fallback", fields: fieldsFromText(""), confidence: .9, raw: {} };
   } };
   await assert.rejects(new OcrExtractionAdapter(primary, fallback).extractText(
-    "uploads/a7a4b423fdd5abff1900a2f918dfb631.pdf", "application/pdf"), /Access denied/);
+    fixturePdf, "application/pdf"), /Access denied/);
   assert.equal(fallbackCalls, 0);
 });
 test("text-empty cloud response can use corrected Tesseract fallback with provenance", async () => {
@@ -61,7 +80,7 @@ test("text-empty cloud response can use corrected Tesseract fallback with proven
     raw: { pageCount: 1, pages: [{ text: "Invoice # INV-9012", confidence: .9 }] },
   }) };
   const result = await new OcrExtractionAdapter(primary, fallback).extractText(
-    "uploads/a7a4b423fdd5abff1900a2f918dfb631.pdf", "application/pdf");
+    fixturePdf, "application/pdf");
   assert.equal(result.providerKey, "tesseract_ocr");
   assert.equal(result.fields?.invoiceNumber, "INV-9012");
   assert.equal((result.raw as { fallbackReason: string }).fallbackReason, "empty_cloud_text");

@@ -27,6 +27,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Sidebar from "@/components/layout/sidebar";
 import { TopNav } from "@/components/admin-neu/adapters";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 const vaultFormSchema = z.object({
   clientId: z.number().min(1, "Client is required"),
@@ -399,7 +400,7 @@ export default function VaultPage() {
                                 <div className="text-sm">
                                   <div>{new Date(entry.lastAccessedAt).toLocaleDateString()}</div>
                                   <div className="text-gray-500 text-xs">
-                                    {entry.lastAccessedByUser?.firstName} {entry.lastAccessedByUser?.lastName}
+                                    <StaffName userId={entry.lastAccessedByUser?.id} showPresenceLabel={false}>{entry.lastAccessedByUser?.firstName} {entry.lastAccessedByUser?.lastName}</StaffName>
                                   </div>
                                 </div>
                               ) : (
@@ -410,7 +411,7 @@ export default function VaultPage() {
                               <div className="text-sm">
                                 <div>{new Date(entry.createdAt).toLocaleDateString()}</div>
                                 <div className="text-gray-500 text-xs">
-                                  {entry.createdByUser?.firstName} {entry.createdByUser?.lastName}
+                                    <StaffName userId={entry.createdByUser?.id} showPresenceLabel={false}>{entry.createdByUser?.firstName} {entry.createdByUser?.lastName}</StaffName>
                                 </div>
                               </div>
                             </TableCell>

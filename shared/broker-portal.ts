@@ -48,6 +48,7 @@ export interface BrokerPortalNote {
   parentId: number | null;
   authorName: string;
   authorKind: "broker" | "staff";
+  staffUserId?: string | null;
   message: string;
   createdAt: string;
 }

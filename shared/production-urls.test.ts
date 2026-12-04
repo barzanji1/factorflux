@@ -37,12 +37,16 @@ test("both credential email formats use the production login URL, never the admi
 });
 
 test("user-facing application, emails, launchers and distributed guides contain no development/platform links", () => {
+  const serverRoutes = readFileSync("server/routes.ts", "utf8");
+  // Check the guides the server actually distributes. Retired root-level
+  // documents are not a substitute for the files used by the download routes.
+  const servedGuides = [...serverRoutes.matchAll(/path\.resolve\(process\.cwd\(\), "([^"]+\.(?:md|txt))"\)/g)]
+    .map(match => match[1]);
+  assert.ok(servedGuides.includes("DESKTOP-TROUBLESHOOTING-GUIDE.md"));
+  assert.ok(servedGuides.includes("USER-INSTALLATION-GUIDE.md"));
   const files = [
     "client/index.html", "send-installers.js", "update-desktop-urls.sh", "create-mac-dmg.sh",
-    "simple-browser-launcher.js", "QUICK-SHARE-LINKS.txt", "DESKTOP-TROUBLESHOOTING-GUIDE.md",
-    "USER-INSTALLATION-GUIDE.md", "MAC-INSTALLER-INSTRUCTIONS.md", "DIRECT-DOWNLOAD-LINKS.md",
-    "DOWNLOAD-INSTRUCTIONS.md", "SHARING-GUIDE.md", "WORKING-DOWNLOAD-SOLUTION.md",
-    "DESKTOP-DISTRIBUTION-GUIDE.md",
+    "build-desktop.sh", "build-mac-dmg.sh", "email-installers.ts", ...servedGuides,
   ];
   function collect(directory: string) {
     for (const item of readdirSync(directory, { withFileTypes: true })) {

@@ -6,6 +6,7 @@ import type { ConfirmationStatus } from "./confirmation-status";
 import { AlertCircle, ArrowRight, RefreshCw } from "lucide-react";
 import { NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 interface QueueItem {
   id: number; invoiceId: number; invoiceNumber: string; brokerName: string; title: string; description: string;
@@ -42,7 +43,7 @@ export default function ConfirmationFollowUpQueue() {
           </div>
           <p className="mt-1 text-sm font-semibold text-[#222]">{item.title}</p>
           {item.description && <p className="text-xs text-[#666]">{item.description}</p>}
-          <p className="mt-1 text-[11px] text-[#555]">Assigned: {item.agentName || "Unassigned"} · Due {new Date(item.dueDate).toLocaleDateString()}</p>
+          <p className="mt-1 text-[11px] text-[#555]">Assigned: {item.assignedTo ? <StaffName userId={item.assignedTo}>{item.agentName || "Assigned agent"}</StaffName> : "Unassigned"} · Due {new Date(item.dueDate).toLocaleDateString()}</p>
         </div>
         <label className="text-xs font-bold text-[#555]">Task status
           <NeuSelect data-testid="confirmation-followup-status" value={item.status} disabled={mutation.isPending} onChange={e => mutation.mutate({ id: item.id, status: e.target.value as QueueItem["status"] })} className="mt-1 block h-9 w-full rounded-xl px-2">

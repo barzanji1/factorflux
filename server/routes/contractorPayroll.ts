@@ -36,7 +36,7 @@ export function registerContractorPayrollRoutes(app: Express, auth: RequestHandl
       if (action === "audit") {
         const { page } = z.object({ page: numberId.default(1) }).strict().parse(req.query);
         const [rows, count] = await Promise.all([
-          pool.query(`SELECT id,action,actor_name AS "actorName",created_at AS "createdAt",details
+          pool.query(`SELECT id,action,actor_id AS "actorId",actor_name AS "actorName",created_at AS "createdAt",details
             FROM contractor_payroll_audit ORDER BY created_at DESC,id DESC LIMIT 15 OFFSET $1`, [(page - 1) * 15]),
           pool.query("SELECT count(*)::int AS total FROM contractor_payroll_audit"),
         ]);

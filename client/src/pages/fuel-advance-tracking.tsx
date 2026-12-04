@@ -15,6 +15,7 @@ import { PageInsights } from "@/components/PageInsights";
 import { Eye, FileText, Pencil, Plus, RotateCcw } from "lucide-react";
 import "@/components/funding/funding-neu.css";
 import { NeuPageShell, NeuTable } from "@/styles/neu/components";
+import { AgentPresence } from "@/components/staff/AgentPresence";
 
 type RecordValue = Record<string, any>;
 type FormState = {
@@ -188,7 +189,7 @@ export default function FuelAdvanceTracking() {
             <Field label="Advance amount *"><Input required type="number" min="0.01" max={maxAdvance} step="0.01" value={form.advanceAmount} onChange={(event) => set("advanceAmount", event.target.value)} /><small className="text-xs text-[#63767d]">Maximum: {money(maxAdvance)}</small></Field>
             <Field label="FA %"><Input type="number" min="0" value={form.faPercent} onChange={(event) => set("faPercent", event.target.value)} /></Field><Field label="Fees"><Input readOnly value={money(fees)} /></Field><Field label="Owed"><Input readOnly value={money(Number(form.advanceAmount || 0) + fees)} /></Field>
             <Field label="Method"><Select value={form.paymentMethod} onValueChange={(value) => set("paymentMethod", value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ACH">ACH</SelectItem><SelectItem value="Wire">Wire</SelectItem></SelectContent></Select></Field><Field label="Delivering date"><Input type="date" value={form.deliveryDate} onChange={(event) => set("deliveryDate", event.target.value)} /></Field><Field label="Code"><Input value={form.code} onChange={(event) => set("code", event.target.value)} /></Field><Field label="Reference#"><Input value={form.referenceNumber} onChange={(event) => set("referenceNumber", event.target.value)} /></Field>
-            <Field label="Current agent"><Input readOnly value={[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "Current agent"} /></Field><Field label="Rate con (PDF only)"><Input type="file" accept="application/pdf,.pdf" onChange={(event) => set("rateCon", event.target.files?.[0] || null)} /><small className="text-xs text-[#63767d]">PDF files only.</small></Field>
+            <Field label="Current agent"><div className="space-y-1"><Input readOnly value={[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "Current agent"} />{user?.id && <AgentPresence userId={user.id} />}</div></Field><Field label="Rate con (PDF only)"><Input type="file" accept="application/pdf,.pdf" onChange={(event) => set("rateCon", event.target.files?.[0] || null)} /><small className="text-xs text-[#63767d]">PDF files only.</small></Field>
             <div className="flex gap-2 sm:col-span-2 lg:col-span-3"><Button type="submit" disabled={save.isPending}>Submit</Button><Button type="button" variant="outline" onClick={() => setForm(emptyForm())}><RotateCcw className="mr-1 h-4 w-4" />Reset</Button><Button type="button" variant="outline" onClick={() => { setFormOpen(false); setEditing(null); }}>Cancel</Button></div>
           </form>
         </CardContent></Card>}

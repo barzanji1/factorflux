@@ -1,4 +1,5 @@
 import { preloadPage } from "@/lib/lazy-page";
+import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import "@/styles/ff-financial-dashboard.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getSidebarState, subscribeSidebarState, setSidebarHovered, toggleSidebarSection, requestSidebarFocus, consumeSidebarFocus } from "./sidebar-state";
@@ -20,6 +21,7 @@ import ItSupportBell from "@/components/it-support/ItSupportBell";
 import { useToast } from "@/hooks/use-toast";
 import { useSidebarHosted } from "./sidebar-host";
 import { useTheme } from "@/hooks/useTheme";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -182,6 +184,7 @@ export default function Sidebar(props: SidebarProps) {
 }
 
 function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
+  const secondaryReady = useStaffEntryReady();
   const { theme, setTheme } = useTheme();
   const [location, setLocation] = useLocation();
   const { permissions, permissionsLoaded, user: authUser, isLoading: authLoading } = useAuth();
@@ -198,19 +201,19 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
     queryKey: ["/api/carrier-chat/unread-count"],
     refetchInterval: 5000,
     retry: false,
-    enabled: canUseCarrierChat,
+    enabled: canUseCarrierChat && secondaryReady,
   });
   const { data: portalSubmissionsUnreviewed } = useQuery<{ count: number }>({
     queryKey: ["/api/portal-submissions/unreviewed-count"],
     refetchInterval: 30000,
     retry: false,
-    enabled: canUsePortalSubmissions,
+    enabled: canUsePortalSubmissions && secondaryReady,
   });
   const { data: pendingRegistrations } = useQuery<{ count: number }>({
     queryKey: ["/api/carrier-portal/pending-count"],
     refetchInterval: 30000,
     retry: false,
-    enabled: canUsePortalSubmissions,
+    enabled: canUsePortalSubmissions && secondaryReady,
   });
   const unreviewedSubmissionCount = portalSubmissionsUnreviewed?.count ?? 0;
   const pendingRegistrationCount = pendingRegistrations?.count ?? 0;
@@ -223,7 +226,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
     // publishes its snapshots here. A second interval caused duplicate reads.
     refetchInterval: false,
     retry: false,
-    enabled: canUseInternalChat,
+    enabled: canUseInternalChat && secondaryReady,
   });
   const previousChannelUnreadRef = useRef<Record<string, number> | null>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -381,7 +384,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
           )}
           {expanded && <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-[var(--ff-backoffice-ink)] leading-none">
-              {user.firstName} {user.lastName}
+              <StaffName userId={user.id} showPresenceLabel={false}>{user.firstName} {user.lastName}</StaffName>
             </p>
               <p className="truncate text-[10px] text-[var(--ff-backoffice-muted)] mt-0.5">
               {user.jobTitle || "Employee"}

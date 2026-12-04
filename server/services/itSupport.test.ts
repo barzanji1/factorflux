@@ -26,8 +26,9 @@ test("real API/DB: permanent contact, every submission bell, scoped acknowledgem
     await db.transaction(async tx => {
       const staff = `support-${randomUUID()}`;
       const other = `support-${randomUUID()}`;
-      const [dosh] = await tx.select({ id: users.id, status: users.status }).from(users).where(eq(users.id, IT_CONTACT_USER_ID));
+      const [dosh] = await tx.select({ id: users.id, status: users.status, email: users.email }).from(users).where(eq(users.id, IT_CONTACT_USER_ID));
       assert.equal(dosh?.status, "active");
+      assert.equal(dosh?.email, "support@example.invalid", "Only the disposable synthetic support contact may be used");
       await tx.insert(users).values([staff, other].map(id => ({ id, firstName: "Support", lastName: "Fixture", role: "employee" as const, status: "active" as const, isTestAccount: true })));
       const app = express();
       app.use(express.json());

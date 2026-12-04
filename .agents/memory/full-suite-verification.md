@@ -12,6 +12,20 @@ provider/outbox workflows. A tables-only Drizzle schema is also insufficient:
 tests depend on migrated constraints, functions, triggers and seeded defaults.
 Missing fixture infrastructure can look like application regressions.
 
+Fixture infrastructure must also cover implicit side effects, not just the
+arguments visibly supplied by a test. Branded emails can acquire inline logo
+attachments even when the test sends only text.
+
+**Why:** Missing object storage caused email tests to fail before reaching their
+fake provider, misleadingly resembling acceptance or webhook defects. Stale
+recorder injection and dependencies on real staff or deleted uploads similarly
+made healthy backend behavior appear broken.
+
+**How to apply:** Preserve assertions and audit-before-send behavior. Supply
+private local provider fixtures or the supported dependency injection interface,
+and create fictional staff and documents within isolated fixtures. Do not
+weaken production safeguards or use live credentials to make the suite pass.
+
 **How to apply:** Bootstrap the isolated schema with the existing migration
 objects and required fictional defaults. Compare remaining failures against the
 pre-change checkpoint in the same isolated setup. Report inherited failures

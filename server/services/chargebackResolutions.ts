@@ -186,7 +186,7 @@ export async function recordShortPayResolution(invoiceId: number, input: unknown
 export async function chargebackLifecycle(invoiceId: number, store: Store = db) {
   const snapshot = await chargebackSnapshot(invoiceId, store);
   const [events, refunds] = await Promise.all([
-    store.execute(sql`SELECT e.id,e.event_type AS "eventType",e.created_at AS "createdAt",
+    store.execute(sql`SELECT e.id,e.actor_id AS "actorId",e.event_type AS "eventType",e.created_at AS "createdAt",
       coalesce(nullif(trim(concat(u.first_name,' ',u.last_name)),''),'System') AS "actorName",
       coalesce(e.payload_json->>'amount',e.payload_json->>'chargebackAmount') AS amount,
       e.payload_json->>'reason' AS reason,e.payload_json->>'reference' AS reference
@@ -194,13 +194,13 @@ export async function chargebackLifecycle(invoiceId: number, store: Store = db) 
       WHERE e.entity_type='invoice' AND e.entity_id=${invoiceId}
         AND (e.event_type LIKE 'chargeback_%' OR e.event_type LIKE 'broker_collection%' OR e.event_type LIKE 'broker_follow%'
           OR e.event_type IN ('payment_applied','payment_received','short_pay_resolved'))
-      UNION ALL SELECT -h.id,h.event_type,h.created_at,coalesce(nullif(trim(concat(u.first_name,' ',u.last_name)),''),'System'),
+      UNION ALL SELECT -h.id,h.actor_id,h.event_type,h.created_at,coalesce(nullif(trim(concat(u.first_name,' ',u.last_name)),''),'System'),
         h.metadata->>'amount',h.reason,h.metadata->>'reference'
         FROM invoice_chargeback_events h LEFT JOIN users u ON u.id=h.actor_id
         WHERE h.invoice_id=${invoiceId} AND NOT EXISTS (SELECT 1 FROM event_ledger e
           WHERE e.entity_type='invoice' AND e.entity_id=h.invoice_id
             AND (e.payload_json->>'refundId')=(h.metadata->>'refundId') AND h.metadata->>'refundId' IS NOT NULL)
-      UNION ALL SELECT p.id+1000000000,'payment_received',coalesce(a.payment_date,p.created_at),
+      UNION ALL SELECT p.id+1000000000,a.processed_by,'payment_received',coalesce(a.payment_date,p.created_at),
         coalesce(nullif(trim(concat(u.first_name,' ',u.last_name)),''),'Not recorded'),
         p.applied_amount::text,p.variance_reason,a.payment_reference
       FROM payment_application_lines p JOIN cash_applications a ON a.id=p.cash_application_id

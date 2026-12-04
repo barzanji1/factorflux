@@ -17,7 +17,9 @@ import { PermissionWatcher } from "@/components/PermissionWatcher";
 import { useTheme } from "@/hooks/useTheme";
 import { StartupSplash } from "@/components/loading/StartupSplash";
 import { NavigationPending } from "@/components/loading/NavigationPending";
+import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import { StaffSidebarHost } from "@/components/layout/sidebar-host";
+import { StaffPresenceProvider } from "@/hooks/useStaffPresence";
 const NotFound = lazyPage([], () => import("@/pages/not-found"));
 const AccessDenied = lazyPage([], () => import("@/pages/access-denied"));
 const Dashboard = lazyPage(["/"], () => import("@/pages/dashboard"));
@@ -85,6 +87,7 @@ const TeamChatWorkspace = lazyPage(["/chat"], () => import("@/pages/chat").then(
 import RouteLoading from "@/components/layout/route-loading";
 
 function Router() {
+  const secondaryReady = useStaffEntryReady();
   useTheme(); // Initialize theme
   const [location, navigate] = useLocation();
   const { user, permissionsLoaded, isLoading } = useAuth();
@@ -427,6 +430,7 @@ function Router() {
   }
 
   return (
+    <StaffPresenceProvider>
     <div className="ff-neu-root ff-financial-dashboard-shell ff-institutional-root relative flex h-screen flex-col overflow-hidden">
       <PermissionWatcher />
       <StaffSidebarHost key={user?.id ?? "anonymous"} enabled={!!user && !isLoading}>
@@ -435,9 +439,10 @@ function Router() {
           {accessDenied ? <AccessDenied className="ff-institutional-root" onBack={() => { setAccessDenied(false); navigate("/"); }} /> : routes}
         </Suspense>
       </div>
-      {user && !accessDenied && <Suspense fallback={null}><TeamChatWorkspace /></Suspense>}
+      {user && !isLoading && permissionsLoaded && secondaryReady && !accessDenied && <Suspense fallback={null}><TeamChatWorkspace /></Suspense>}
       </StaffSidebarHost>
     </div>
+    </StaffPresenceProvider>
   );
 }
 

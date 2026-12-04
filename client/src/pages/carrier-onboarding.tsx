@@ -166,7 +166,7 @@ export default function CarrierOnboarding() {
         <Section title="Core record">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {["name", "email", "phone", "address", "mcNumber", "advanceRate", "factoringFeeRate"].map((f) => <div key={f} className={f === "address" ? "lg:col-span-2" : ""}><Label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#777]">{inputLabel(f)} {["name", "phone", "address"].includes(f) && <span className="text-[#a3483e]">*</span>}</Label>{f === "address" ? <Textarea rows={1} {...form.register(f)} /> : <Input type={f === "email" ? "email" : "text"} {...form.register(f)} />}{form.formState.errors[f] && <p className="mt-1 text-[11px] text-[#a3483e]">{String(form.formState.errors[f]?.message)}</p>}</div>)}
-            <div><Label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#777]">Status</Label><NeuSelect aria-label="Carrier status" {...form.register("status")}><option>New Client</option><option>Active</option><option>Inactive</option></NeuSelect></div>
+            <div><Label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#777]">Status</Label><NeuSelect aria-label="Carrier status" {...form.register("status")}><option value="new_client">New Client</option><option value="active">Active</option><option value="inactive">Inactive</option></NeuSelect></div>
             <div><Label className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#777]">Language</Label><NeuSelect aria-label="Carrier language" {...form.register("language")}><option>English</option><option>Spanish</option><option>Other</option></NeuSelect></div>
           </div>
         </Section>

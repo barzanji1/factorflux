@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { updateUserProfileSchema, type UpdateUserProfile } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -211,7 +212,7 @@ export default function Profile() {
                 <div className="text-center space-y-1">
                   <div className="flex items-center justify-center gap-2">
                     <h3 className="text-lg font-semibold text-[#333]">
-                      {user.firstName} {user.lastName}
+                      <StaffName userId={user.id}>{user.firstName} {user.lastName}</StaffName>
                     </h3>
                     {user.verified && (
                       <BadgeCheck className="h-5 w-5 flex-shrink-0 text-[#168d99]" />

@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 export type ProcessorUser = {
   id: string;
@@ -30,7 +31,7 @@ export function ProcessorIdentity({ person, compact = false }: { person?: Proces
         <AvatarImage src={person?.profileImageUrl || undefined} alt="" />
         <AvatarFallback className="text-[10px]">{label === "Unassigned" ? "—" : label.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</AvatarFallback>
       </Avatar>
-      <span className="truncate">{label}</span>
+      <StaffName userId={person?.id} className="truncate" showPresenceLabel={false}>{label}</StaffName>
     </div>
   );
 }

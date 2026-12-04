@@ -9,6 +9,8 @@ import { registerBrokerActivityRoutes } from "./routes/brokerActivity";
 import { registerClientApiRoutes } from "./routes/clientApi";
 import { isSelfTimeTrackingRequest } from "./timeTrackingAccess";
 import { registerBackupRoute } from "./routes/maintenance";
+import { registerStaffPresenceRoutes } from "./routes/staffPresence";
+import { markStaffSessionOnline } from "./services/staffPresence";
 import { PRODUCTION_APP_URL, productionAppUrl } from "../shared/production-urls.js";
 import { registerOcrIntakeRoutes } from "./routes/ocrIntake";
 import { createServer, type Server } from "http";
@@ -172,6 +174,7 @@ import {
   ROLE_DEFAULT_PERMISSIONS,
 } from "@shared/schema";
 import Anthropic from "@anthropic-ai/sdk";
+import { resolveStaffPermissions } from "./services/staff-permissions";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
 import { jobQueue } from "./services/jobQueue";
 import { classifyDocumentAI, reviewDocumentType } from "./services/aiClassifier";
@@ -480,6 +483,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   const requireAuth = authenticateCurrentUser;
+  // This authenticated, staff-only router owns a read-only session guard.
+  // Register before the general guard, which refreshes stored identity data.
+  registerStaffPresenceRoutes(app);
 
   const requireAdmin = (req: any, res: any, next: any) => {
     authenticateCurrentUser(req, res, async () => {
@@ -855,6 +861,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     || pathname.startsWith("/api/carrier/register")
     || pathname.startsWith("/api/carrier-registration/");
   const permissionGroups: Array<[string, string]> = [
+    ["/api/staff-presence", "all_authenticated"],
     ["/api/agent-dashboard", "all_authenticated"],
     ["/api/announcements", "all_authenticated"],
     ["/api/email-log", "all_authenticated"],
@@ -1064,8 +1071,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         verified: dbUser.verified ?? false,
         profileImageUrl: dbUser.profileImageUrl || "",
       };
+      const permissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
       (req.session as any).user = sessionUser;
-      return res.json({ success: true, user: sessionUser });
+      markStaffSessionOnline(req.session);
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({ success: true, user: sessionUser, permissions });
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ message: "Enter a valid email address and password." });
       if (error instanceof StaffEmailConflictError) return res.status(409).json({ message: error.message });
@@ -1087,7 +1097,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         (req.session as any).user = sessionUser;
       }
     } catch {}
-    return res.json({ user: sessionUser });
+    try {
+      const permissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
+      res.setHeader("Cache-Control", "no-store");
+      return res.json({ user: sessionUser, permissions });
+    } catch (error) {
+      console.error("Session permission verification failed:", error);
+      return res.status(503).json({ message: "Could not verify access permissions. Please retry." });
+    }
   });
 
   app.post("/api/auth/logout", (req, res) => {
@@ -1882,18 +1899,8 @@ ${message}
   app.get("/api/auth/permissions", requireAuth, async (req: any, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      const userId = req.user?.id;
-      // Admin and manager roles get all permissions
-      if (req.user?.role === "admin") {
-        return res.json({ permissions: [...ALL_PERMISSIONS] });
-      }
-      const perms = await storage.getUserPermissions(userId);
-      // If no permissions seeded yet, fall back to role defaults
-      if (perms.length === 0 && req.user?.role) {
-        const defaults = ROLE_DEFAULT_PERMISSIONS[req.user.role] ?? ROLE_DEFAULT_PERMISSIONS.employee;
-        return res.json({ permissions: defaults });
-      }
-      res.json({ permissions: perms.filter((permission) => permission !== "__none__") });
+      const permissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
+      res.json({ permissions });
     } catch (err) {
       console.error("Error fetching own permissions:", err);
       res.status(500).json({ message: "Failed to fetch permissions" });

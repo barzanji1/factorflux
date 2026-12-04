@@ -1,5 +1,6 @@
 import { forwardRef, useMemo, useState } from "react";
 import { StaffLink } from "@/components/shared/StaffLink";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ import { Download, FileText, Layers3, Plus, PlusCircle, Receipt, X } from "lucid
 type Broker = { id: number; name: string; status?: string };
 type Carrier = { id: number; name: string; status?: string };
 type Item = { id: number; carrierId: number; carrierName: string; ticketNumber: string; loadNumber: string; rate: number | string; invoiceId?: number; invoiceNumber?: string; createdAt?: string };
-type Batch = { id: number; brokerId: number; brokerName: string; reportDateStart: string; reportDateEnd: string; totalRate: number | string; invoiceCount: number; ticketNumbers: string[]; createdAt: string; createdByName: string; items?: Item[] };
+type Batch = { id: number; brokerId: number; brokerName: string; reportDateStart: string; reportDateEnd: string; totalRate: number | string; invoiceCount: number; ticketNumbers: string[]; createdAt: string; createdBy: string; createdByName: string; items?: Item[] };
 type PreflightAlert = { code: string; severity: "block" | "ack" | "info"; title: string; message: string; link?: string | null; invoiceId?: number | string; invoiceNumber?: string; affectedItems?: string[] };
 type BulkPayload = { brokerId: number; reportDateStart: string; reportDateEnd: string; items: Array<{ carrierId: number; ticketNumber: string; loadNumber: string; rate: number }>; acknowledgements?: Array<{ code: string; reason?: string }>; overrideNearDuplicate?: boolean };
 
@@ -259,7 +260,7 @@ export default function BulkInvoices() {
                   <NeuTableBody>{visibleBatches.map((batch) => <NeuTableRow key={batch.id} onClick={() => setDetail(batch)} className="cursor-pointer">
                     <NeuTableCell><div className="font-bold text-[#444444]">{batch.brokerName || brokerMap.get(batch.brokerId) || "Unknown broker"}</div><div className="mt-1 font-mono text-[10px] text-[#888888]">BATCH-{String(batch.id).padStart(5, "0")}</div></NeuTableCell>
                     <NeuTableCell className="max-w-[290px] truncate font-mono text-[11px] text-[#666666]">{(batch.ticketNumbers || []).join(", ") || "No ticket numbers"}</NeuTableCell>
-                    <NeuTableCell>{batch.createdByName || "Agent"}</NeuTableCell><NeuTableCell className="text-[#666666]">{shortDate(batch.reportDateStart)}–{shortDate(batch.reportDateEnd)}</NeuTableCell>
+                    <NeuTableCell><StaffName userId={batch.createdBy}>{batch.createdByName || "Agent"}</StaffName></NeuTableCell><NeuTableCell className="text-[#666666]">{shortDate(batch.reportDateStart)}–{shortDate(batch.reportDateEnd)}</NeuTableCell>
                     <NeuTableCell className="text-right font-mono">{batch.invoiceCount}</NeuTableCell><NeuTableCell className="text-right font-mono font-bold text-[#25806b]">{money(batch.totalRate)}</NeuTableCell>
                     <NeuTableCell className="text-right"><NeuButton title="Download PDF" aria-label="Download batch PDF" onClick={(event) => { event.stopPropagation(); downloadPdf(batch.id); }} className="min-h-9 w-9 rounded-[12px] p-0 text-[#1696a3]"><FileText className="h-4 w-4" /></NeuButton></NeuTableCell>
                   </NeuTableRow>)}</NeuTableBody>
@@ -339,7 +340,7 @@ export default function BulkInvoices() {
       <Dialog open={Boolean(detail)} onOpenChange={(open) => !open && setDetail(null)}>
         <DialogContent showCloseButton={false} className="max-h-[90dvh] max-w-4xl grid-cols-1 overflow-y-auto !rounded-[16px] !border-0 !bg-[#e0e0e0] p-0 text-[#333333] !shadow-[-10px_-10px_24px_#ffffff,10px_10px_24px_#b8b8b8] [&>*]:min-w-0">
           <DialogHeader className="flex-row items-start justify-between gap-3 rounded-t-[16px] px-5 py-4 shadow-[0_5px_10px_-9px_#777777] sm:px-6">
-            <div><DialogTitle className="text-lg font-bold">{activeDetail?.brokerName || "Bulk invoice batch"}</DialogTitle><DialogDescription className="mt-1 text-xs text-[#777777]">BATCH-{String(activeDetail?.id || detail?.id || 0).padStart(5, "0")} · Report {shortDate(activeDetail?.reportDateStart)}–{shortDate(activeDetail?.reportDateEnd)} · created by {activeDetail?.createdByName || "Agent"}</DialogDescription></div>
+            <div><DialogTitle className="text-lg font-bold">{activeDetail?.brokerName || "Bulk invoice batch"}</DialogTitle><DialogDescription className="mt-1 text-xs text-[#777777]">BATCH-{String(activeDetail?.id || detail?.id || 0).padStart(5, "0")} · Report {shortDate(activeDetail?.reportDateStart)}–{shortDate(activeDetail?.reportDateEnd)} · created by <StaffName userId={activeDetail?.createdBy}>{activeDetail?.createdByName || "Agent"}</StaffName></DialogDescription></div>
             <div className="flex shrink-0 items-center gap-2"><NeuButton onClick={() => activeDetail && downloadPdf(activeDetail.id)} className="min-h-9 rounded-[12px] px-3 text-xs"><Download className="h-4 w-4" /><span className="hidden sm:inline">Download PDF</span></NeuButton><DialogClose asChild><NeuButton aria-label="Close batch details" className="min-h-9 h-9 w-9 rounded-full p-0"><X className="h-4 w-4" /></NeuButton></DialogClose></div>
           </DialogHeader>
           <div className="space-y-4 px-5 pb-6 sm:px-6">{detailQuery.isLoading ? <LoadingRows /> : <>

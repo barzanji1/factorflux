@@ -12,5 +12,5 @@ export type ChatMessage = {
   mentions: MessageMention[];
   replyCount: number;
   editedAt?: string | null;
-  latestReply?: { id: string | number; body: string; senderName: string; senderProfileImageUrl?: string | null; createdAt: string } | null;
+  latestReply?: { id: string | number; senderId?: string | number; body: string; senderName: string; senderProfileImageUrl?: string | null; createdAt: string } | null;
 };

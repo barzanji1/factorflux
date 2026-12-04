@@ -7,6 +7,7 @@ import type { ChargebackReport, ChargebackReportRow } from "@shared/chargeback-r
 import { useAuth } from "@/hooks/useAuth";
 import { NeuBadge, NeuButton, NeuInput, NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { RecoveryTable, RecoveryCard, RecoveryStatCard } from "@/components/recovery/recovery-controls";
 import { CustomizeColumns, useReportColumns, type ReportColumn, type SavedTemplate } from "./report-customization";
 
@@ -100,7 +101,7 @@ function ChargebackReportTable({ section, rows, totals, columns, visible, onReso
   const timeline = useQuery({
     queryKey: ["/api/invoices", expanded, "chargeback", "lifecycle"],
     enabled: !!expanded,
-    queryFn: async ({ signal }) => { const r = await fetch(`/api/invoices/${expanded}/chargeback/lifecycle`, { credentials: "include", signal }); const body = await r.json(); if (!r.ok) throw new Error(body.message || "Could not load events."); return body as { events: Array<{ id: number; eventType: string; createdAt: string; actorName: string; amount: string | null; reason: string; reference: string }> }; },
+    queryFn: async ({ signal }) => { const r = await fetch(`/api/invoices/${expanded}/chargeback/lifecycle`, { credentials: "include", signal }); const body = await r.json(); if (!r.ok) throw new Error(body.message || "Could not load events."); return body as { events: Array<{ id: number; eventType: string; createdAt: string; actorId?: string | null; actorName: string; amount: string | null; reason: string; reference: string }> }; },
   });
   const visibleColumns = columns.filter(c => visible.includes(c.key));
   const getValue = (row: ExtendedRow, key: string): string | number | null => {
@@ -131,7 +132,7 @@ function ChargebackReportTable({ section, rows, totals, columns, visible, onReso
             : <NeuBadge tone={["resolved", "collected"].includes(row.status) ? "success" : "neutral"}>{row.status.replace(/_/g, " ")}</NeuBadge>}</td>}
         </tr>
         {expanded === String(row.invoiceId) && <tr><td colSpan={visibleColumns.length + 1 + (section === "shortPays" ? 1 : 0)} className="bg-[#d9e7e7] p-3">
-          {timeline.isLoading ? <div className="h-12 animate-pulse rounded bg-[#c8d5d5]" /> : timeline.isError ? <NeuNotice severity="block" role="alert" className="text-xs">Timeline unavailable. <button className="underline" onClick={() => void timeline.refetch()}>Retry</button></NeuNotice> : <ol className="grid gap-2 sm:grid-cols-2">{(timeline.data?.events ?? []).map(event => <li key={event.id} className="rounded-lg bg-[#e0e0e0] p-2 shadow-[1px_1px_4px_#bbb,-1px_-1px_4px_#fff]"><div className="flex justify-between gap-2"><strong className="capitalize">{event.eventType.replace(/_/g, " ")}</strong><span className="text-[#666]">{reportDate(event.createdAt)}</span></div><p className="mt-1 text-[#666]">{event.actorName || "System"}{event.amount != null ? ` · ${money(Number(event.amount))}` : ""}{event.reference ? ` · ${event.reference}` : ""}</p>{event.reason && <p className="mt-1">{event.reason}</p>}</li>)}</ol>}
+          {timeline.isLoading ? <div className="h-12 animate-pulse rounded bg-[#c8d5d5]" /> : timeline.isError ? <NeuNotice severity="block" role="alert" className="text-xs">Timeline unavailable. <button className="underline" onClick={() => void timeline.refetch()}>Retry</button></NeuNotice> : <ol className="grid gap-2 sm:grid-cols-2">{(timeline.data?.events ?? []).map(event => <li key={event.id} className="rounded-lg bg-[#e0e0e0] p-2 shadow-[1px_1px_4px_#bbb,-1px_-1px_4px_#fff]"><div className="flex justify-between gap-2"><strong className="capitalize">{event.eventType.replace(/_/g, " ")}</strong><span className="text-[#666]">{reportDate(event.createdAt)}</span></div><p className="mt-1 text-[#666]"><StaffName userId={event.actorId}>{event.actorName || "System"}</StaffName>{event.amount != null ? ` · ${money(Number(event.amount))}` : ""}{event.reference ? ` · ${event.reference}` : ""}</p>{event.reason && <p className="mt-1">{event.reason}</p>}</li>)}</ol>}
         </td></tr>}
       </Fragment>)}
       {!rows.length && <tr><td colSpan={visibleColumns.length + 2} className="px-4 py-10 text-center text-[#777]">No {sectionLabels[section].toLowerCase()} match these filters.</td></tr>}</tbody>

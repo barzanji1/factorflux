@@ -85,7 +85,7 @@ export async function supportDetail(database: Database, userId: string, id: numb
   if (!ctx.isContact && request.submittedByAgentId !== userId) throw new ItSupportError(404, "Request not found");
   await database.update(alerts).set({ read: true }).where(and(eq(alerts.requestId, id), eq(alerts.userId, userId), eq(alerts.read, false)));
   const discussion = await database.select({
-    id: responses.id, body: responses.body, createdAt: responses.createdAt,
+    id: responses.id, authorId: responses.authorId, body: responses.body, createdAt: responses.createdAt,
     authorName: sql<string>`coalesce(nullif(trim(concat_ws(' ', ${users.firstName}, ${users.lastName})), ''), ${users.email}, 'Staff member')`,
   }).from(responses).innerJoin(users, eq(users.id, responses.authorId)).where(eq(responses.requestId, id)).orderBy(responses.createdAt, responses.id);
   return { request, responses: discussion, canManage: ctx.isContact };

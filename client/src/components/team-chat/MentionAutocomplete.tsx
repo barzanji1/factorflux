@@ -1,5 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ChatAvatar } from "./ChatAvatar";
+import { AgentPresence } from "@/components/staff/AgentPresence";
 
 export type ChatUser = {
   id: string | number;
@@ -154,6 +155,7 @@ export function MentionAutocomplete({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-[#333]">{user.name}</span>
                   <span className="block truncate font-mono text-[10px] text-[#208894]">@{cleanHandle(user.handle)}</span>
+                  <span className="mt-1 block"><AgentPresence userId={user.id} /></span>
                 </span>
             </li>
           ))}

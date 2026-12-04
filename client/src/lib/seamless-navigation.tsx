@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { useStaffEntryReady } from "./staff-entry-readiness";
 import { toast } from "@/hooks/use-toast";
 import { loadPage, warmPages } from "./lazy-page";
 import { installRouteIntent } from "./route-intent";
@@ -80,6 +81,7 @@ export function useSeamlessSearch() {
 
 /** Runs under AuthProvider, while the router's location hook stays auth-free. */
 export function NavigationCoordinator() {
+  const secondaryReady = useStaffEntryReady();
   const { isAuthenticated, user, permissions, permissionsLoaded } = useAuth();
   useEffect(() => {
     if (!isAuthenticated || !user || !permissionsLoaded) return;
@@ -91,11 +93,12 @@ export function NavigationCoordinator() {
   useEffect(() => {
     if (!isAuthenticated || !user || !permissionsLoaded) return;
     const common = ["/invoices", "/clients", "/brokers", "/documents", "/tasks", "/reports", "/expenses", "/payroll"];
+    if (!secondaryReady) return;
     return warmPages(common.filter(href => {
       const required = pathToPermission(href);
       return user.role === "admin" || !required || permissions.includes(required);
     }));
-  }, [isAuthenticated, user?.id, user?.role, permissions, permissionsLoaded]);
+  }, [isAuthenticated, user?.id, user?.role, permissions, permissionsLoaded, secondaryReady]);
   useLayoutEffect(() => controller.configure(async (href, from) => {
     if (!isAuthenticated || !user || publicPage(from) || publicPage(href) || pathname(href) === pathname(from)) return;
     // Current permissions are enforced by the route guard and every API.

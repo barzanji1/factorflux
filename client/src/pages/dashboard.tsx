@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { dashboardEntryQuery } from "@/lib/dashboard-entry";
+import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import { AppShell } from "@/components/layout/AppShell";
 import { FinancialSummary, WorkShortcuts, type FinancialDashboardData } from "@/components/dashboard/FinancialOverview";
 import { FloatingActionGrid } from "@/components/dashboard/FloatingActionGrid";
@@ -93,12 +95,6 @@ async function fetchSection<T>(endpoint: DashboardSection, signal: AbortSignal):
   return response.json() as Promise<T>;
 }
 
-async function fetchFinancial(signal: AbortSignal): Promise<FinancialDashboardData> {
-  const response = await fetch("/api/agent-dashboard/financial", { credentials: "include", signal });
-  if (!response.ok) throw await responseError(response);
-  return response.json() as Promise<FinancialDashboardData>;
-}
-
 function matchesViewer(data: { viewer: { id: string; role: string } } | undefined, user: { id: string; role?: string } | null | undefined) {
   return Boolean(data && user?.id && user.role && data.viewer.id === user.id && data.viewer.role === user.role);
 }
@@ -110,12 +106,12 @@ function identityMismatch(data: { viewer: { id: string; role: string } } | undef
 export default function Dashboard() {
   const [, go] = useLocation();
   const { user, permissions } = useAuth();
+  const secondaryReady = useStaffEntryReady();
   const userId = user?.id ?? "unauthenticated";
   const userRole = user?.role ?? "unknown";
   const queryOptions = { staleTime: DASHBOARD_STALE_TIME, refetchOnMount: true, refetchOnWindowFocus: true, retry: false, enabled: Boolean(user?.id && user?.role) };
   const followupsQuery = useQuery<DashboardFollowUps>({
-    queryKey: ["/api/agent-dashboard/followups", userId, userRole],
-    queryFn: ({ signal }) => fetchSection<DashboardFollowUps>("followups", signal),
+    ...dashboardEntryQuery("followups", { id: userId, role: userRole }),
     ...queryOptions,
   });
   const activityQuery = useInfiniteQuery<DashboardActivityPage, Error, InfiniteData<DashboardActivityPage, string | null>, [string, string, string, string], string | null>({
@@ -130,15 +126,16 @@ export default function Dashboard() {
     getNextPageParam: lastPage => lastPage.nextCursor ?? undefined,
     ...queryOptions,
     refetchInterval: 30_000,
+    enabled: queryOptions.enabled && secondaryReady,
   });
   const alertsQuery = useQuery<DashboardAlerts>({
     queryKey: ["/api/agent-dashboard/alerts", userId, userRole],
     queryFn: ({ signal }) => fetchSection<DashboardAlerts>("alerts", signal),
     ...queryOptions,
+    enabled: queryOptions.enabled && secondaryReady,
   });
   const financialQuery = useQuery<FinancialDashboardData>({
-    queryKey: ["/api/agent-dashboard/financial", userId, userRole],
-    queryFn: ({ signal }) => fetchFinancial(signal),
+    ...dashboardEntryQuery("financial", { id: userId, role: userRole }),
     ...queryOptions,
   });
   const [refreshStatus, setRefreshStatus] = useState("");
@@ -172,8 +169,8 @@ export default function Dashboard() {
   };
 
   const followupsLoading = !user?.id || !user.role || followupsQuery.isLoading;
-  const activityLoading = !user?.id || !user.role || activityQuery.isLoading;
-  const alertsLoading = !user?.id || !user.role || alertsQuery.isLoading;
+  const activityLoading = !user?.id || !user.role || activityQuery.isPending;
+  const alertsLoading = !user?.id || !user.role || alertsQuery.isPending;
   const financialLoading = !user?.id || !user.role || financialQuery.isLoading;
   const financialError = identityMismatch(financialQuery.data, user)
     ? new Error("This response does not match the signed-in account.")
@@ -204,7 +201,7 @@ export default function Dashboard() {
       </NeuButton>}
     >
       <div className="ff-neu-dashboard" data-testid="agent-dashboard" data-dashboard-loading={financialLoading ? "" : undefined}
-        data-login-gateway-ready={!financialLoading && !followupsLoading && !activityLoading && !alertsLoading ? "" : undefined}>
+        data-login-gateway-ready="">
         <p role="status" className="sr-only" aria-live="polite">{refreshStatus}</p>
 
         <TeamAnnouncementBanner compact />
@@ -214,6 +211,7 @@ export default function Dashboard() {
           isLoading={financialLoading}
           error={financialError}
           agentName={agentName}
+          agentId={user?.id}
           onRetry={() => financialQuery.refetch()}
           children={<FloatingActionGrid
             data={financialData?.actionGrid}

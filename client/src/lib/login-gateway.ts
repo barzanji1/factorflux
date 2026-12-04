@@ -1,4 +1,5 @@
 /** Sign-in presentation only. Authentication, access and history stay authoritative. */
+import { staffEntryGate } from "./staff-entry-readiness";
 export const GATEWAY_EXIT_MS = 300;
 let generation = 0;
 let dismissCurrent: (() => void) | undefined;
@@ -60,15 +61,15 @@ export function copyGatewayCard(card: HTMLElement, prefix: string) {
 
 /**
  * Keep the existing scene visible while the real, authorized dashboard mounts.
- * Initial dashboard sections gate the peel, not polling or unrelated queries.
+ * Only the authorized dashboard shell gates the peel, never optional data.
  * There is no minimum wait. Errors settle to the dashboard's real error UI.
  */
 export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
   dismissCurrent?.();
+  const entryToken = staffEntryGate.token();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  if (reduced.matches || typeof card.animate !== "function") return undefined;
   const bounds = card.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return undefined;
+  const animated = !reduced.matches && typeof card.animate === "function" && !!bounds.width && !!bounds.height;
 
   const root = page.cloneNode(false) as HTMLElement;
   root.removeAttribute("id");
@@ -77,7 +78,7 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
   root.dataset.phase = "preparing";
   root.setAttribute("aria-hidden", "true");
   const token = `ff-gateway-${++generation}`;
-  for (const half of ["upper", "lower"]) {
+  for (const half of animated ? ["upper", "lower"] : []) {
     const panel = document.createElement("div");
     panel.className = "ff-login-gateway__panel";
     panel.dataset.half = half;
@@ -92,17 +93,18 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
     panel.appendChild(material);
     root.appendChild(panel);
   }
-  document.documentElement.dataset.loginGateway = "preparing";
-  document.body.appendChild(root);
+  if (animated) {
+    document.documentElement.dataset.loginGateway = "preparing";
+    document.body.appendChild(root);
+  }
   let stopped = false, exiting = false, visitedDashboard = false;
-  let frame = 0, nextFrame = 0, idle = 0, endTimer: ReturnType<typeof setTimeout> | undefined;
+  let frame = 0, nextFrame = 0, endTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
     observer.disconnect();
     cancelAnimationFrame(frame);
     cancelAnimationFrame(nextFrame);
-    if (idle) cancelIdleCallback(idle);
     clearTimeout(safety);
     clearTimeout(endTimer);
     root.removeEventListener("transitionend", ended);
@@ -114,6 +116,7 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
     if (root.dataset.phase === "exiting") performance.mark("staff-login:gateway-exit-end");
     root.remove();
     delete document.documentElement.dataset.loginGateway;
+    staffEntryGate.finish(entryToken);
     if (dismissCurrent === cleanup) dismissCurrent = undefined;
   };
   const ended = (event: TransitionEvent) => {
@@ -138,10 +141,8 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
     )) { cleanup(); return; }
     if (!dashboard || !dashboard.hasAttribute("data-login-gateway-ready") ||
       !dashboard.getBoundingClientRect().height) return;
-    // Recharts mounts its measured SVG in a subsequent ResizeObserver pass.
-    // A resolved data query alone does not mean those charts have painted.
-    const charts = dashboard.querySelectorAll(".recharts-responsive-container");
-    if ([...charts].some(chart => !chart.querySelector("svg.recharts-surface"))) return;
+    // Entry depends on authorized shell controls, never on optional analytics.
+    if (!document.querySelector(".ff-neu-sidebar-nav")) return;
     // Let the committed destination style/layout reach a paint opportunity;
     // not a timer delaying an already-ready destination.
     exiting = true;
@@ -150,6 +151,8 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
       frame = requestAnimationFrame(() => {
         nextFrame = requestAnimationFrame(() => {
           if (stopped) return;
+          performance.mark("staff-login:dashboard-shell-paint");
+          if (!animated) { cleanup(); return; }
           root.dataset.phase = "exiting";
           document.documentElement.dataset.loginGateway = "exiting";
           performance.mark("staff-login:gateway-exit-start");
@@ -157,10 +160,7 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
         });
       });
     };
-    // Initial chart text measurement can run after its SVG mounts. Use a
-    // browser idle opportunity, not a timed delay, to avoid starting mid-render.
-    if (typeof requestIdleCallback === "function") idle = requestIdleCallback(present);
-    else present();
+    present();
   };
   const observer = new MutationObserver(inspect);
   observer.observe(document.body, { childList: true, subtree: true, attributes: true,

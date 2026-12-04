@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 interface PortalUser {
   companyName: string;
@@ -13,6 +14,7 @@ interface PortalUser {
 }
 
 interface Agent {
+  id?: string;
   name?: string;
   firstName?: string;
   lastName?: string;
@@ -22,6 +24,7 @@ interface Agent {
 }
 
 interface ChatSummary {
+  agentId?: string | null;
   agent?: Agent;
   agentName?: string;
   agentAvatar?: string;
@@ -32,6 +35,7 @@ interface ChatSummary {
 
 interface ChatMessage {
   id: number | string;
+  senderId?: number | string;
   senderType: string;
   senderName: string;
   senderAvatar?: string | null;
@@ -136,6 +140,7 @@ export default function PortalChat() {
     const summaryAgent = summary?.agent;
     const agentFullName = [summaryAgent?.firstName, summaryAgent?.lastName].filter(Boolean).join(" ");
     return {
+      id: summary?.agentId || undefined,
       name: summaryAgent?.name || agentFullName || summary?.agentName || "TPF Support",
       avatar: summaryAgent?.profileImageUrl || summaryAgent?.avatarUrl || summaryAgent?.avatar || summary?.agentAvatar || "",
     };
@@ -221,7 +226,7 @@ export default function PortalChat() {
               <AvatarFallback className="bg-blue-50 text-sm font-semibold text-blue-700">{initials(agent.name)}</AvatarFallback>
             </Avatar>
             <div className="min-w-0">
-              <p className="truncate font-semibold text-slate-900">{agent.name}</p>
+              <p className="truncate font-semibold text-slate-900"><StaffName userId={agent.id}>{agent.name}</StaffName></p>
               <p className="text-xs text-emerald-600">TPF Support</p>
             </div>
             <MessageCircle className="ml-auto h-5 w-5 text-blue-500" />
@@ -246,7 +251,7 @@ export default function PortalChat() {
                       )}
                       <div className={`max-w-[85%] sm:max-w-[70%] ${isCarrier ? "items-end" : "items-start"}`}>
                         <div className={`mb-1 flex items-center gap-2 text-[11px] text-slate-400 ${isCarrier ? "justify-end" : ""}`}>
-                          <span className="font-medium text-slate-600">{sender}</span>
+                          <span className="font-medium text-slate-600">{item.senderType === "agent" ? <StaffName userId={item.senderId} showPresenceLabel={false}>{sender}</StaffName> : sender}</span>
                           <span>{formatMessageTime(item.createdAt)}</span>
                         </div>
                         <div className={`rounded-2xl px-4 py-2.5 text-sm shadow-sm ${isCarrier ? "rounded-br-sm bg-blue-600 text-white" : "rounded-bl-sm border border-slate-200 bg-white text-slate-700"}`}>

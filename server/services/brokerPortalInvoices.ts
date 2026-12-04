@@ -131,7 +131,7 @@ export async function brokerNotes(id: number, pageInput: unknown, brokerId?: num
   const page = portalPage.parse(pageInput);
   const scope = "invoice_id=$1 AND ($2::integer IS NULL OR EXISTS(SELECT 1 FROM invoices i WHERE i.id=invoice_id AND i.broker_id=$2))";
   const total = await pool.query(`SELECT count(*)::int AS n FROM broker_portal_notes WHERE ${scope}`, [id, brokerId ?? null]);
-  const result = await pool.query(`SELECT id,parent_id AS "parentId",author_name AS "authorName",message,created_at AS "createdAt",
+  const result = await pool.query(`SELECT id,parent_id AS "parentId",staff_user_id AS "staffUserId",author_name AS "authorName",message,created_at AS "createdAt",
     CASE WHEN portal_user_id IS NOT NULL THEN 'broker' ELSE 'staff' END AS "authorKind" FROM broker_portal_notes
     WHERE ${scope} ORDER BY created_at DESC,id DESC LIMIT 25 OFFSET $3`, [id, brokerId ?? null, (page - 1) * 25]);
   return { notes: result.rows, total: total.rows[0].n, page, pageSize: 25 };

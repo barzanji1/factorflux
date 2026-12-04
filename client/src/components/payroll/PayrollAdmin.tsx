@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Clock3, LockKeyhole, Plus, Settings2, UnlockKeyhole } from "lucide-react";
 import { Badge, Button, Card, CardContent, DialogContent, Input, SelectContent, SelectTrigger } from "@/components/admin-neu/adapters";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { Select, SelectItem, SelectValue } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { ContractorHours, PayPeriod, PayrollAdmin as PayrollAdminData, PayrollCadence, PayrollReview, PayStatement } from "../../../../shared/contractor-payroll";
@@ -148,7 +149,7 @@ export function PayrollAdminPanel({ onReissue }: {
     queryKey: periodId ? reviewKey(periodId) : ["/api/contractor-payroll/periods/none"],
     enabled: !!periodId,
   });
-  const audit = useQuery<{ items: { id: number; action: string; actorName: string; createdAt: string; details: Record<string, unknown> | string }[]; total: number; page: number }>({ queryKey: [`/api/contractor-payroll/audit?page=${auditPage}`] });
+  const audit = useQuery<{ items: { id: number; action: string; actorId?: string; actorName: string; createdAt: string; details: Record<string, unknown> | string }[]; total: number; page: number }>({ queryKey: [`/api/contractor-payroll/audit?page=${auditPage}`] });
 
   useEffect(() => {
     if (!admin.data) return;
@@ -280,7 +281,7 @@ export function PayrollAdminPanel({ onReissue }: {
           <div className="flex items-center justify-between"><div><div className="font-semibold">Audit history</div><p className="mt-1 text-xs text-muted-foreground">Rate changes include the recorded previous and new values.</p></div><span className="text-xs text-muted-foreground">{audit.data?.total ?? 0} events</span></div>
           {audit.isLoading ? <div className="h-20 animate-pulse rounded-xl bg-muted/50" /> : (audit.data?.items ?? []).map(item => <div key={item.id} className="border-t border-border/50 pt-2.5">
             <div className="flex items-start justify-between gap-2 text-sm"><span className="font-medium capitalize">{item.action.replaceAll("_", " ")}</span><span className="shrink-0 text-[11px] text-muted-foreground">{timestampLabel(item.createdAt)}</span></div>
-            <div className="text-xs text-muted-foreground">{item.actorName}<AuditDetails details={item.details} /></div>
+            <div className="text-xs text-muted-foreground"><StaffName userId={item.actorId}>{item.actorName}</StaffName><AuditDetails details={item.details} /></div>
           </div>)}
           {!audit.isLoading && !audit.data?.items.length && <p className="text-sm text-muted-foreground">Rate changes, period locks, approvals and edits will be listed here.</p>}
           {!!audit.data?.total && <div className="flex items-center justify-between border-t border-border/50 pt-3">

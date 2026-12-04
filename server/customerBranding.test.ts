@@ -6,6 +6,13 @@ import { customerLogoPath } from "./customerBranding";
 import { prepareBrandedEmail } from "./emailTemplate.js";
 import { buildFundingReceiptPdf } from "./services/fundingReceiptService";
 import { pool } from "./db";
+import * as React from "react";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Link } from "wouter";
+import { cn } from "../client/src/lib/utils";
+import ts from "typescript";
+import vm from "node:vm";
 
 test("customer logo and email use TPF, including legacy email subjects/body", async () => {
   assert.match(customerLogoPath()!, /tpf-logo\.png$/);
@@ -23,8 +30,44 @@ test("all portal views use TPF; internal login/sidebar preserve FactorFlux", asy
     assert.doesNotMatch(source, /FactorFlux|ff-logo/);
     assert.match(source, /TpfLogo/);
   }
+  // Compile the actual shared renderer with the same automatic JSX runtime as
+  // Vite; Node's test loader otherwise uses the project's JSX-preserve setting.
+  const logoExports: { FactorFluxLogo?: React.ComponentType<any> } = {};
+  const compiled = ts.transpileModule(await fs.readFile("client/src/components/brand/factorflux-logo.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  vm.runInNewContext(compiled, { exports: logoExports, require(name: string) {
+    if (name === "react") return React;
+    if (name === "react/jsx-runtime") return jsxRuntime;
+    if (name === "wouter") return { Link };
+    if (name === "@/lib/utils") return { cn };
+    throw new Error(`Unexpected logo dependency: ${name}`);
+  } });
+  const Logo = logoExports.FactorFluxLogo;
+  assert(Logo);
+  const svg = renderToStaticMarkup(React.createElement(Logo, { linkToDashboard: false }));
+  assert.match(svg, /<svg\b/);
+  assert.equal((svg.match(/<polygon\b/g) ?? []).length, 2);
+  assert.match(svg, />FactorFlux<\/span>/);
+  assert.doesNotMatch(svg, /Trucking Pros Financial|tpf-logo/);
   for (const file of ["client/src/pages/login.tsx", "client/src/components/layout/sidebar.tsx"]) {
-    assert.match(await fs.readFile(file, "utf8"), /ff-logo-emboss\.png/);
+    const source = await fs.readFile(file, "utf8");
+    assert.match(source, /import\s*\{\s*FactorFluxLogo\s*\}\s*from\s*["']@\/components\/brand\/factorflux-logo/);
+    const usage = /<FactorFluxLogo\b([^>]+)\/>/.exec(source);
+    assert(usage, `${file} must actually render the shared logo`);
+    const mark = /\bmarkSrc="([^"]+)"/.exec(usage[1]);
+    assert(mark);
+    assert.match(mark[1], /^\/images\/ff-[\w-]+\.(?:png|webp)$/);
+    const asset = await fs.readFile(`client/public${mark[1]}`);
+    if (mark[1].endsWith(".png")) assert.equal(asset.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    else {
+      assert.equal(asset.subarray(0, 4).toString(), "RIFF");
+      assert.equal(asset.subarray(8, 12).toString(), "WEBP");
+    }
+    const markup = renderToStaticMarkup(React.createElement(Logo, { linkToDashboard: false, markSrc: mark[1] }));
+    assert(markup.includes(`src="${mark[1]}"`), "The actual renderer must preserve the configured private-brand image");
+    assert.match(markup, />FactorFlux<\/span>/);
+    assert.doesNotMatch(markup, /tpf-logo/);
   }
   const broker = await fs.readFile("server/routes/brokerConfirmation.ts", "utf8");
   assert.match(broker, /rel="icon"[^>]*tpf-logo/);

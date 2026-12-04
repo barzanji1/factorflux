@@ -8,6 +8,7 @@ import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
 import { NeuTextarea } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 import "@/components/admin-neu/admin-neu-page.css";
 import {
   AlertCircle, Bug, Check, ChevronRight, Clock3, Lightbulb, MessageSquareText,
@@ -23,8 +24,8 @@ type ITRequest = {
   status: RequestStatus; submittedByAgentId: string; submittedByName: string;
   createdAt: string; updatedAt: string; resolvedAt: string | null;
 };
-type Meta = { contact: { id: string; name: string }; isContact: boolean };
-type RequestDetail = { request: ITRequest; responses: Array<{ id: number; body: string; createdAt: string; authorName: string }>; canManage: boolean };
+type Meta = { contact: { id: string; name: string } | null; isContact: boolean };
+type RequestDetail = { request: ITRequest; responses: Array<{ id: number; body: string; createdAt: string; authorName: string; authorId?: string }>; canManage: boolean };
 type RequestForm = { title: string; description: string; type: RequestType; priority: Priority };
 
 const root = "/api/it-support";
@@ -164,7 +165,7 @@ export default function ItSupport() {
       {metaQuery.isError && <Card><CardContent className="flex items-center gap-3 text-sm text-[#812f25]"><AlertCircle className="h-5 w-5" />{(metaQuery.error as Error).message}<Button className="ml-auto" onClick={() => metaQuery.refetch()}>Retry</Button></CardContent></Card>}
 
       {meta && <>
-        <div className="flex items-center gap-2 rounded-xl bg-[#e0e0e0] px-3 py-2 text-sm text-[#315953] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><ShieldCheck className="h-4 w-4" /><span>Designated IT contact: <strong>Dosh Barzanji</strong></span></div>
+        <div className="flex items-center gap-2 rounded-xl bg-[#e0e0e0] px-3 py-2 text-sm text-[#315953] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><ShieldCheck className="h-4 w-4" /><span>Designated IT contact: {meta.contact ? <strong><StaffName userId={meta.contact.id}>{meta.contact.name}</StaffName></strong> : <strong>Unavailable</strong>}</span></div>
 
         {formOpen && <Card><CardContent className="space-y-3">
           <div className="flex items-center justify-between"><h2 className="text-base font-bold">Submit a software request</h2><span className="text-xs text-[#656565]">All staff can submit</span></div>
@@ -192,7 +193,7 @@ export default function ItSupport() {
               : <div className="divide-y divide-[#d6d3cc]">
                 {requests.map((item) => <Button key={item.id} type="button" variant="ghost" onClick={() => openRequest(item.id)} className={`flex h-auto w-full items-center justify-start gap-3 rounded-none px-4 py-3 text-left transition-[transform,box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#087f8c] ${String(requestId) === String(item.id) ? "bg-[#d7eaea] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]" : "bg-[#e0e0e0] hover:bg-[#dceaea]"}`}>
                   <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e0e0e0] shadow-[-3px_-3px_7px_#fff,3px_3px_7px_#c1c1c1] ${item.type === "bug" ? "text-[#8d3d32]" : item.type === "feature_idea" ? "text-[#806523]" : "text-[#3d625c]"}`}>{item.type === "bug" ? <Bug className="h-4 w-4" /> : item.type === "feature_idea" ? <Lightbulb className="h-4 w-4" /> : <MessageSquareText className="h-4 w-4" />}</span>
-                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold text-[#292929]">{item.title}</span><NeuBadge tone={item.priority === "urgent" || item.priority === "high" ? "warning" : "neutral"}>{label(item.priority)}</NeuBadge></span><span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[#666]"><span>{isTriage ? item.submittedByName : label(item.type)}</span><span>{dateTime(item.updatedAt)}</span></span></span>
+                  <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold text-[#292929]">{item.title}</span><NeuBadge tone={item.priority === "urgent" || item.priority === "high" ? "warning" : "neutral"}>{label(item.priority)}</NeuBadge></span><span className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-[#666]"><span>{isTriage ? <StaffName userId={item.submittedByAgentId} showPresenceLabel={false}>{item.submittedByName}</StaffName> : label(item.type)}</span><span>{dateTime(item.updatedAt)}</span></span></span>
                   <span className="flex shrink-0 flex-col items-end gap-1"><NeuBadge tone={item.status === "resolved" ? "success" : item.status === "in_progress" ? "accent" : "warning"} className="px-1.5 py-0.5 text-[10px]">{label(item.status)}</NeuBadge><ChevronRight className="h-4 w-4 text-[#777]" /></span>
                 </Button>)}
               </div>}
@@ -203,7 +204,7 @@ export default function ItSupport() {
             {detailQuery.isLoading ? <CardContent className="space-y-3"><div className="h-5 w-2/3 animate-pulse bg-[#dedbd4]" /><div className="h-24 animate-pulse bg-[#e8e6e1]" /></CardContent>
               : detailQuery.isError ? <CardContent><div className="flex items-center gap-2 text-sm text-[#812f25]"><AlertCircle className="h-4 w-4" />{(detailQuery.error as Error).message}</div><Button className="mt-3" onClick={() => detailQuery.refetch()}>Retry</Button></CardContent>
               : selected && <div className="space-y-4 p-4">
-                <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-bold text-[#252525]">{selected.request.title}</h3><NeuBadge tone={selected.request.priority === "urgent" || selected.request.priority === "high" ? "warning" : "neutral"}>{label(selected.request.priority)}</NeuBadge></div><p className="mt-1 text-xs text-[#666]">Submitted by {selected.request.submittedByName} · {dateTime(selected.request.createdAt)}</p><div className="mt-3 rounded-xl bg-[#e0e0e0] p-3 text-sm leading-relaxed text-[#333] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{selected.request.description}</div></div>
+                <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-bold text-[#252525]">{selected.request.title}</h3><NeuBadge tone={selected.request.priority === "urgent" || selected.request.priority === "high" ? "warning" : "neutral"}>{label(selected.request.priority)}</NeuBadge></div><p className="mt-1 text-xs text-[#666]">Submitted by <StaffName userId={selected.request.submittedByAgentId}>{selected.request.submittedByName}</StaffName> · {dateTime(selected.request.createdAt)}</p><div className="mt-3 rounded-xl bg-[#e0e0e0] p-3 text-sm leading-relaxed text-[#333] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{selected.request.description}</div></div>
                 {selected.canManage && <div className="flex flex-col gap-2 rounded-xl bg-[#e0e0e0] p-3 shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff] sm:flex-row sm:items-center">
                   <span className="text-xs font-bold uppercase tracking-wide text-[#555]">Update status</span>
                   <Select value={selected.request.status} onValueChange={(value) => updateRequest.mutate({ status: value as RequestStatus })}>
@@ -214,7 +215,7 @@ export default function ItSupport() {
                 </div>}
                 <section>
                   <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#333]"><MessageSquareText className="h-4 w-4 text-[#087f8c]" />Conversation <span className="text-xs font-normal text-[#777]">{selected.responses.length}</span></h4>
-                  {selected.responses.length === 0 ? <p className="rounded-xl bg-[#e0e0e0] px-3 py-4 text-sm text-[#777] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">No responses have been added.</p> : <div className="space-y-2">{selected.responses.map((reply) => <div key={reply.id} className="rounded-xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><div className="flex flex-wrap justify-between gap-2 text-xs"><strong className="text-[#333]">{reply.authorName}</strong><span className="text-[#777]">{dateTime(reply.createdAt)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#444]">{reply.body}</p></div>)}</div>}
+                  {selected.responses.length === 0 ? <p className="rounded-xl bg-[#e0e0e0] px-3 py-4 text-sm text-[#777] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">No responses have been added.</p> : <div className="space-y-2">{selected.responses.map((reply) => <div key={reply.id} className="rounded-xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><div className="flex flex-wrap justify-between gap-2 text-xs"><strong className="text-[#333]"><StaffName userId={reply.authorId}>{reply.authorName}</StaffName></strong><span className="text-[#777]">{dateTime(reply.createdAt)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#444]">{reply.body}</p></div>)}</div>}
                 </section>
                 {selected.canManage && <div className="space-y-2 border-t border-[#c9c9c9] pt-3"><label htmlFor="it-response" className="text-sm font-bold text-[#333]">Add a response</label><NeuTextarea id="it-response" className="min-h-24 resize-y" placeholder="Share an update or ask for more information…" value={responseText} onChange={(event) => setResponseText(event.target.value)} /><Button variant="accent" disabled={!responseText.trim() || updateRequest.isPending} className="gap-2" onClick={() => updateRequest.mutate({ response: responseText.trim() })}><Send className="h-4 w-4" />Send response</Button></div>}
                 {selected.canManage && selected.request.status === "resolved" && <div className="border-t border-[#d6d3cc] pt-3"><Button className="gap-2 text-[#812f25]" disabled={deleteRequest.isPending} onClick={() => { if (window.confirm("Delete this resolved request and its notifications? This cannot be undone.")) deleteRequest.mutate(); }}><Trash2 className="h-4 w-4" />Delete resolved request</Button></div>}

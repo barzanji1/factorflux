@@ -1,5 +1,6 @@
 import { useParams, useLocation } from "wouter";
 import { StaffLink } from "@/components/shared/StaffLink";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { recordQuery, recordRevisionChanged, type RecordRevision } from "@/lib/record-query";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -923,7 +924,7 @@ export default function InvoiceDetail() {
                             <InfoRow label="DOT #" value={detail.client.dotNumber || "Not available"} />
                             <InfoRow label="Address" value={[detail.client.address, detail.client.city, detail.client.state, detail.client.zipCode].filter(Boolean).join(", ") || "Not available"} />
                             <InfoRow label="Status" value={detail.client.status || "Not available"} />
-                            <InfoRow label="Assigned processor" value={detail.assignedProcessorUser ? `${detail.assignedProcessorUser.firstName} ${detail.assignedProcessorUser.lastName}` : "Not assigned"} />
+                            <InfoRow label="Assigned processor" value={detail.assignedProcessorUser ? <StaffName userId={detail.assignedProcessorUser.id}>{`${detail.assignedProcessorUser.firstName} ${detail.assignedProcessorUser.lastName}`}</StaffName> : "Not assigned"} />
                           </div> : <EmptyTabState icon={<User className="h-7 w-7" />} label="No carrier details available" />}
                         </NeuCard>
                         <NeuCard className="p-4">
@@ -1298,7 +1299,7 @@ export default function InvoiceDetail() {
                                   {detail.client.phone && <p>{detail.client.phone}</p>}
                                    {detail.client.mcNumber && <p>MC# {detail.client.mcNumber}</p>}
                                    {detail.client.dotNumber && <p>DOT# {detail.client.dotNumber}</p>}
-                                   {detail.assignedProcessorUser && <p>Processor: {detail.assignedProcessorUser.firstName} {detail.assignedProcessorUser.lastName}</p>}
+                                   {detail.assignedProcessorUser && <p>Processor: <StaffName userId={detail.assignedProcessorUser.id}>{detail.assignedProcessorUser.firstName} {detail.assignedProcessorUser.lastName}</StaffName></p>}
                                 </div>
                                 <Button variant="ghost" size="sm" onClick={() => navigate(`/clients/${detail.client.id}`)}
                                   className="mt-2 h-7 gap-1 rounded-lg px-2 text-[11px] text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/20">
@@ -1468,7 +1469,7 @@ export default function InvoiceDetail() {
                                       <p className="text-sm font-medium text-slate-800 dark:text-white">{doc.originalName}</p>
                                        <p className="text-xs text-slate-400">{documentClassificationLabel(documentClassification(doc))} · {(doc.size / 1024).toFixed(1)} KB · {fmtDate(doc.createdAt)}</p>
                                        <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
-                                       <p className="text-[11px] text-slate-500">{doc.uploadedByUser ? `${doc.uploadedByUser.firstName || ""} ${doc.uploadedByUser.lastName || ""}`.trim() || doc.uploadedByUser.email : "Uploader unavailable"}</p>
+                                       <p className="text-[11px] text-slate-500">{doc.uploadedByUser ? <StaffName userId={doc.uploadedByUser.id}>{`${doc.uploadedByUser.firstName || ""} ${doc.uploadedByUser.lastName || ""}`.trim() || doc.uploadedByUser.email}</StaffName> : "Uploader unavailable"}</p>
                                     </div>
                                   </div>
                                   <div className="flex items-center gap-2">
@@ -1559,7 +1560,7 @@ export default function InvoiceDetail() {
                             </Badge>
                           </NeuCard>
                            {detail.payoutDetail?.funding && <NeuNotice severity={detail.payoutDetail.funding.paymentSent ? "info" : "ack"} className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4" />Payment sent: <strong>{detail.payoutDetail.funding.paymentSent ? "Yes" : "No"}</strong></NeuNotice>}
-                           {detail.payoutDetail?.funding && <NeuCard className="p-4"><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Funding details</p><div className="mt-2 grid gap-2 text-sm sm:grid-cols-3"><div><span className="text-xs text-violet-600">Funding status</span><p className="font-semibold capitalize">{String(detail.payoutDetail.funding.status || "pending").replace(/_/g, " ")}</p></div><div><span className="text-xs text-violet-600">Funded date</span><p className="font-semibold">{fmtDate(detail.payoutDetail.funding.fundedDate)}</p></div><div><span className="text-xs text-violet-600">Funded by</span><p className="font-semibold">{detail.payoutDetail.funding.fundedBy ? `${detail.payoutDetail.funding.fundedBy.firstName || ""} ${detail.payoutDetail.funding.fundedBy.lastName || ""}`.trim() : "—"}</p></div></div></NeuCard>}
+                           {detail.payoutDetail?.funding && <NeuCard className="p-4"><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Funding details</p><div className="mt-2 grid gap-2 text-sm sm:grid-cols-3"><div><span className="text-xs text-violet-600">Funding status</span><p className="font-semibold capitalize">{String(detail.payoutDetail.funding.status || "pending").replace(/_/g, " ")}</p></div><div><span className="text-xs text-violet-600">Funded date</span><p className="font-semibold">{fmtDate(detail.payoutDetail.funding.fundedDate)}</p></div><div><span className="text-xs text-violet-600">Funded by</span><p className="font-semibold">{detail.payoutDetail.funding.fundedBy ? <StaffName userId={detail.payoutDetail.funding.fundedBy.id}>{`${detail.payoutDetail.funding.fundedBy.firstName || ""} ${detail.payoutDetail.funding.fundedBy.lastName || ""}`.trim()}</StaffName> : "—"}</p></div></div></NeuCard>}
                             <NeuCard className="p-4">
                              <div className="flex items-center justify-between gap-3">
                                <div>
@@ -1836,7 +1837,7 @@ export default function InvoiceDetail() {
                                   </time>
                                 </div>
                                 {event.description && !((event.metadata ?? event.meta)?.noteId != null || (event.metadata ?? event.meta)?.noteAction) && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{event.description}</p>}
-                                  {(event.actor?.name || event.actor?.firstName || event.actorUser?.name || event.actorUser?.firstName || event.actorName || event.actorId || event.meta?.actorType === "system") && <p className="mt-1 text-[11px] text-slate-400">By {event.actor?.name || [event.actor?.firstName, event.actor?.lastName].filter(Boolean).join(" ") || event.actorUser?.name || [event.actorUser?.firstName, event.actorUser?.lastName].filter(Boolean).join(" ") || event.actorName || event.actorId || "System"}</p>}
+                                  {(event.actor?.name || event.actor?.firstName || event.actorUser?.name || event.actorUser?.firstName || event.actorName || event.actorId || event.meta?.actorType === "system") && <p className="mt-1 text-[11px] text-slate-400">By {event.actor?.id ? <StaffName userId={event.actor.id}>{event.actor.name || [event.actor.firstName, event.actor.lastName].filter(Boolean).join(" ")}</StaffName> : event.actorUser?.id ? <StaffName userId={event.actorUser.id}>{event.actorUser.name || [event.actorUser.firstName, event.actorUser.lastName].filter(Boolean).join(" ")}</StaffName> : event.actor?.name || [event.actor?.firstName, event.actor?.lastName].filter(Boolean).join(" ") || event.actorUser?.name || [event.actorUser?.firstName, event.actorUser?.lastName].filter(Boolean).join(" ") || event.actorName || event.actorId || "System"}</p>}
                                    {((event.metadata ?? event.meta)?.noteId != null || (event.metadata ?? event.meta)?.noteAction) && (
                                      <NeuButton className="mt-2 min-h-8 px-2.5 py-1 text-[11px] text-[#168c98]"
                                        onClick={() => {

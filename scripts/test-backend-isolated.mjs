@@ -5,6 +5,7 @@ import { openSync, closeSync } from "node:fs";
 import net from "node:net";
 import { resolve } from "node:path";
 import pg from "pg";
+import { startIsolatedS3 } from "./test-support/isolated-s3.mjs";
 
 const output = resolve("generated-artifacts/backend-incident");
 const source = resolve(process.env.TEST_SOURCE_DIR || ".");
@@ -34,8 +35,10 @@ delete env.RAILWAY_DATABASE_PUBLIC_ENDPOINT;
 const command = (name, args) => execFileSync(name, args, {
   env, cwd: source, stdio: "pipe", timeout: 60000, maxBuffer: 16 * 1024 * 1024,
 });
-let started = false, client;
+let started = false, client, s3;
 try {
+  s3 = await startIsolatedS3(dir);
+  Object.assign(env, s3.env);
   command("initdb", ["-D", `${dir}/data`, "-U", "incident_test", "-A", "trust", "--no-locale"]);
   command("pg_ctl", ["-D", `${dir}/data`, "-l", `${dir}/postgres.log`,
     "-o", `-h 127.0.0.1 -p ${port} -k ${socket} -F`, "-w", "start"]);
@@ -66,7 +69,8 @@ try {
   }
   await client.query(`INSERT INTO users(id,email,first_name,role,status,is_test_account) VALUES
     ('isolated-admin','admin@example.invalid','Isolated','admin','active',true),
-    ('isolated-employee','employee@example.invalid','Isolated','employee','active',true)`);
+    ('isolated-employee','employee@example.invalid','Isolated','employee','active',true),
+    ('admin-1','support@example.invalid','Fictional Support Contact','employee','active',false)`);
   await client.query("INSERT INTO chat_channels(name,type) VALUES('general','channel'),('operations','channel')");
   await client.query("INSERT INTO clients(name,status) VALUES('Isolated Test Carrier','active')");
   await client.query("INSERT INTO broker_confirmation_settings(id,public_base_url) VALUES(1,'https://example.invalid') ON CONFLICT DO NOTHING");
@@ -95,6 +99,7 @@ try {
   process.exitCode = 1;
 } finally {
   await client?.end().catch(() => {});
+  await s3?.close();
   if (started) command("pg_ctl", ["-D", `${dir}/data`, "-m", "immediate", "-w", "stop"]);
   await rm(dir, { recursive: true, force: true });
 }

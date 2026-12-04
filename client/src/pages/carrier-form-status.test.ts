@@ -45,9 +45,70 @@ test("carrier and broker schemas reject empty status, retain valid edits and def
   }
   assert.equal(insertClientSchema.shape.status.safeParse("").success, false);
 });
-test("status selects normalize empty change events and legacy carrier create/reset uses new_client", () => {
+test("active carrier controls reject blank status and reset to new_client; broker selects normalize empty events", () => {
+  const sections = evaluate(initializer(carrier, "sections"));
+  const defaults = evaluate(initializer(carrier, "defaults"), { sections, initialOwners: () => [] });
+  const schema = evaluate(initializer(carrier, "formSchema"), { z }).shape.status;
+  const selects: ts.JsxElement[] = [];
+  let reset: ts.Expression | undefined, editDefaults: ts.Expression | undefined;
+  function inspect(node: ts.Node) {
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(carrier) === "NeuSelect" &&
+        node.openingElement.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) &&
+          attribute.name.getText(carrier) === "aria-label" && attribute.initializer &&
+          ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === "Carrier status")) selects.push(node);
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(carrier) === "Button" &&
+        node.children.some(child => ts.isJsxText(child) && child.text.trim() === "Reset")) {
+      const click = node.openingElement.attributes.properties.find(attribute =>
+        ts.isJsxAttribute(attribute) && attribute.name.getText(carrier) === "onClick") as ts.JsxAttribute;
+      assert(click?.initializer && ts.isJsxExpression(click.initializer));
+      reset = click.initializer.expression;
+    }
+    if (ts.isCallExpression(node) && node.expression.getText(carrier) === "form.reset" &&
+        node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) editDefaults = node.arguments[0];
+    ts.forEachChild(node, inspect);
+  }
+  inspect(carrier);
+  assert(selects.length > 0 && reset && editDefaults, "Test every live carrier select, reset handler and edit hydration");
+  const statuses = ["new_client", "active", "inactive"];
+  for (const select of selects) {
+    const registration = select.openingElement.attributes.properties.find(ts.isJsxSpreadAttribute);
+    assert(registration);
+    const field = registration.expression.getText(carrier);
+    assert(["form.register(field)", 'form.register("status")'].includes(field));
+    if (field === "form.register(field)") assert.match(select.parent.getText(carrier), /field === "status"\s*\?/);
+    const options = select.children.filter(ts.isJsxElement).map(option => {
+      assert.equal(option.openingElement.tagName.getText(carrier), "option");
+      const value = option.openingElement.attributes.properties.find(attribute =>
+        ts.isJsxAttribute(attribute) && attribute.name.getText(carrier) === "value") as ts.JsxAttribute | undefined;
+      assert(value?.initializer && ts.isStringLiteral(value.initializer),
+        "Every visible carrier status option must carry a canonical value, not its display label");
+      return value.initializer.text;
+    });
+    assert.deepEqual(options, statuses, "Every native status control must submit canonical, nonblank values");
+    for (const status of options) assert.equal(schema.parse(status), status);
+  }
+  assert.equal(schema.safeParse("").success, false);
+  assert.equal(schema.safeParse("unsupported").success, false);
+  assert.match(initializer(carrier, "form"), /resolver:\s*zodResolver\(formSchema\),\s*defaultValues:\s*defaults/);
+  assert.match(carrier.getFullText(), /form\.handleSubmit\(submit\)/);
+  assert.match(carrier.getFullText(), /status:\s*values\.status/);
+  let resetValue: any, clearedQueue: unknown, clearedUploads: any;
+  const clickReset = evaluate(reset.getText(carrier), {
+    defaults, form: { reset: (value: unknown) => { resetValue = value; } },
+    setQueue: (value: unknown) => { clearedQueue = value; },
+    setUploadState: (value: unknown) => { clearedUploads = value; },
+  });
+  clickReset();
+  assert.equal(resetValue, defaults, "Reset must use the actual registered defaults");
+  assert.equal(resetValue.status, "new_client");
+  assert(Array.isArray(clearedQueue) && clearedQueue.length === 0);
+  assert.equal(Object.keys(clearedUploads).length, 0);
+  for (const status of statuses) {
+    const hydrated = evaluate(editDefaults.getText(carrier), { defaults,
+      onboarding: {}, client: { status }, initialOwners: () => [] });
+    assert.equal(schema.parse(hydrated.status), status, "Editing preserves every valid carrier status");
+  }
   for (const [path, fallback] of [
-    ["client/src/components/modals/client-modal.tsx", "new_client"],
     ["client/src/pages/brokers.tsx", "active"],
   ]) {
     const file = parse(path);
@@ -81,9 +142,6 @@ test("status selects normalize empty change events and legacy carrier create/res
     change("inactive");
     assert.equal(submitted, "inactive");
   }
-  const modal = readFileSync("client/src/components/modals/client-modal.tsx", "utf8");
-  assert.equal((modal.match(/status: "new_client"/g) ?? []).length, 2);
-  assert(modal.includes('SelectItem value="new_client"'));
   const source = readFileSync("client/src/pages/brokers.tsx", "utf8");
   assert.equal((source.match(/status: "active"/g) ?? []).length, 2);
 });

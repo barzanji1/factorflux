@@ -13,12 +13,13 @@ export interface ClientFundingProgress {
   verifiedFundedAt: string | null;
   fundedAmount: string | null;
   canUpdate: boolean;
-  history: Array<{ id: number; from: FundingStep; to: FundingStep; reason: string | null; actorName: string; changedAt: string }>;
+  history: Array<{ id: number; from: FundingStep; to: FundingStep; reason: string | null; actorId?: string | null; actorName: string; changedAt: string }>;
 }
 export interface ClientSubmissionNote {
   id: number;
   message: string;
   senderType: "client" | "staff";
+  staffUserId?: string | null;
   authorName: string;
   createdAt: string;
 }

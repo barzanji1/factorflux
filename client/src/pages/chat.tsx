@@ -23,13 +23,14 @@ import { ChatAvatar } from "@/components/team-chat/ChatAvatar";
 import { NeuBadge, NeuButton, NeuCard, NeuPageShell, NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementWorkspace } from "@/components/team-announcements";
+import { AgentPresence, StaffName } from "@/components/staff/AgentPresence";
 
 type Channel = {
   id: string | number;
   name: string;
   type: string;
   unreadCount: number;
-  members?: unknown[];
+  members?: { id: string; name: string; profileImageUrl?: string | null }[];
   directName?: string;
   directProfileImageUrl?: string | null;
 };
@@ -154,6 +155,11 @@ function ChatPanel({ active }: ChatPanelProps) {
 
   const selected = channels.find((channel) => String(channel.id) === String(selectedId));
   const selectedIsDirect = selected?.type === "direct" || Boolean(selected?.directName);
+  const directParticipant = (channel: Channel | undefined) => {
+    if (!channel || !(channel.type === "direct" || channel.directName)) return undefined;
+    return channel.members?.find((member) => String(member.id) !== String(user?.id));
+  };
+  const selectedDirectParticipant = directParticipant(selected);
   const selectedLabel = selected ? (selectedIsDirect ? selected.directName || selected.name : `#${selected.name}`) : "";
   const visibleChannels = channels;
 
@@ -692,7 +698,7 @@ function ChatPanel({ active }: ChatPanelProps) {
                  const label = isDirect ? channel.directName || channel.name : `#${channel.name}`;
                       return <button key={channel.id} onClick={() => selectChannel(channel.id)} title={label} aria-label={label} data-testid={`chat-channel-${channel.id}`} className={cn("relative flex h-11 w-full items-center justify-start gap-2 rounded-xl px-2 text-left text-[#444] transition-[transform,box-shadow,color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#27aab8]", String(selectedId) === String(channel.id) ? "bg-[#e0e0e0] text-[#208894] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]" : "bg-[#e0e0e0] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1] hover:text-[#208894]")}>
                     {isDirect ? <ChatAvatar name={label} profileImageUrl={channel.directProfileImageUrl} className="h-8 w-8 text-[10px]" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e0e0e0] text-[#27aab8] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"><Hash className="h-4 w-4" /></span>}
-                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{label}</span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{isDirect && directParticipant(channel) ? <StaffName userId={directParticipant(channel)?.id} showPresenceLabel={false}>{label}</StaffName> : label}</span>
                     {channel.unreadCount > 0 && <NeuBadge tone="accent" className="absolute right-1 top-1 !bg-[#27aab8] !px-2 !py-0.5 !text-[10px] !text-white !shadow-none" aria-label={`${channel.unreadCount} unread`}>{channel.unreadCount > 9 ? "9+" : channel.unreadCount}</NeuBadge>}
                 </button>;
               })}
@@ -705,7 +711,7 @@ function ChatPanel({ active }: ChatPanelProps) {
               <header className="mb-2 flex min-h-10 shrink-0 items-center gap-2 border-b border-[#c7c7c7] px-1 pb-2">
              <NeuButton type="button" onClick={() => setMobileShowChannels(true)} aria-label="Back to channels" className="!min-h-8 !rounded-lg !px-2 text-xs md:hidden"><ArrowLeft className="h-4 w-4" /> Channels</NeuButton>
              {selectedIsDirect ? <ChatAvatar name={selectedLabel} profileImageUrl={selected.directProfileImageUrl} /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e0e0e0] text-[#27aab8] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"><Hash className="h-3 w-3" /></span>}
-              <div className="min-w-0"><h2 className="truncate text-sm font-bold text-[#333]">{selectedLabel}</h2></div>
+              <div className="min-w-0"><h2 className="truncate text-sm font-bold text-[#333]">{selectedIsDirect && selectedDirectParticipant ? <StaffName userId={selectedDirectParticipant.id}>{selectedLabel}</StaffName> : selectedLabel}</h2></div>
              <MoreHorizontal className="ml-auto h-4 w-4 text-[#888]" />
           </header>
             <div className="flex-1 overflow-y-auto px-2 py-2">
@@ -766,7 +772,7 @@ function ChatPanel({ active }: ChatPanelProps) {
             </form>
            </section>
         </div>}
-         {pickerOpen && <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#333]/20 p-4" onMouseDown={(event) => event.currentTarget === event.target && setPickerOpen(false)}><div role="dialog" aria-modal="true" aria-labelledby="staff-picker-title" className="w-full max-w-md rounded-2xl bg-[#e0e0e0] p-5 shadow-[-8px_-8px_18px_#fff,8px_8px_18px_#b8b8b8]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-wider text-[#208894]">New conversation</p><h2 id="staff-picker-title" className="font-bold">Message a teammate</h2></div><NeuButton type="button" onClick={() => setPickerOpen(false)} aria-label="Close teammate picker" className="!min-h-8 !w-8 !rounded-lg !p-0"><X className="h-4 w-4" /></NeuButton></div><div className="max-h-72 overflow-y-auto rounded-xl bg-[#e0e0e0] p-2 shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{users.length ? users.map((user) => <button key={user.id} onClick={() => startDirect(user.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[#27aab8]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#27aab8]"><ChatAvatar name={user.name} profileImageUrl={user.profileImageUrl} className="h-8 w-8 text-[10px]" /><span><span className="block text-sm font-semibold">{user.name}</span><span className="block text-[10px] uppercase text-[#777]">{user.role || "Team member"}</span></span></button>) : <p className="p-5 text-center text-xs text-[#666]">No teammates available.</p>}</div></div></div>}
+        {pickerOpen && <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#333]/20 p-4" onMouseDown={(event) => event.currentTarget === event.target && setPickerOpen(false)}><div role="dialog" aria-modal="true" aria-labelledby="staff-picker-title" className="w-full max-w-md rounded-2xl bg-[#e0e0e0] p-5 shadow-[-8px_-8px_18px_#fff,8px_8px_18px_#b8b8b8]"><div className="mb-3 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-wider text-[#208894]">New conversation</p><h2 id="staff-picker-title" className="font-bold">Message a teammate</h2></div><NeuButton type="button" onClick={() => setPickerOpen(false)} aria-label="Close teammate picker" className="!min-h-8 !w-8 !rounded-lg !p-0"><X className="h-4 w-4" /></NeuButton></div><div className="max-h-72 overflow-y-auto rounded-xl bg-[#e0e0e0] p-2 shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{users.length ? users.map((user) => <button key={user.id} onClick={() => startDirect(user.id)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[#27aab8]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#27aab8]"><ChatAvatar name={user.name} profileImageUrl={user.profileImageUrl} className="h-8 w-8 text-[10px]" /><span className="min-w-0"><span className="block truncate text-sm font-semibold">{user.name}</span><span className="block text-[10px] uppercase text-[#777]">{user.role || "Team member"}</span><AgentPresence userId={user.id} className="mt-1" /></span></button>) : <p className="p-5 text-center text-xs text-[#666]">No teammates available.</p>}</div></div></div>}
     </NeuPageShell>
   );
 }

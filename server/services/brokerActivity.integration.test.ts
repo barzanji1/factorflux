@@ -109,11 +109,16 @@ test("Broker Activity: money snapshots, filters, reports, isolated alerts, prefe
     assert.equal((await query("SELECT count(*)::int AS n FROM broker_activity_deliveries WHERE user_id=$1 AND email_state='sent'", [manager])).rows[0].n, 2);
 
     // A transaction that aborts must leave no activity or notification behind.
+    const expectedRecipients = (await query(`SELECT id FROM users
+      WHERE role IN ('admin','manager') AND status='active' AND is_test_account=true ORDER BY id`)).rows.map(row => row.id);
+    assert.ok(expectedRecipients.includes(admin) && expectedRecipients.includes(manager));
     const aborted = await makeInvoice("ABORTED");
     await query("BEGIN");
     await service.resolve(aborted.id, "confirmed", { kind: "broker", id: "Broker <fixture@example.test>" }, "");
     assert.equal((await query("SELECT count(*)::int AS n FROM broker_activity_actions WHERE invoice_id=$1", [aborted.id])).rows[0].n, 1);
-    assert.equal((await query("SELECT count(*)::int AS n FROM broker_activity_deliveries d JOIN broker_activity_actions a ON a.event_id=d.event_id WHERE a.invoice_id=$1", [aborted.id])).rows[0].n, 2);
+    assert.deepEqual((await query(`SELECT d.user_id FROM broker_activity_deliveries d
+      JOIN broker_activity_actions a ON a.event_id=d.event_id WHERE a.invoice_id=$1 ORDER BY d.user_id`,
+    [aborted.id])).rows.map(row => row.user_id), expectedRecipients);
     await query("ROLLBACK");
     assert.equal((await query("SELECT count(*)::int AS n FROM broker_activity_actions WHERE invoice_id=$1", [aborted.id])).rows[0].n, 0);
     assert.equal((await query("SELECT broker_confirmation_status AS status FROM invoices WHERE id=$1", [aborted.id])).rows[0].status, "pending");

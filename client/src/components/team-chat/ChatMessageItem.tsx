@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
 import { NeuButton, NeuInput } from "@/styles/neu/components";
 import { ChatAvatar } from "./ChatAvatar";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { GifPicker } from "./GifPicker";
 import { gifMessage, type ChatGif } from "@shared/chat-gif";
 import { MentionAutocomplete, type ChatUser } from "./MentionAutocomplete";
@@ -220,7 +221,7 @@ export function ChatMessageItem({
       )}
       <div className={cn("min-w-0", compact ? "w-full" : "max-w-[84%]", !compact && isAuthor && "text-right")}>
         <div className={cn("mb-0.5 flex flex-wrap items-baseline gap-1 text-[10px] text-[#888]", !compact && isAuthor && "justify-end")}>
-          <span className="font-bold text-[#444]">{message.senderName}</span>
+          <StaffName userId={message.senderId} className="font-bold text-[#444]" presenceClassName="text-[9px] text-[#667]">{message.senderName}</StaffName>
           <span>{timeLabel(message.createdAt)}</span>
           {message.editedAt && <span className="text-[#999]">(edited)</span>}
           {message.mentions?.some((mention) => String(mention.userId) === String(currentUserId)) && (
@@ -284,7 +285,7 @@ export function ChatMessageItem({
             {latestPreview && (
               <button type="button" onClick={() => setExpanded(true)} className="mt-1 flex w-full items-start gap-2 rounded-lg border-l-2 border-[#27aab8] bg-[#27aab8]/[0.04] px-2 py-1.5 text-left hover:bg-[#27aab8]/[0.08]">
                 <ChatAvatar name={message.latestReply!.senderName} profileImageUrl={message.latestReply!.senderProfileImageUrl} className="h-5 w-5 text-[8px]" />
-                <span className="min-w-0 flex-1 truncate text-[10px] text-[#666]"><strong className="text-[#444]">{message.latestReply!.senderName}</strong> {message.latestReply!.body}</span>
+                <span className="min-w-0 flex-1 truncate text-[10px] text-[#666]"><strong className="font-semibold text-[#444]"><StaffName userId={message.latestReply!.senderId} showPresenceLabel={false}>{message.latestReply!.senderName}</StaffName></strong> {message.latestReply!.body}</span>
                 <span className="shrink-0 text-[9px] text-[#999]">{timeLabel(message.latestReply!.createdAt)}</span>
               </button>
             )}

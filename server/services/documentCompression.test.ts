@@ -13,6 +13,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { choosePdfCompression, compressDocument, prepareDocument, documentSizeMetadata } from "./documentCompression";
+import * as ocrPipelineTiming from "./ocrPipelineTiming";
 
 const MB = 1024 * 1024;
 const noisy = async (size: number) => sharp(randomBytes(size * size * 3),
@@ -125,6 +126,7 @@ test("S3 document wrapper puts only the compressed bytes and correct MIME", asyn
       };
       if (name === "@aws-sdk/s3-request-presigner") return {};
       if (name === "./documentCompression") return { prepareDocument };
+      if (name === "./ocrPipelineTiming") return ocrPipelineTiming;
       throw new Error(`Unexpected fixture import: ${name}`);
     },
   });

@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import TimeClock from "@/components/time-tracking/time-clock";
+import { StaffName } from "@/components/staff/AgentPresence";
 import {
   Dialog,
   DialogContent,
@@ -721,7 +722,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                   </div>
                   <div className="hidden text-left md:block">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">{fullName}</p>
+                      <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]"><StaffName userId={authUser?.id} showPresenceLabel={false}>{fullName}</StaffName></p>
                       {authUser?.verified && <BadgeCheck className="h-4 w-4 flex-shrink-0 text-[var(--ff-backoffice-cyan)]" />}
                     </div>
                     <p className="text-xs capitalize text-[var(--ff-backoffice-muted)]">{userRole}</p>
@@ -734,7 +735,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                   </div>
                   <div className="hidden text-left md:block">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white">{fullName}</p>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white"><StaffName userId={authUser?.id} showPresenceLabel={false}>{fullName}</StaffName></p>
                       {authUser?.verified && <BadgeCheck className="h-4 w-4 flex-shrink-0 text-blue-600 dark:text-blue-400" />}
                     </div>
                     <p className="text-xs capitalize text-slate-500 dark:text-slate-400">{userRole}</p>
@@ -744,7 +745,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
               </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className={cn("w-56 p-2", neu ? "ff-neu-menu rounded-xl" : "rounded-sm border-2 border-[#808080] bg-white shadow-[2px_2px_0_#404040]")}>
                 <div className="px-3 py-2">
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{fullName}</p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white"><StaffName userId={authUser?.id} showPresenceLabel={false}>{fullName}</StaffName></p>
                   <p className="text-xs capitalize text-slate-500 dark:text-slate-400">{userRole}</p>
                 </div>
                 <DropdownMenuSeparator />

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { createGiphyService, GiphyError } from "./giphy";
 import { giphyApiUrl, safeGiphyGif, gifMessage, messageGifIds } from "../../shared/chat-gif";
+import express from "express";
+import { requestTiming } from "../performance";
 
 const fixture = (rating = "g", url = "https://media2.giphy.com/media/safe123/giphy.gif?cid=keep&ep=v1") => ({
   id: "safe123", title: "Safe animation", rating,
@@ -63,11 +65,28 @@ test("text-only chat does not call GIPHY; GIF batches have a bounded validation 
   await assert.rejects(() => service.validateMessage("[giphy:a][giphy:b][giphy:c][giphy:d][giphy:e]"), /at most four/);
   assert.equal(calls, 0);
 });
-test("GIF config is chat-authorized, not logged, and shared renderer covers channels and thread replies", async () => {
+test("GIF config is chat-authorized, not logged, and shared renderer covers channels and thread replies", async t => {
   const routes = await fs.readFile("server/routes.ts", "utf8");
   assert.match(routes, /app\.get\("\/api\/chat\/giphy-config", chatPermission/);
   assert.match(routes, /await giphy\.validateMessage\(req\.body\.body\)/);
-  assert.match(await fs.readFile("server/index.ts", "utf8"), /key === "apiKey" \? undefined/);
+  assert.match(await fs.readFile("server/index.ts", "utf8"), /app\.use\(requestTiming\)/);
+  const logs: unknown[][] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args));
+  const app = express(), canary = "synthetic-giphy-key-must-not-be-logged";
+  app.use(requestTiming);
+  app.get("/api/chat/giphy-config", (_req, res) => res.json({ apiKey: canary }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(resolve => server.once("listening", resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/api/chat/giphy-config`);
+    assert.deepEqual(await response.json(), { apiKey: canary }, "The browser still receives its authorized public key");
+    assert.equal(logs.length, 1, "The actual API timing middleware must run");
+    assert.match(String(logs[0][0]), /\[PERF\] GET \/api\/chat\/giphy-config/);
+    assert.doesNotMatch(JSON.stringify(logs), /synthetic-giphy-key|apiKey/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
   assert.match(await fs.readFile("client/src/components/team-chat/MessageBody.tsx", "utf8"), /InlineGif/);
   assert.match(await fs.readFile("client/src/pages/chat.tsx", "utf8"), /<GifPicker/);
   assert.match(await fs.readFile("client/src/components/team-chat/ChatMessageItem.tsx", "utf8"), /<MessageBody/);

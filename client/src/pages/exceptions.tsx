@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useSavedViews, type SavedView } from "@/hooks/use-saved-views";
 import "@/components/admin-neu/admin-neu-page.css";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 // ── Sticky-state hook ─────────────────────────────────────────────────────────
 function useStickyState<T>(key: string, def: T) {
@@ -472,7 +473,7 @@ export default function Exceptions() {
                             </td>
                             <td className="text-[11.5px] text-[#666]">
                               {exc.assignedTo
-                                ? <span className="font-medium">{exc.assignedTo}</span>
+                                ? <span className="font-medium"><StaffName userId={exc.assignedTo}>{exc.assignedTo}</StaffName></span>
                                 : <span className="text-[#999]">—</span>}
                             </td>
                             <td className="pr-5">

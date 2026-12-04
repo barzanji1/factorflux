@@ -16,6 +16,7 @@ import { Select, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { StaffName } from "@/components/staff/AgentPresence";
 import { Plus, MoreHorizontal, Download, BadgeDollarSign, Trash2, PlusCircle, LockKeyhole } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -307,7 +308,7 @@ export default function Payroll() {
                   <SelectContent>
                     <SelectItem value="all">All Employees</SelectItem>
                     {employees.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>{u.firstName} {u.lastName}</SelectItem>
+                      <SelectItem key={u.id} value={u.id}><StaffName userId={u.id}>{u.firstName} {u.lastName}</StaffName></SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -361,7 +362,7 @@ export default function Payroll() {
                             {(userById[e.employeeId]?.firstName?.[0] ?? "?")}{userById[e.employeeId]?.lastName?.[0] ?? ""}
                           </div>
                           <div>
-                            <p className="text-sm font-semibold text-slate-900">{userMap[e.employeeId] ?? e.employeeId}</p>
+                            <p className="text-sm font-semibold text-slate-900"><StaffName userId={userById[e.employeeId]?.id}>{userMap[e.employeeId] ?? e.employeeId}</StaffName></p>
                             <p className="text-[10px] text-slate-500">{userById[e.employeeId]?.role ?? "Employee"}</p>
                           </div>
                         </div>
@@ -437,7 +438,7 @@ export default function Payroll() {
                     <FormControl><SelectTrigger><SelectValue placeholder="Select employee…" /></SelectTrigger></FormControl>
                     <SelectContent>
                       {employees.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>{u.firstName} {u.lastName}</SelectItem>
+                        <SelectItem key={u.id} value={u.id}><StaffName userId={u.id}>{u.firstName} {u.lastName}</StaffName></SelectItem>
                       ))}
                     </SelectContent>
                   </Select>

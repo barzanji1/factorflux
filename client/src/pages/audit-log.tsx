@@ -1,6 +1,7 @@
 import { Fragment, useState, useMemo } from "react";
 import { ServerArrayPagination, SERVER_ARRAY_PAGE_SIZE, useServerArrayPage } from "@/hooks/use-server-array-page";
 import { PageInsights } from "@/components/PageInsights";
+import { StaffName } from "@/components/staff/AgentPresence";
 import {
   RiskPageFrame as PageShell,
   RiskButton as Button,
@@ -52,6 +53,7 @@ type UnifiedEntry = {
   detail: string;
   entityType: string;
   entityId: number;
+  actorId?: string | null;
   actorName: string | null;
   actorType: string;
   actionType: string;
@@ -307,6 +309,7 @@ function toUnified(events: AuditEntry[]): UnifiedEntry[] {
       : e.entityType.charAt(0).toUpperCase() + e.entityType.slice(1) + (e.entityId ? ` #${e.entityId}` : ""),
     entityType: e.entityType,
     entityId: e.entityId,
+    actorId: e.actorId,
     actorName: e.actorName ?? e.actorId ?? null,
     actorType: e.actorType,
     actionType: e.eventType,
@@ -527,7 +530,7 @@ export default function AuditLog() {
                               <td><RiskBadge className={`ff-badge ${actionBadge(e.actionType)}`}><Icon className="h-3 w-3" />{formatEventType(e.actionType)}</RiskBadge></td>
                               <td><RiskBadge className={`ff-badge ${ENTITY_COLOR[e.entityType] ?? "ff-badge-draft"}`}>{e.entityType} #{e.entityId}</RiskBadge></td>
                               <td><p className="font-semibold">{e.title}</p><p className="text-xs text-slate-500">{e.detail}</p></td>
-                              <td><span className="flex items-center gap-1 text-xs"><User className="h-3 w-3" />{e.actorName ?? e.actorType}</span></td>
+                              <td><span className="flex items-center gap-1 text-xs"><User className="h-3 w-3" />{e.actorType === "user" && e.actorId ? <StaffName userId={e.actorId}>{e.actorName ?? e.actorId}</StaffName> : e.actorName ?? e.actorType}</span></td>
                               <td className="font-mono text-xs tabular-nums"><div>{new Date(e.createdAt).toLocaleString()}</div><div className="text-slate-500">{timeAgo(e.createdAt)}</div></td>
                               <td><Button size="sm" variant="outline" aria-label={`${isExpanded ? "Collapse" : "Expand"} log details`} onClick={() => setExpandedId(isExpanded ? null : e.id)}>{isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</Button></td>
                             </tr>

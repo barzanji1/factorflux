@@ -4,6 +4,9 @@ import { AlertCircle, ArrowDown, Check, Clock3, MessageSquareText, RefreshCw, Se
 import { apiRequest } from "@/lib/queryClient";
 import { NeuBadge, NeuButton, NeuCard, NeuInput, NeuTextarea } from "@/styles/neu/components";
 import type { ClientFundingProgress, ClientPage, ClientSubmissionNote, FundingStep } from "@shared/client-funding";
+import { StaffName } from "@/components/staff/AgentPresence";
+
+type ClientSubmissionNoteWithStaffId = ClientSubmissionNote & { staffUserId?: string | null };
 
 export interface FundingProgressPanelProps {
   submissionId?: number;
@@ -41,7 +44,7 @@ async function readProgress(path: string) {
 
 async function readNotes(submissionId: number, page: number) {
   const response = await apiRequest("GET", `/api/internal/submissions/${submissionId}/notes?page=${page}`);
-  return (await response.json()) as ClientPage<ClientSubmissionNote>;
+  return (await response.json()) as ClientPage<ClientSubmissionNoteWithStaffId>;
 }
 
 function StepTimeline({ progress }: { progress: ClientFundingProgress }) {
@@ -140,7 +143,7 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
               {notes.items.map((note) => (
                 <li key={note.id} className={`rounded-xl p-3 ${note.senderType === "staff" ? "ml-0 bg-[#dcebed] sm:ml-8" : "mr-0 bg-[#e9e5dc] sm:mr-8"}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <span className="text-xs font-semibold text-[#444]">{note.authorName}{note.senderType === "staff" ? " · TPF staff" : " · Carrier"}</span>
+                    <span className="text-xs font-semibold text-[#444]"><StaffName userId={note.senderType === "staff" ? note.staffUserId : undefined}>{note.authorName}</StaffName>{note.senderType === "staff" ? " · TPF staff" : " · Carrier"}</span>
                     <time dateTime={note.createdAt} className="text-[11px] text-[#777]">{formatDate(note.createdAt)}</time>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#444]">{note.message}</p>
@@ -301,7 +304,7 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
       {lastChange && (
         <div className="flex flex-wrap items-start gap-2 rounded-xl bg-[#e0e0e0] px-3 py-2.5 text-xs text-[#666]">
           <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#168d99]" aria-hidden="true" />
-          <p>Last changed by <span className="font-semibold text-[#444]">{lastChange.actorName}</span> on {formatDate(lastChange.changedAt)}.</p>
+          <p>Last changed by <span className="font-semibold text-[#444]"><StaffName userId={(lastChange as typeof lastChange & { actorId?: string | null }).actorId}>{lastChange.actorName}</StaffName></span> on {formatDate(lastChange.changedAt)}.</p>
         </div>
       )}
 
@@ -384,7 +387,7 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
                 <span aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#168d99]" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[#444]"><span className="font-semibold">{STEP_DETAILS[entry.from].label}</span> → <span className="font-semibold">{STEP_DETAILS[entry.to].label}</span></p>
-                  <p className="mt-1 text-[#777]">{entry.actorName} · {formatDate(entry.changedAt)}</p>
+                  <p className="mt-1 text-[#777]"><StaffName userId={(entry as typeof entry & { actorId?: string | null }).actorId}>{entry.actorName}</StaffName> · {formatDate(entry.changedAt)}</p>
                   {entry.reason && <p className="mt-1 whitespace-pre-wrap break-words text-[#666]">Reason: {entry.reason}</p>}
                 </div>
               </li>

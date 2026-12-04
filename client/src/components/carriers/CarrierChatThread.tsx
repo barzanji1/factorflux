@@ -6,9 +6,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { ChatAvatar } from "@/components/team-chat/ChatAvatar";
 import { NeuButton } from "@/styles/neu/components";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 type ChatMessage = {
   id: string | number;
+  senderId?: string | number;
   senderType: string;
   senderName: string;
   message: string;
@@ -243,7 +245,7 @@ export default function CarrierChatThread({
               <div className={cn("max-w-[min(75%,38rem)] px-1 py-2", neu
                 ? agent ? "rounded-xl bg-[#27aab8]/[0.06] text-[#333]" : "text-[#444]"
                 : cn("rounded-2xl px-4 py-3 shadow-sm", agent ? "rounded-br-sm bg-[#098b9f] text-white" : "rounded-bl-sm bg-white text-slate-800 dark:bg-slate-800 dark:text-slate-100"))}>
-                <p className={cn("mb-1 text-[11px] font-semibold", neu ? "text-[#444]" : agent ? "text-cyan-50" : "text-slate-500")}>{message.senderName}</p>
+                <p className={cn("mb-1 text-[11px] font-semibold", neu ? "text-[#444]" : agent ? "text-cyan-50" : "text-slate-500")}>{agent ? <StaffName userId={message.senderId} showPresenceLabel={false}>{message.senderName}</StaffName> : message.senderName}</p>
                 {message.message && <p className="whitespace-pre-wrap break-words text-sm">{message.message}</p>}
                 {message.attachmentUrl && (
                   <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className={cn("mt-2 flex items-center gap-2 break-all text-xs underline", neu ? "text-[#087d8d]" : agent ? "text-white" : "text-[#087d8d]")}>

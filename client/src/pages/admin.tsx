@@ -36,6 +36,7 @@ import { ServerArrayPagination, useServerArrayPage } from "@/hooks/use-server-ar
 import BrokerConfirmationSettings from "@/components/broker-confirmation/settings";
 import { ALL_PERMISSIONS } from "@shared/schema";
 import { getPermissionCatalog, getRolePresetPermissions } from "@/lib/adminPermissions";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface UserRecord {
@@ -777,7 +778,7 @@ export default function Admin() {
                                   />
                                   <div>
                                     <div className="font-medium text-slate-900 dark:text-white text-sm">
-                                      {u.firstName} {u.lastName}
+                                      <StaffName userId={u.id}>{u.firstName} {u.lastName}</StaffName>
                                       {isSelf(u.id) && <span className="ml-2 text-xs text-slate-400">(you)</span>}
                                     </div>
                                     {u.jobTitle && <div className="text-xs text-slate-400">{u.jobTitle}</div>}
@@ -1187,7 +1188,7 @@ export default function Admin() {
                     </p>
                     {ttLive.map((a) => (
                       <Badge key={a.userId} className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-300">
-                        {a.firstName} {a.lastName} — {a.durationHours.toFixed(1)} h
+                        <><StaffName userId={a.userId}>{a.firstName} {a.lastName}</StaffName> — {a.durationHours.toFixed(1)} h</>
                       </Badge>
                     ))}
                   </NeuNotice>
@@ -1238,7 +1239,7 @@ export default function Admin() {
                                       src={`https://ui-avatars.com/api/?name=${encodeURIComponent((row.firstName ?? "?") + "+" + (row.lastName ?? ""))}&background=3B82F6&color=fff&size=28`}
                                       alt="" className="h-7 w-7 rounded-full"
                                     />
-                                    <span className="font-medium">{row.firstName} {row.lastName}</span>
+                                    <span className="font-medium"><StaffName userId={row.userId}>{row.firstName} {row.lastName}</StaffName></span>
                                   </div>
                                 </TableCell>
                                 <TableCell>{ROLE_BADGE[row.role]}</TableCell>
@@ -1298,7 +1299,7 @@ export default function Admin() {
                   {ttAgentDetail && (
                     <>
                       <h2 className="text-lg font-semibold">
-                        {ttAgentDetail.firstName} {ttAgentDetail.lastName}
+                        <StaffName userId={ttAgentDetail.userId}>{ttAgentDetail.firstName} {ttAgentDetail.lastName}</StaffName>
                       </h2>
                       {ROLE_BADGE[ttAgentDetail.role]}
                       {ttAgentDetail.weekOvertime && (
@@ -1402,7 +1403,7 @@ export default function Admin() {
                             <div className="min-w-0 flex-1">
                               <p className="text-sm text-slate-800 dark:text-slate-200">{entry.description}</p>
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                                <span>{entry.userName && entry.userLastName ? `${entry.userName} ${entry.userLastName}` : entry.userId}</span>
+                                <StaffName userId={entry.userId}>{entry.userName && entry.userLastName ? `${entry.userName} ${entry.userLastName}` : entry.userId}</StaffName>
                                 {entry.entityType && <Badge variant="outline" className="h-4 px-1.5 text-[10px]">{entry.entityType}</Badge>}
                               </div>
                             </div>
@@ -1491,7 +1492,7 @@ export default function Admin() {
         <DialogContent className="ff-admin-surface sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><Pencil className="h-5 w-5" /> Edit User</DialogTitle>
-            <DialogDescription>Update name, email, or role for {editUser?.firstName} {editUser?.lastName}.</DialogDescription>
+            <DialogDescription>Update name, email, or role for <StaffName userId={editUser?.id}>{editUser?.firstName} {editUser?.lastName}</StaffName>.</DialogDescription>
           </DialogHeader>
           <Form {...editForm}>
             <form onSubmit={editForm.handleSubmit((d) => { if (editUser) updateMutation.mutate({ id: editUser.id, updates: d }); })} className="space-y-4">
@@ -1543,7 +1544,7 @@ export default function Admin() {
               <div className="space-y-3">
                 <p>Are you sure you want to permanently remove this account? This cannot be undone.</p>
                 <div className="ff-admin-surface border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-3">
-                  <p className="font-semibold text-slate-900 dark:text-white text-sm">{deleteTarget?.firstName} {deleteTarget?.lastName}</p>
+                  <p className="font-semibold text-slate-900 dark:text-white text-sm"><StaffName userId={deleteTarget?.id}>{deleteTarget?.firstName} {deleteTarget?.lastName}</StaffName></p>
                   {deleteTarget?.email && <p className="text-sm text-slate-500">{deleteTarget.email}</p>}
                   {deleteTarget?.role && <p className="text-xs text-slate-400 capitalize mt-1">{deleteTarget.role}</p>}
                 </div>
@@ -1579,7 +1580,7 @@ export default function Admin() {
                     <FormControl><SelectTrigger><SelectValue placeholder="Select user…" /></SelectTrigger></FormControl>
                     <SelectContent>
                       {users.filter((u) => !isSelf(u.id)).map((u) => (
-                        <SelectItem key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.role})</SelectItem>
+                        <SelectItem key={u.id} value={u.id}><StaffName userId={u.id}>{u.firstName} {u.lastName}</StaffName> ({u.role})</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
@@ -1624,7 +1625,7 @@ export default function Admin() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <KeyRound className="ff-admin-permissions-icon h-5 w-5" />
-              Permissions — {permTarget?.firstName} {permTarget?.lastName}
+              Permissions — <StaffName userId={permTarget?.id}>{permTarget?.firstName} {permTarget?.lastName}</StaffName>
             </DialogTitle>
             <DialogDescription className="ff-admin-permissions-description">
               Toggle exactly what this agent can access. Admin always sees everything regardless of these settings.

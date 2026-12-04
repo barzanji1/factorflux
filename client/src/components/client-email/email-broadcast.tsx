@@ -12,6 +12,7 @@ import { HolidayYearPlanner } from "@/components/client-email/holiday-year-plann
 import { ScheduledBroadcasts, type ScheduledBroadcast } from "@/components/client-email/scheduled-broadcasts";
 import { NeuBadge, NeuButton as Button, NeuInput as Input, NeuTextarea as Textarea } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { StaffName } from "@/components/staff/AgentPresence";
 
 type BroadcastOptions = { statuses: string[]; agents: { id: string; name: string }[] };
 type RecipientResponse = { clients: BroadcastClient[]; counts: { matched: number; sendable: number; skipped: number } };
@@ -395,7 +396,7 @@ export function EmailBroadcast() {
             {(["total", "sendable", "skipped", "sent", "failed", "unconfirmed", "pending"] as const).map((key) => <div key={key} className="bg-[#f3f7f4] px-2.5 py-2"><p className="text-[8px] font-bold uppercase tracking-wider text-[#7a8986]">{key}</p><p className="font-mono text-sm font-bold text-[#304a52]">{selectedDetail.broadcast.counts[key]}</p></div>)}
           </div>
           <div className="space-y-2 p-3">
-            <p className="text-[10px] text-[#647876]">Created by {selectedDetail.broadcast.createdByName || selectedDetail.broadcast.createdBy} · {dateTime(selectedDetail.broadcast.createdAt)}{selectedDetail.broadcast.confirmedAt ? ` · confirmed ${dateTime(selectedDetail.broadcast.confirmedAt)}` : ""}</p>
+            <p className="text-[10px] text-[#647876]">Created by <StaffName userId={selectedDetail.broadcast.createdBy}>{selectedDetail.broadcast.createdByName || selectedDetail.broadcast.createdBy}</StaffName> · {dateTime(selectedDetail.broadcast.createdAt)}{selectedDetail.broadcast.confirmedAt ? ` · confirmed ${dateTime(selectedDetail.broadcast.confirmedAt)}` : ""}</p>
             {selectedDetail.broadcast.error && <NeuNotice severity="block" role="alert" className="text-[10px] leading-relaxed"><strong>Schedule failed.</strong> {selectedDetail.broadcast.error}</NeuNotice>}
             {(selectedDetail.broadcast as ScheduledBroadcast).scheduledAt && <div className="border border-[#a8c5ca] bg-[#edf6f7] p-2 text-[9px] text-[#326572]">
               <strong>Scheduled:</strong> {scheduledLabel((selectedDetail.broadcast as ScheduledBroadcast).scheduledAt!, (selectedDetail.broadcast as ScheduledBroadcast).scheduleTimeZone || "America/Denver")} · {(selectedDetail.broadcast as ScheduledBroadcast).scheduleTimeZone || "America/Denver"}

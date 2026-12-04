@@ -35,7 +35,7 @@ test("the chat workspace owns the channel timer and updates sidebar data", () =>
 });
 
 test("shared financial series paint available data without mount-time draw delays", () => {
-  for (const path of ["client/src/components/dashboard/FinancialOverview.tsx", "client/src/components/PageInsights.tsx"]) {
+  for (const path of ["client/src/components/dashboard/FinancialCharts.tsx", "client/src/components/PageInsights.tsx"]) {
     const source = read(path);
     const seriesCount = (source.match(/<(?:Area|Bar|Pie)\s/g) ?? []).length;
     assert.ok(seriesCount > 0);

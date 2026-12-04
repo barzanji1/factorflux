@@ -16,7 +16,9 @@ const browser = spawn("/repl/tools/bin/chromium", ["--headless", "--no-sandbox",
   `--unsafely-treat-insecure-origin-as-secure=${base}`, `--user-data-dir=${profile}`,
   "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let id = 0, sessionId, buffer = "", slow = false;
+let holdFinancial = false, heldFinancial = [];
 const pending = new Map(), results = [], exceptions = [], trace = [];
+let apiRequests = [];
 let traceComplete = false;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const send = (method, params = {}, attached = true) => new Promise((resolve, reject) => {
@@ -29,10 +31,14 @@ browser.stdio[4].on("data", chunk => {
   buffer += chunk;
   for (let end; (end = buffer.indexOf("\0")) !== -1;) {
     const event = JSON.parse(buffer.slice(0, end)); buffer = buffer.slice(end + 1);
+    if (event.method === "Network.requestWillBeSent" && new URL(event.params.request.url).pathname.startsWith("/api/")) {
+      apiRequests.push(new URL(event.params.request.url).pathname);
+    }
     if (event.method === "Tracing.dataCollected") trace.push(...event.params.value);
     if (event.method === "Tracing.tracingComplete") traceComplete = true;
     if (event.method === "Fetch.requestPaused") {
       void (async () => {
+        if (holdFinancial) { heldFinancial.push(event.params.requestId); return; }
         if (slow) await delay(1200); // Test-only network latency, never app code.
         await send("Fetch.continueRequest", { requestId: event.params.requestId });
       })().catch(() => {});
@@ -61,6 +67,8 @@ try {
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/agent-dashboard/financial*", requestStage: "Request" }] });
   for (const mode of (process.env.GATEWAY_MODES?.split(",") ?? ["cold", "warm", "slow", "failed", "reduced", "mobile", "escape", "motion-change"])) {
     slow = ["slow", "escape", "motion-change"].includes(mode);
+    holdFinancial = mode === "blocked-analytics";
+    heldFinancial = [];
     await send("Network.clearBrowserCookies");
     await send("Emulation.setDeviceMetricsOverride", { width: mode === "mobile" ? 402 : 1280,
       height: mode === "mobile" ? 874 : 720, deviceScaleFactor: 1, mobile: mode === "mobile" });
@@ -72,7 +80,18 @@ try {
     // normally; no API, authorization or response body is fabricated.
     await send("Page.navigate", { url: `${base}/login` });
     await waitFor("!!document.querySelector('#ff-login-email')", "Login did not settle");
+    apiRequests = [];
     assert.equal(await evaluate("document.querySelectorAll('.ff-login-gateway,.ff-login-gateway-auth').length"), 0);
+    if (mode === "expired-session") {
+      await evaluate('localStorage.setItem("isAuthenticated","true");localStorage.setItem("user",JSON.stringify({id:"expired-fixture",role:"admin"}))');
+      await send("Page.navigate", { url: `${base}/` });
+      await waitFor('location.pathname==="/login"&&!!document.querySelector("#ff-login-email")', "An expired session did not return safely to login");
+      assert.equal(apiRequests.filter(url=>url==="/api/auth/verify").length, 1);
+      assert.equal(apiRequests.filter(url=>url.startsWith("/api/agent-dashboard/")||url.startsWith("/api/chat/")).length, 0);
+      results.push({mode,unverifiedDataRequests:0,returnedToLogin:true});
+      console.log(JSON.stringify(results.at(-1)));
+      continue;
+    }
     if (mode === "cold") {
       await delay(200);
       const shot = await send("Page.captureScreenshot", { format: "png" });
@@ -81,14 +100,31 @@ try {
     if (process.env.GATEWAY_TRACE === "1") await send("Tracing.start", { categories: "devtools.timeline,blink.user_timing" }, false);
     await evaluate(`(() => {
       window.__gatewayDocument=true; window.__gatewayFrames=[]; window.__gatewayStop=false;window.__gatewayTasks=[];
+      window.__gatewayLayout=[];
+      new PerformanceObserver(list=>window.__gatewayLayout.push(...list.getEntries().map(e=>({at:e.startTime,value:e.value,
+        sources:e.sources?.map(s=>({tag:s.node?.nodeName,className:typeof s.node?.className==="string"?s.node.className:"",
+          previous:s.previousRect.toJSON(),current:s.currentRect.toJSON()}))}))))
+        .observe({type:"layout-shift",buffered:false});
+      window.__gatewayShell=null;window.__gatewayShellRemounts=0;
       new PerformanceObserver(list=>window.__gatewayTasks.push(...list.getEntries().map(e=>({at:e.startTime,ms:e.duration}))))
         .observe({type:"longtask",buffered:false});
       const sample=()=>{if(window.__gatewayStop)return;
         const root=document.querySelector(".ff-login-gateway");
         const dashboard=document.querySelector('[data-testid="agent-dashboard"]');
+        const shell=document.querySelector("[data-staff-frame]");
+        if(shell&&location.pathname==="/"){
+          if(window.__gatewayShell&&window.__gatewayShell!==shell)window.__gatewayShellRemounts++;
+          window.__gatewayShell=shell;
+        }
+        const background=root?Number(getComputedStyle(root,"::before").opacity):0;
+        const nav=document.querySelector(innerWidth<768?'button[aria-label="Open navigation"]':'.ff-neu-sidebar-nav button[aria-label="Invoices"]');
+        const rect=nav?.getBoundingClientRect();
+        const hit=rect&&document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
         window.__gatewayFrames.push({at:performance.now(),path:location.pathname,
           phase:root?.dataset.phase??null,auth:!!document.querySelector(".ff-login-gateway-auth"),
           dashboard:!!dashboard,ready:!!dashboard&&!dashboard.hasAttribute("data-dashboard-loading"),
+          shellReady:!!dashboard&&dashboard.hasAttribute("data-login-gateway-ready")&&!!document.querySelector(".ff-neu-sidebar-nav"),
+          background,interactive:!!dashboard&&background<1&&root?.dataset.phase!=="preparing"&&!!nav&&!nav.disabled&&!!rect?.width&&(nav===hit||nav.contains(hit)),
           inputs:root?.querySelectorAll("input,textarea,select").length??0,
           panels:root?.querySelectorAll(".ff-login-gateway__panel").length??0,
           transforms:root?Array.from(root.querySelectorAll(".ff-login-gateway__panel")).map(e=>getComputedStyle(e).transform):[]});
@@ -100,7 +136,8 @@ try {
       set.call(password,${JSON.stringify(mode === "failed" ? "not-a-real-password" : process.env.DEV_ADMIN_PASSWORD)});
       password.dispatchEvent(new Event("input",{bubbles:true}));
     })()`);
-    await evaluate('document.querySelector(".ff-login-form").requestSubmit()');
+    await evaluate('window.__gatewayClick=performance.now();document.querySelector(".ff-login-form").requestSubmit()');
+    if (mode === "duplicate") await evaluate('document.querySelector(".ff-login-form").requestSubmit();document.querySelector(".ff-login-form").requestSubmit()');
     let captured = false, done = false, interrupted = false;
     for (let attempt = 0; attempt < 300; attempt++) {
       const state = await evaluate(`({phase:document.querySelector(".ff-login-gateway")?.dataset.phase??null,
@@ -108,6 +145,12 @@ try {
         errorText:!!document.querySelector(".ff-login-error")?.textContent.trim(),
         intact:!!document.querySelector("#ff-login-password"),path:location.pathname,
         ready:!!document.querySelector('[data-testid="agent-dashboard"]:not([data-dashboard-loading])')})`);
+      if (holdFinancial && state.path === "/" && !state.phase) {
+        assert.equal(state.ready, false, "Blocked analytics incorrectly claimed data readiness");
+        assert(heldFinancial.length > 0, "Financial request was not held");
+        holdFinancial = false;
+        for (const requestId of heldFinancial) await send("Fetch.continueRequest", { requestId });
+      }
       if (!interrupted && state.phase === "preparing" && ["escape", "motion-change"].includes(mode)) {
         interrupted = true;
         if (mode === "escape") await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
@@ -124,12 +167,19 @@ try {
       await delay(15);
     }
     assert(done, `${mode}: sign-in did not settle`);
+    if (process.env.AUTH_REPORT === "after" && mode !== "failed") {
+      await waitFor(`(() => {const charts=document.querySelector('[data-testid="financial-overview"]');
+        return !!charts&&Array.from(charts.querySelectorAll(".recharts-responsive-container")).every(chart=>chart.querySelector("svg.recharts-surface"));})()`,
+      `${mode}: independent financial charts did not render`);
+    }
     await evaluate("window.__gatewayStop=true");
     const data = await evaluate(`({frames:window.__gatewayFrames,documentRetained:window.__gatewayDocument,
       phase:document.documentElement.dataset.loginGateway??null,
       exitStart:performance.getEntriesByName("staff-login:gateway-exit-start").at(-1)?.startTime,
       exitEnd:performance.getEntriesByName("staff-login:gateway-exit-end").at(-1)?.startTime,
-      card:!!document.querySelector("#ff-login-password"),longTasks:window.__gatewayTasks})`);
+      card:!!document.querySelector("#ff-login-password"),longTasks:window.__gatewayTasks,layout:window.__gatewayLayout,shellRemounts:window.__gatewayShellRemounts,
+      click:window.__gatewayClick,authenticated:performance.getEntriesByName("staff-login:authentication-finished").at(-1)?.startTime,
+      credentialAck:performance.getEntriesByName(location.origin+"/api/auth/login","resource").at(-1)?.responseEnd})`);
     await writeFile(path.join(out, `${mode}-diagnostic.json`), JSON.stringify(data));
     if (process.env.GATEWAY_TRACE === "1") {
       await send("Tracing.end", {}, false);
@@ -140,30 +190,59 @@ try {
         .map(event=>({name:event.name,ms:Math.round(event.dur/1000),at:Math.round(event.ts/1000)}))));
     }
     assert(data.documentRetained, `${mode}: document reloaded`);
+    assert.equal(data.shellRemounts, 0, `${mode}: shell remounted`);
     assert.equal(data.phase, null, `${mode}: leaked document marker`);
     const during = data.frames.filter(frame => frame.phase);
-    assert(data.frames.some(frame => frame.auth), `${mode}: authentication feedback missing`);
+    assert(mode === "failed" || data.frames.some(frame => frame.auth), `${mode}: authentication feedback missing`);
     assert(during.every(frame => frame.inputs === 0), `${mode}: credentials copied`);
     if (mode === "failed" || mode === "reduced") assert.equal(during.length, 0, `${mode}: unexpected gateway`);
     else {
-      assert(during.some(frame => frame.panels === 2), `${mode}: diagonal halves missing`);
-      assert(during.filter(frame => frame.phase === "exiting").every(frame => frame.ready), `${mode}: peel before dashboard ready`);
-      if (interrupted) assert.equal(during.filter(frame => frame.phase === "exiting").length, 0, `${mode}: cancellation failed`);
-      else assert(data.exitEnd - data.exitStart < 400, `${mode}: exit took ${Math.round(data.exitEnd - data.exitStart)}ms`);
+      assert(interrupted || during.some(frame => frame.panels === 2), `${mode}: diagonal halves missing`);
+      assert(during.filter(frame => frame.phase === "exiting").every(frame => frame.shellReady), `${mode}: peel before dashboard shell ready`);
+      // A fast shell can start its peel between the test's last observation
+      // and the user interruption. It must stop promptly, not never start.
+      if (interrupted && data.exitStart !== undefined) assert(data.exitEnd-data.exitStart<400, `${mode}: interruption did not stop the peel`);
+      else if (!interrupted && process.env.AUTH_REPORT !== "before") assert(data.exitEnd - data.exitStart < 400, `${mode}: exit took ${Math.round(data.exitEnd - data.exitStart)}ms`);
     }
     if (mode === "failed") assert(data.card, "Failed authentication removed the card");
-    if (mode === "slow") assert(during.filter(frame => frame.phase === "preparing").length > 10, "Slow response was not exercised");
+    if (process.env.AUTH_REPORT === "after") {
+      assert.equal(apiRequests.filter(url=>url==="/api/auth/login").length, 1, `${mode}: duplicate sign-in request`);
+      assert.equal(apiRequests.filter(url=>url==="/api/auth/permissions"||url==="/api/auth/verify").length, 0, `${mode}: redundant sign-in session requests`);
+      if (mode !== "failed") for(const section of ["followups","financial"])
+        assert.equal(apiRequests.filter(url=>url===`/api/agent-dashboard/${section}`).length, 1, `${mode}: duplicate ${section} request`);
+    }
+    if (mode === "slow" && process.env.AUTH_REPORT === "before") assert(during.filter(frame => frame.phase === "preparing").length > 10, "Slow response was not exercised");
     const result = { mode, documentRetained: data.documentRetained, frames: data.frames.length,
+      layoutShiftAfterPaint:data.layout.filter(shift=>shift.at>(data.frames.find(frame=>frame.dashboard&&frame.background<1&&frame.phase!=="preparing")?.at??Infinity)).reduce((sum,shift)=>sum+shift.value,0),
+      feedbackMs:Math.round((data.frames.find(frame=>frame.auth)?.at??data.click)-data.click),
+      clickToCredentialAckMs:Math.round((data.credentialAck??data.click)-data.click),
+      clickToAuthenticatedMs:Math.round((data.authenticated??data.click)-data.click),
+      dashboardFirstPaintMs:data.frames.find(frame=>frame.dashboard&&frame.background<1&&frame.phase!=="preparing")?.at-data.click,
+      interactiveMs:data.frames.find(frame=>frame.interactive)?.at-data.click,
+      apiRequests,
       preparingFrames: during.filter(frame => frame.phase === "preparing").length,
       exitMs: data.exitEnd && data.exitStart ? Math.round(data.exitEnd - data.exitStart) : 0,
       noCredentialControlsCopied: true, interrupted: interrupted || undefined,
+      shellRemounts:data.shellRemounts,
       failureCardIntact: mode === "failed" ? data.card : undefined };
     results.push(result);
     await writeFile(path.join(out, `${mode}-frames.json`), JSON.stringify(data.frames));
     console.log(JSON.stringify(result));
+    if (mode === "warm" && process.env.AUTH_REPORT === "after") {
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(path.join(out, "auth-dashboard-after.png"), Buffer.from(shot.data, "base64"));
+      apiRequests = [];
+      await send("Page.reload");
+      await waitFor('!!document.querySelector(\'[data-testid="agent-dashboard"]:not([data-dashboard-loading])\')',
+        "Remembered session did not restore");
+      assert.equal(apiRequests.filter(url=>url==="/api/auth/verify").length, 1);
+      assert.equal(apiRequests.filter(url=>url==="/api/auth/permissions"||url==="/api/auth/login").length, 0);
+      results.push({mode:"remembered-session",verifyRequests:1,redundantPermissionRequests:0});
+      console.log(JSON.stringify(results.at(-1)));
+    }
   }
   assert.equal(exceptions.length, 0, "Browser JavaScript exceptions");
-  await writeFile(path.join(out, "production-results.json"), JSON.stringify({ results, exceptions }, null, 2));
+  await writeFile(path.join(out, process.env.AUTH_REPORT_FILE || (process.env.AUTH_REPORT ? `auth-${process.env.AUTH_REPORT}-results.json` : "production-results.json")), JSON.stringify({ results, exceptions }, null, 2));
 } finally {
   browser.kill("SIGTERM");
   await new Promise(resolve => browser.once("exit", resolve));

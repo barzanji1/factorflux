@@ -61,7 +61,7 @@
 - [Browser verification context](browser-verification-context.md) — select the application port and preserve a secure origin before treating blank signed-in pages as app regressions.
 - [Neumorphic depth](neumorphic-depth-policy.md) — subtle global shadows; older one-off utilities are compacted at CSS build time without changing interaction states.
 - [Dedicated liquid glass](liquid-glass-panel-policy.md) — reusable material/ripple/content layers; verify independently, preserve building scene, and remap SVG IDs in transition clones.
-- [Login entry policy](login-transition-boundary.md) — approved card-local Gateway and readiness-based diagonal peel; preserve resting design and commit verified access before navigation.
+- [Login entry policy](login-transition-boundary.md) — preserve the Gateway; open on authenticated shell readiness, not analytics/data completion; commit verified access before navigation.
 - [Login sizing feedback](login-sizing-feedback.md) — smaller means a real proportional reduction, not only recentering or retaining a superseded pixel target.
 - [Navigation loading continuity](navigation-loading-policy.md) — prevent large gray placeholder flashes; preserve recognizable page structure and test pending frames during real sidebar clicks.
 - [Navigation release parity](navigation-release-parity.md) — compare served asset versions before another workaround; fresh no-cache HTML can still point to an older published frontend.
@@ -74,3 +74,4 @@
 - [Client carrier access](client-carrier-access-policy.md) — verified existing contact email activates; unmatched needs admin approval; Funded tracking reflects completed payment, never initiates it.
 - [Capacitor portal scope](capacitor-portal-boundary.md) — same React/Vite codebase, not Expo or a separate project; preserve staff and legacy carrier access.
 - [Physical service tickets](service-ticket-workflow.md) — parallel workflow; staff assign brokers, verified invoice funding gates Paid, and rejected tickets are permanent.
+- [Staff presence](staff-presence-policy.md) — foreground activity, not background polling; shared short leases, multi-session safety and staff-only identity indicators.

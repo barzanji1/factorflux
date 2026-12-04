@@ -72,7 +72,7 @@ for (const mode of ["dry_run", "live"] as const) test(`${mode}: funded → +48h/
     const transport = createResendTransport(async (_connector, _path, request) => {
       captured.push(request.body);
       return new Response(JSON.stringify({ id: `collections-provider-${captured.length}` }), { status: 200 });
-    }, 30000, createEmailLogRecorder(tx));
+    }, 30000, createEmailLogRecorder({ store: tx, now: () => new Date(clock) }));
     const service = createBrokerCollectionsService({ database: tx, now: () => new Date(clock),
       send: mode === "live" ? transport : async () => { throw new Error("DRY RUN MUST NEVER CALL TRANSPORT"); },
       escalationRecipient: async () => f.alan });

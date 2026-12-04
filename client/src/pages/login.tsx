@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { loadPage } from "@/lib/lazy-page";
 import { loadStaffRoute } from "@/lib/staff-entry";
 import { illuminateLoginCard, prepareLoginGateway } from "@/lib/login-gateway";
+import { staffEntryGate } from "@/lib/staff-entry-readiness";
 import { LiquidGlassPanel } from "@/components/liquid-glass/LiquidGlassPanel";
 import { useStaffLoginRipples } from "@/hooks/use-staff-login-ripples";
 import { Loader2, Lock, Mail, Eye, EyeOff } from "lucide-react";
@@ -38,7 +39,6 @@ export default function LoginPage() {
   const transitionBusy = useRef(false);
   const authenticationBusy = useRef(false);
   const stopIllumination = useRef<(() => void) | undefined>();
-  authenticationBusy.current = isLoading;
   useStaffLoginRipples(cardRef, false, transitionBusy, authenticationBusy);
   const mounted = useRef(true);
   useEffect(() => {
@@ -66,6 +66,7 @@ export default function LoginPage() {
     if (cardRef.current) stopIllumination.current = illuminateLoginCard(cardRef.current);
     setIsLoading(true);
     setError("");
+    let handingOff = false;
 
     try {
       performance.mark("staff-login:submit");
@@ -84,13 +85,28 @@ export default function LoginPage() {
         if (!mounted.current) return;
         const gateway = mainRef.current && cardRef.current
           ? prepareLoginGateway(mainRef.current, cardRef.current) : undefined;
+        handingOff = true;
         transitionBusy.current = true;
         stopIllumination.current?.();
         startTransition(() => {
           void Promise.resolve(setLocation("/")).then(() => {
-            if (window.location.pathname === "/login") gateway?.cancel();
+            if (window.location.pathname === "/login") {
+              gateway?.cancel();
+              if (mounted.current) {
+                authenticationBusy.current = false;
+                setIsLoading(false);
+                setError("Could not open the dashboard. Please try again.");
+              }
+            }
             else gateway?.inspect();
-          }, () => gateway?.cancel());
+          }, () => {
+            gateway?.cancel();
+            if (mounted.current) {
+              authenticationBusy.current = false;
+              setIsLoading(false);
+              setError("Could not open the dashboard. Please try again.");
+            }
+          });
         });
         gateway?.inspect();
       } else {
@@ -99,14 +115,17 @@ export default function LoginPage() {
         setIsLoading(false);
       }
     } catch {
+      if (!mounted.current) return;
       setError("Login failed. Please check your connection and try again.");
       setShakeCount((count) => count + 1);
       setIsLoading(false);
     } finally {
       stopIllumination.current?.();
-      if (mounted.current) {
+      if (!handingOff) staffEntryGate.finish();
+      if (mounted.current && !handingOff) {
         authenticationBusy.current = false;
         transitionBusy.current = false;
+        setIsLoading(false);
       }
     }
   };

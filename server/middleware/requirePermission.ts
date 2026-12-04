@@ -31,6 +31,17 @@ export async function auditAuthorizationDenial(req: Request, user: any, permissi
 }
 
 export async function authenticateCurrentUser(req: Request, res: Response, next: NextFunction) {
+  return authenticateUser(req, res, next, true);
+}
+
+// Presence only updates its server-owned JSON field directly in PostgreSQL.
+// Saving a stale request's entire session could overwrite a newer heartbeat
+// or recreate a logged-out session. Cookie touches remain managed by the store.
+export async function authenticateCurrentUserReadOnly(req: Request, res: Response, next: NextFunction) {
+  return authenticateUser(req, res, next, false);
+}
+
+async function authenticateUser(req: Request, res: Response, next: NextFunction, persistIdentity: boolean) {
   const stored = sessionUser(req);
   if (!stored?.id) return res.status(401).json({ message: "Authentication required" });
 
@@ -61,7 +72,7 @@ export async function authenticateCurrentUser(req: Request, res: Response, next:
       verified: current.verified ?? false,
       profileImageUrl: current.profileImageUrl || "",
     };
-    (req.session as any).user = user;
+    if (persistIdentity) (req.session as any).user = user;
     (req as any).user = user;
     next();
   } catch (error) {
