@@ -130,7 +130,7 @@ export const NeuSelect = forwardRef<HTMLSelectElement, NeuSelectProps>(
     <select
       ref={ref}
       className={cn(
-        "ff-institutional-neu-field min-h-11 w-full appearance-auto !rounded-xl !border-0 !bg-[var(--ff-control-field,#e0e0e0)] px-4 py-2.5 pr-10 text-sm !text-[var(--ff-backoffice-ink,#333333)]",
+        "ff-institutional-neu-field min-h-11 w-full appearance-auto !rounded-xl !border-0 !bg-[var(--ff-control-field,#e0e0e0)] px-4 py-0 pr-10 text-sm !text-[var(--ff-backoffice-ink,#333333)]",
         neuTokenClasses.input,
         neuTokenClasses.focus,
         className,

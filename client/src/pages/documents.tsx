@@ -12,6 +12,7 @@ import {
   FileQuestion,
   FileText,
   Loader2,
+  FolderInput,
   RefreshCw,
   Search,
   Sparkles,
@@ -19,14 +20,17 @@ import {
   BookOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useServerArrayPage } from "@/hooks/use-server-array-page";
 import { apiRequest } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
 import type { Document } from "@shared/schema";
+import type { DocumentFolderSelection } from "@shared/document-folders";
 import { CompressionInfo } from "@/components/documents/compression-info";
 import { DocumentsOverview } from "@/components/documents/documents-overview";
+import { FolderBrowser } from "@/components/documents/folder-browser";
 import EntityNotes from "@/components/shared/EntityNotes";
 import { documentClassification, documentClassificationLabel } from "@shared/document-display";
 import {
@@ -163,11 +167,11 @@ function Scores({ scores }: { scores: Record<string, number> }) {
     <div className="grid gap-2 sm:grid-cols-2">
       {entries.map(([name, score]) => (
         <div key={name} className="grid grid-cols-[minmax(100px,1fr)_2fr_42px] items-center gap-2 text-xs">
-          <span className="truncate text-[#647275]">{typeLabel(name)}</span>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[#c7c7c7]">
-            <div className="h-full rounded-full bg-[#27aab8]" style={{ width: `${Math.max(0, Math.min(100, score * 100))}%` }} />
+          <span className="truncate text-[var(--ff-backoffice-copy)]">{typeLabel(name)}</span>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--ff-backoffice-panel-hover)]">
+            <div className="h-full rounded-full bg-[var(--ff-backoffice-cyan)]" style={{ width: `${Math.max(0, Math.min(100, score * 100))}%` }} />
           </div>
-          <span className="text-right font-mono text-[#59696b]">{Math.round(score * 100)}%</span>
+          <span className="text-right font-mono text-[var(--ff-backoffice-copy)]">{Math.round(score * 100)}%</span>
         </div>
       ))}
     </div>
@@ -219,41 +223,41 @@ function ExtractionDetails({ doc }: { doc: AIDocument }) {
     <NeuCard className="my-3 whitespace-normal p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7c898a]">Document extraction</p>
-          <h3 className="mt-1 break-all text-sm font-semibold text-[#354548]">{doc.originalName}</h3>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ff-backoffice-muted)]">Document extraction</p>
+          <h3 className="mt-1 break-all text-sm font-semibold text-[var(--ff-backoffice-ink)]">{doc.originalName}</h3>
         </div>
         <NeuBadge tone={tone}>OCR confidence: {confidenceLabel}</NeuBadge>
       </div>
       {isLoading ? (
         <div className="mt-4 space-y-2" aria-label="Loading extraction summary">
-          <div className="h-3 w-4/5 animate-pulse rounded bg-[#c9c9c9]" />
-          <div className="h-3 w-2/3 animate-pulse rounded bg-[#c9c9c9]" />
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-2/3" />
         </div>
       ) : isError ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#dedede] p-3">
-          <p className="text-sm text-[#80544b]">Extraction details could not be loaded.</p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3">
+          <p className="text-sm text-[var(--ff-backoffice-danger)]">Extraction details could not be loaded.</p>
           <NeuButton onClick={() => refetch()} className="min-h-10 px-3 text-xs"><RefreshCw className="h-3.5 w-3.5" />Retry details</NeuButton>
         </div>
       ) : (
         <>
           <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
             <section>
-              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[#7c898a]">OCR preview</h4>
-              <p className="min-h-16 whitespace-pre-wrap break-words rounded-xl bg-[#dedede] p-3 text-xs leading-5 text-[#526164]">
+              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">OCR preview</h4>
+              <p className="min-h-16 whitespace-pre-wrap break-words rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3 text-xs leading-5 text-[var(--ff-backoffice-copy)]">
                 {data?.textPreview || "No OCR text was returned."}
               </p>
             </section>
             <section>
-              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[#7c898a]">Recognized fields</h4>
+              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">Recognized fields</h4>
               <dl className="grid grid-cols-2 gap-2">
                 {fields.map(({ label, field }) => (
-                  <div key={label} className="min-w-0 rounded-xl bg-[#dedede] p-3">
-                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#859092]">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-medium text-[#354548]">{field?.value || "Unavailable"}</dd>
+                  <div key={label} className="min-w-0 rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3">
+                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ff-backoffice-muted)]">{label}</dt>
+                    <dd className="mt-1 break-words text-sm font-medium text-[var(--ff-backoffice-ink)]">{field?.value || "Unavailable"}</dd>
                     <dd className="mt-2">
                       <NeuBadge
                         tone={field?.confidence == null ? "neutral" : field.confidence >= .8 ? "success" : field.confidence >= .6 ? "warning" : "neutral"}
-                        className={cn("text-[10px]", field?.confidence != null && field.confidence < .6 && "bg-red-100 text-red-700")}
+                        className={cn("text-[10px]", field?.confidence != null && field.confidence < .6 && "border-[var(--ff-backoffice-danger)] text-[var(--ff-backoffice-danger)]")}
                       >
                         {field?.confidence == null ? "Confidence unavailable" : `${field.confidence >= .8 ? "High" : field.confidence >= .6 ? "Medium" : "Low"} · ${Math.round(field.confidence * 100)}%`}
                       </NeuBadge>
@@ -264,17 +268,17 @@ function ExtractionDetails({ doc }: { doc: AIDocument }) {
             </section>
           </div>
           {doc.invoiceId && (
-            <Link href={`/invoices/${doc.invoiceId}`} className="mt-3 inline-flex text-xs font-semibold text-[#168d98] underline underline-offset-2">
+            <Link href={`/invoices/${doc.invoiceId}`} className="mt-3 inline-flex text-xs font-semibold text-[var(--ff-backoffice-cyan)] underline underline-offset-2">
               Open linked invoice {doc.invoiceNumber ? `#${doc.invoiceNumber}` : `#${doc.invoiceId}`}
             </Link>
           )}
         </>
       )}
       {(doc.allClassificationScores || doc.aiClassificationSignals?.length || doc.aiClassificationModel) && (
-        <div className="mt-5 border-t border-[#c5c5c5] pt-4">
+        <div className="mt-5 border-t border-[var(--ff-backoffice-line)] pt-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.13em] text-[#7c898a]">Classification evidence</h4>
-            {doc.aiClassificationModel && <span className="text-xs text-[#718083]">Model: {doc.aiClassificationModel}</span>}
+            <h4 className="text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">Classification evidence</h4>
+            {doc.aiClassificationModel && <span className="text-xs text-[var(--ff-backoffice-muted)]">Model: {doc.aiClassificationModel}</span>}
           </div>
           {doc.allClassificationScores && <Scores scores={doc.allClassificationScores} />}
           {!!doc.aiClassificationSignals?.length && (
@@ -284,18 +288,19 @@ function ExtractionDetails({ doc }: { doc: AIDocument }) {
           )}
         </div>
       )}
-      <div className="mt-4 border-t border-[#c5c5c5] pt-3">
+      <div className="mt-4 border-t border-[var(--ff-backoffice-line)] pt-3">
         <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
       </div>
     </NeuCard>
   );
 }
 
-function DocumentRow({ doc, focusTargetId, onView, onDownload }: {
+function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
   doc: AIDocument;
   focusTargetId: number | null;
   onView: (id: number) => void;
   onDownload: (id: number) => void;
+  onMove: (id: number) => void;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -344,8 +349,8 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload }: {
               {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             </NeuButton>
             <FileText className="mt-2 h-4 w-4 shrink-0 text-[#718083]" />
-            <div className="min-w-0">
-              <p className="break-all text-sm font-semibold text-[#354548]" title={doc.originalName}>{doc.originalName}</p>
+            <div className="min-w-0 flex-1">
+              <p className="whitespace-normal break-all text-sm font-semibold text-[#354548]" title={doc.originalName}>{doc.originalName}</p>
               <p className="mt-1 text-[11px] text-[#7c898a]">
                 {doc.size ? `${(doc.size / 1024).toFixed(1)} KB` : "Size unavailable"}
               </p>
@@ -405,6 +410,11 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload }: {
               className="h-10 min-h-10 rounded-lg px-3 text-xs"
             ><Download className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Download</span></NeuButton>
             <NeuButton
+              onClick={() => onMove(doc.id)}
+              aria-label={`Move ${doc.originalName} to a folder`}
+              className="h-10 min-h-10 rounded-lg px-3 text-xs"
+            ><FolderInput className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Move</span></NeuButton>
+            <NeuButton
               onClick={() => reclassifyMutation.mutate()}
               disabled={reclassifyMutation.isPending}
               aria-label={`Reclassify ${doc.originalName}`}
@@ -433,6 +443,8 @@ export default function Documents() {
   const queryString = useSearch();
   const requestedValue = new URLSearchParams(queryString).get("documentId");
   const requestedDocumentId = requestedValue && /^\d+$/.test(requestedValue) ? Number(requestedValue) : null;
+  const [folderSelection, setFolderSelection] = useState<DocumentFolderSelection>(() => requestedDocumentId !== null ? { kind: "all" } : { kind: "root" });
+  const [moveDocumentId, setMoveDocumentId] = useState<number | null>(null);
   const handledFocusId = useRef<number | null>(null);
   const pendingFocusId = useRef<number | null>(null);
   const { toast } = useToast();
@@ -474,11 +486,16 @@ export default function Documents() {
     }
     return params;
   }, [search, typeFilter, srcFilter, statusFilter, confFilter, fromDate, toDate]);
+  const scopedFilterParams = useMemo(() => {
+    if (folderSelection.kind === "folder") return { ...filterParams, folderId: String(folderSelection.id) };
+    if (folderSelection.kind === "unfiled") return { ...filterParams, folderId: "unfiled" };
+    return filterParams;
+  }, [filterParams, folderSelection]);
   const queryParams = useMemo(() => (
     requestedDocumentId !== null && resolvedFocusId !== requestedDocumentId
-      ? { ...filterParams, focusId: String(requestedDocumentId) }
-      : filterParams
-  ), [filterParams, requestedDocumentId, resolvedFocusId]);
+      ? { ...scopedFilterParams, focusId: String(requestedDocumentId) }
+      : scopedFilterParams
+  ), [scopedFilterParams, requestedDocumentId, resolvedFocusId]);
   const {
     items: documents,
     total: totalDocuments,
@@ -493,13 +510,14 @@ export default function Documents() {
     setPage,
   } = useServerArrayPage<AIDocument>("/api/documents", {
     params: queryParams,
-    resetKey: JSON.stringify(filterParams),
+    enabled: folderSelection.kind !== "root",
+    resetKey: JSON.stringify([scopedFilterParams, folderSelection.kind]),
     refetchInterval: 5000,
   });
 
   const batchMutation = useMutation({
     mutationFn: async () => {
-      const allDocuments = await fetchAllDocuments();
+      const allDocuments = await fetchAllDocuments(scopedFilterParams);
       const pending = allDocuments.filter(doc => !doc.aiClassificationModel && doc.status === "processed");
       await Promise.allSettled(pending.map(doc => apiRequest("POST", `/api/load-documents/${doc.id}/ai-classify`, {})));
       return pending.length;
@@ -530,6 +548,7 @@ export default function Documents() {
     handledFocusId.current = null;
     pendingFocusId.current = null;
     setResolvedFocusId(null);
+    if (requestedDocumentId !== null) setFolderSelection({ kind: "all" });
   }, [requestedDocumentId]);
 
   useEffect(() => {
@@ -572,6 +591,7 @@ export default function Documents() {
 
   const clearDocumentFocus = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
+    setFolderSelection({ kind: "all" });
     setSearch("");
     setTypeFilter("all");
     setSrcFilter("all");
@@ -588,7 +608,7 @@ export default function Documents() {
     setExportLoading(true);
     setExportError("");
     try {
-      const exportDocuments = await fetchAllDocuments(filterParams);
+      const exportDocuments = await fetchAllDocuments(scopedFilterParams);
       const headers = ["Filename", "Classification", "Invoice number", "Carrier", "Confidence", "Processing state", "Uploaded"];
       const cell = (value: unknown) => {
         let text = String(value ?? "");
@@ -628,8 +648,15 @@ export default function Documents() {
     setToDate("");
   };
 
+  const handleFolderSelect = (next: DocumentFolderSelection) => {
+    if (next.kind === folderSelection.kind && (next.kind !== "folder" || (folderSelection.kind === "folder" && next.id === folderSelection.id))) return;
+    clearFilters();
+    setPage(1);
+    setFolderSelection(next);
+  };
+
   return (
-    <div className="flex h-full min-h-0 bg-[#e0e0e0]">
+    <div className="flex h-full min-h-0 bg-[var(--neu-bg)]">
       <Sidebar />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Document Work Queue" subtitle="Paperwork integrity · OCR exceptions · classification review" group="Workspace" neu />
@@ -641,13 +668,22 @@ export default function Documents() {
                 <a href="/documents" onClick={clearDocumentFocus} data-testid="documents-show-all" className="text-xs font-semibold text-[#168d98] underline underline-offset-2">Show all documents</a>
               </NeuCard>
             )}
-            <DocumentsOverview />
+            <FolderBrowser
+              selection={folderSelection}
+              onSelect={handleFolderSelect}
+              moveDocumentId={moveDocumentId}
+              onMoveDialogChange={setMoveDocumentId}
+            />
 
+            {folderSelection.kind !== "root" && <>
+            <DocumentsOverview />
             <NeuCard className="p-4 sm:p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#758587]">Document register</p>
-                  <h2 className="mt-1 text-lg font-semibold text-[#354548]">Review incoming paperwork</h2>
+                  <h2 className="mt-1 text-lg font-semibold text-[#354548]">
+                    {folderSelection.kind === "folder" ? folderSelection.name : folderSelection.kind === "unfiled" ? "Unfiled documents" : "Review incoming paperwork"}
+                  </h2>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <NeuButton onClick={() => void exportCsv()} disabled={totalDocuments === 0 || exportLoading} className="min-h-10 px-3 text-xs">
@@ -695,11 +731,11 @@ export default function Documents() {
                     <option value="all">All confidence</option><option value="high">High · 80% and above</option><option value="medium">Medium · 60–79%</option><option value="low">Low · below 60%</option>
                   </NeuSelect>
                 </label>
-                <label className="flex items-center gap-2 rounded-xl bg-[#e0e0e0] px-3 shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#ffffff]">
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--neu-divider)] bg-[var(--neu-bg)] px-3">
                   <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#788b8d]">From</span>
                   <NeuInput type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} aria-label="Uploaded from date" className="min-h-10 px-1 shadow-none" />
                 </label>
-                <label className="flex items-center gap-2 rounded-xl bg-[#e0e0e0] px-3 shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#ffffff]">
+                <label className="flex items-center gap-2 rounded-xl border border-[var(--neu-divider)] bg-[var(--neu-bg)] px-3">
                   <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#788b8d]">To</span>
                   <NeuInput type="date" value={toDate} onChange={event => setToDate(event.target.value)} aria-label="Uploaded to date" className="min-h-10 px-1 shadow-none" />
                 </label>
@@ -714,7 +750,7 @@ export default function Documents() {
             <NeuCard className="min-h-0 overflow-hidden p-3 sm:p-5">
               {isLoading ? (
                 <div className="space-y-3 p-3" aria-label="Loading documents">
-                  {[1, 2, 3, 4, 5].map(row => <div key={row} className="flex animate-pulse items-center gap-4"><div className="h-9 w-9 rounded-lg bg-[#c9c9c9]" /><div className="h-4 flex-1 rounded bg-[#c9c9c9]" /><div className="h-4 w-1/5 rounded bg-[#c9c9c9]" /></div>)}
+                  {[1, 2, 3, 4, 5].map(row => <div key={row} className="flex items-center gap-4"><Skeleton className="h-9 w-9 rounded-lg" /><Skeleton className="h-4 flex-1 rounded" /><Skeleton className="h-4 w-1/5 rounded" /></div>)}
                 </div>
               ) : isError ? (
                 <div className="flex flex-col items-center py-14 text-center">
@@ -739,7 +775,7 @@ export default function Documents() {
                       </tr>
                     </NeuTableHeader>
                     <NeuTableBody>
-                      {pageDocuments.map(doc => <DocumentRow key={doc.id} doc={doc} focusTargetId={requestedDocumentId} onView={handleView} onDownload={handleDownload} />)}
+                      {pageDocuments.map(doc => <DocumentRow key={doc.id} doc={doc} focusTargetId={requestedDocumentId} onView={handleView} onDownload={handleDownload} onMove={setMoveDocumentId} />)}
                     </NeuTableBody>
                   </NeuTable>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#c5c5c5] px-1 pt-3">
@@ -755,6 +791,7 @@ export default function Documents() {
                 </>
               )}
             </NeuCard>
+            </>}
           </div>
         </NeuPageShell>
       </div>

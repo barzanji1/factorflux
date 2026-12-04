@@ -75,3 +75,4 @@
 - [Capacitor portal scope](capacitor-portal-boundary.md) — same React/Vite codebase, not Expo or a separate project; preserve staff and legacy carrier access.
 - [Physical service tickets](service-ticket-workflow.md) — parallel workflow; staff assign brokers, verified invoice funding gates Paid, and rejected tickets are permanent.
 - [Staff presence](staff-presence-policy.md) — foreground activity, not background polling; shared short leases, multi-session safety and staff-only identity indicators.
+- [Document filing scope](document-filing-scope.md) — the user chose saved, staff-managed folders rather than automatic document-type groups.

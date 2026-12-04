@@ -55,7 +55,6 @@
 .ff-neu-sidebar-expanded { width: 220px; flex-basis: 220px; }
 .ff-neu-sidebar-brand { min-height: 76px; display:flex; flex-direction:column; justify-content:center; padding:13px 13px 11px; border-bottom:1px solid rgba(174,183,179,.55); }
 .ff-neu-sidebar-brand > a { margin:0 auto; }
-.ff-neu-sidebar-expanded .ff-neu-sidebar-brand > a { margin:0; }
 .ff-neu-sidebar-user-wrap { padding:12px 9px; border-bottom:1px solid var(--ff-backoffice-line); }
 .ff-neu-sidebar-user { display:flex; align-items:center; gap:10px; min-height:44px; padding:7px; border:1px solid var(--ff-backoffice-line); border-radius:6px; background:var(--ff-backoffice-panel-raised); box-shadow:none; }
 .ff-neu-sidebar-user.is-compact { justify-content:center; padding:6px 2px; background:transparent; box-shadow:none; }

@@ -64,3 +64,12 @@ Browser-owned page transitions can retain the old painted snapshot while the DOM
 For direct CDP Enter activation, include the carriage-return `text` with `key`/`code`.
 
 **Why:** A focused native button did not activate with the incomplete synthetic key event; adding the character reproduced normal keyboard activation.
+
+Isolate Chromium's global configuration as well as its browser profile.
+
+**Why:** A temporary `--user-data-dir` still allowed Chromium to update global
+Crash Reports settings under the workspace's tracked `.config` directory.
+
+**How to apply:** Set `XDG_CONFIG_HOME` to a throwaway directory for browser
+checks, alongside the ephemeral profile. Do not treat generated browser settings
+as intentional application changes.

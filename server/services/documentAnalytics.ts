@@ -21,12 +21,15 @@ const documentPageFilters = z.object({
   confidence: z.enum(["all", "high", "medium", "low"]).optional(),
   from: z.string().datetime().optional(), to: z.string().datetime().optional(),
   focusId: z.coerce.number().int().positive().optional(),
+  folderId: z.union([z.literal("unfiled"), z.coerce.number().int().positive()]).optional(),
 });
 
 export async function readDocumentPageIds(input: unknown, user: { id: string; role: string }) {
   const f = documentPageFilters.parse(input);
   const where = [sql`true`];
   if (user.role === "employee") where.push(sql`submitted_by = ${user.id}`);
+  if (f.folderId === "unfiled") where.push(sql`folder_id IS NULL`);
+  else if (f.folderId !== undefined) where.push(sql`folder_id = ${f.folderId}`);
   if (f.q) {
     const term = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
     where.push(sql`concat_ws(' ', original_name, invoice_number, carrier_name, invoice_id) ILIKE ${term}`);
@@ -46,7 +49,7 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
   if (f.to) where.push(sql`created_at <= ${f.to}::timestamptz AT TIME ZONE 'UTC'`);
   const query = await db.execute(sql`
     WITH source AS (
-      SELECT d.id, d.original_name, d.invoice_id, d.created_at, i.invoice_number, i.submitted_by, c.name AS carrier_name,
+      SELECT d.id, d.original_name, d.invoice_id, d.created_at, i.invoice_number, i.submitted_by, c.name AS carrier_name, filing.folder_id,
         CASE WHEN d.classification_source = 'agent' THEN coalesce(nullif(d.final_document_type,''), nullif(d.document_type,''), 'other')
           ELSE coalesce(nullif(d.ai_document_type,''), nullif(d.candidate_document_type,''), nullif(d.final_document_type,''), nullif(d.document_type,''), 'other') END AS classification,
         coalesce(d.classification_source,'rules') AS source,
@@ -57,7 +60,8 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
             WHEN result.confidence_score::numeric BETWEEN 1 AND 100 THEN result.confidence_score::numeric / 100 ELSE NULL END
           ELSE NULL END AS confidence
       FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
-      LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id) ${jobLookup} ${resultLookup}
+      LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
+      LEFT JOIN document_folder_items filing ON filing.document_id=d.id ${jobLookup} ${resultLookup}
     ), filtered AS MATERIALIZED (
       SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS position FROM source WHERE ${sql.join(where, sql` AND `)}
     ), selection AS (
@@ -91,16 +95,17 @@ export async function documentListMetadata(ids: number[]) {
   if (!ids.length) return new Map();
   const result = await db.execute(sql`
     SELECT d.id, i.invoice_number AS "invoiceNumber", c.id AS "carrierId", c.name AS "carrierName",
-      d.status, job.status AS "jobStatus", result.confidence_score AS confidence
+      d.status, job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
     FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
     LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
+    LEFT JOIN document_folder_items filing ON filing.document_id=d.id
     ${jobLookup} ${resultLookup}
     WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
   `);
   return new Map(result.rows.map(row => {
     const processingState = documentProcessingState(String(row.status), row.jobStatus as string | null);
     return [Number(row.id), {
-      invoiceNumber: row.invoiceNumber ?? null, carrierId: row.carrierId ?? null, carrierName: row.carrierName ?? null,
+      invoiceNumber: row.invoiceNumber ?? null, carrierId: row.carrierId ?? null, carrierName: row.carrierName ?? null, folderId: row.folderId ?? null,
       processingState, ocrConfidence: processingState === "processed" ? normalizeDocumentConfidence(row.confidence) : null,
     }];
   }));

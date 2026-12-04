@@ -362,7 +362,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
       {/* Brand */}
       <div className="ff-neu-sidebar-brand">
         <FactorFluxLogo markSrc="/images/ff-logo-emboss.png" showWordmark={expanded} />
-        {expanded && <div className="min-w-0 pl-11">
+        {expanded && <div className="min-w-0 w-full text-center">
           <p className="truncate text-[10px] text-[var(--ff-backoffice-muted)]">Freight Factoring OS</p>
           <p className="truncate text-[8px] font-semibold uppercase tracking-[0.08em] text-[var(--ff-backoffice-muted)]">Trucking Pros Financial</p>
         </div>}

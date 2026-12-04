@@ -57,6 +57,7 @@ export async function presenceBrowser() {
   return {
     evaluate,
     exceptions,
+    setViewport: (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
     navigate: url => send("Page.navigate", { url }),
     screenshot: async () => Buffer.from((await send("Page.captureScreenshot", { format: "jpeg", quality: 75 })).data, "base64"),
     async waitFor(expression, timeout = 20_000) {

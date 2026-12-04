@@ -7,6 +7,7 @@ import type { ChargebackReport, ChargebackReportRow } from "@shared/chargeback-r
 import { useAuth } from "@/hooks/useAuth";
 import { NeuBadge, NeuButton, NeuInput, NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StaffName } from "@/components/staff/AgentPresence";
 import { RecoveryTable, RecoveryCard, RecoveryStatCard } from "@/components/recovery/recovery-controls";
 import { CustomizeColumns, useReportColumns, type ReportColumn, type SavedTemplate } from "./report-customization";
@@ -137,7 +138,7 @@ function ChargebackReportTable({ section, rows, totals, columns, visible, onReso
       </Fragment>)}
       {!rows.length && <tr><td colSpan={visibleColumns.length + 2} className="px-4 py-10 text-center text-[#777]">No {sectionLabels[section].toLowerCase()} match these filters.</td></tr>}</tbody>
     </RecoveryTable></div>
-    <footer className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-[#aaa] bg-[#d5d5d5] px-3 py-2 text-[10px]">
+    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-3 py-2 text-[10px] text-[var(--ff-backoffice-copy)]">
       <strong>{totals.count} rows · {totals.unknownAmounts ? `${totals.unknownAmounts} unknown amount(s) excluded` : "Known amounts"}</strong>
       {section === "chargebacks" ? <span className="font-mono">Chargebacks {money(totals.amount)} · Refunded {money(totals.refunded)} · Collected {money(totals.collected)} · Written off {money(totals.writtenOff)} · Net {money(totals.netOutstanding)}</span>
         : section === "shortPays" ? <span className="font-mono">Short paid {money(totals.amount)} · Recovered {money(totals.recovered)} · Written off {money(totals.writtenOff)} · Outstanding {money(totals.netOutstanding ?? totals.outstanding)}</span>
@@ -213,16 +214,16 @@ export default function ChargebackReport() {
         {(["minAmount", "maxAmount"] as const).map((key, i) => <label key={key} className="text-[10px] font-bold uppercase tracking-wide text-[#666]">{i ? "Maximum $" : "Minimum $"}<NeuInput inputMode="decimal" className="mt-1 min-h-9 rounded-lg text-xs" placeholder={i ? "No maximum" : "No minimum"} value={filters[key]} onChange={e => setFilter(key, e.target.value)} aria-invalid={!!errors[key]} />{errors[key] && <span className="text-red-700">{errors[key]}</span>}</label>)}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Reconciliation report sections">{(["chargebacks", "shortPays", "deductions"] as Section[]).map(section => <button key={section} type="button" role="tab" aria-selected={activeSection === section} onClick={() => setActiveSection(section)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#168f9b] ${activeSection === section ? "bg-[#e0e0e0] text-[#087d8d] shadow-[inset_2px_2px_4px_#c1c1c1,inset_-2px_-2px_4px_#fff]" : "hover:bg-[#cde5e5]"}`}>{sectionLabels[section]}</button>)}</div>
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Reconciliation report sections">{(["chargebacks", "shortPays", "deductions"] as Section[]).map(section => <button key={section} type="button" role="tab" aria-selected={activeSection === section} onClick={() => setActiveSection(section)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ff-backoffice-cyan)] ${activeSection === section ? "bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]" : "text-[var(--ff-backoffice-copy)] hover:bg-[var(--ff-backoffice-panel-hover)]"}`}>{sectionLabels[section]}</button>)}</div>
         <NeuButton className="min-h-8 rounded-lg px-2.5 text-[10px]" onClick={() => { setFilters(initialFilters); setCarrier(""); setBroker(""); }}><RefreshCw className="h-3 w-3" />Reset filters</NeuButton>
       </div>
     </RecoveryCard>
     {!!Object.keys(errors).length && <NeuNotice severity="ack" role="alert" className="text-xs">Correct the highlighted filters to load this report.</NeuNotice>}
     {exportError && <NeuNotice severity="block" role="alert" className="text-xs">{exportError}</NeuNotice>}
-    {!Object.keys(errors).length && (reportQuery.isLoading || reportQuery.isFetching) ? <div className="space-y-3" aria-label="Loading chargeback report">{[1, 2].map(k => <div key={k} className="h-36 animate-pulse rounded-xl bg-[#d0d0d0] shadow-[inset_2px_2px_6px_#bbb,inset_-2px_-2px_6px_#fff]" />)}</div>
+    {!Object.keys(errors).length && (reportQuery.isLoading || reportQuery.isFetching) ? <div className="space-y-3" aria-label="Loading chargeback report">{[1, 2].map(k => <Skeleton key={k} className="h-36 rounded-xl" />)}</div>
       : reportQuery.isError ? <NeuNotice severity="block" role="alert" className="text-center"><FileWarning className="mx-auto mb-2 h-5 w-5" /><p className="font-bold">Report could not be loaded</p><p className="mt-1 text-xs">{reportQuery.error instanceof Error ? reportQuery.error.message : "No export is available until this report loads."}</p><NeuButton className="mt-3 min-h-9 px-3" onClick={() => void reportQuery.refetch()}>Retry</NeuButton></NeuNotice>
       : report && <div className="space-y-3">
-        {report.notices?.length > 0 && <aside className="rounded-lg border border-[#c4b878] bg-[#fff8dc] px-3 py-2 text-[11px] text-[#51482c]"><strong>Accounting notes: </strong>{report.notices.join(" ")}</aside>}
+        {report.notices?.length > 0 && <aside className="rounded-lg border border-[var(--ff-backoffice-warning)] bg-[var(--ff-backoffice-panel-raised)] px-3 py-2 text-[11px] text-[var(--ff-backoffice-copy)]"><strong className="text-[var(--ff-backoffice-warning)]">Accounting notes: </strong>{report.notices.join(" ")}</aside>}
         <ChargebackReportTable section={activeSection} rows={rowsBySection?.[activeSection] ?? []} totals={totalsBySection?.[activeSection] ?? { count: 0, originalAmount: 0, amount: 0, outstanding: 0, refunded: 0, collected: 0, writtenOff: 0, recovered: 0, netOutstanding: 0, unknownAmounts: 0 }} columns={columns} visible={prefs.visible} onResolve={setResolveRow} />
         {activeSection === "chargebacks" && <div className="grid gap-2 sm:grid-cols-5">{[
           ["Chargebacks", money(totalsBySection?.chargebacks?.amount)], ["Refunded", money(totalsBySection?.chargebacks?.refunded)], ["Collected", money(totalsBySection?.chargebacks?.collected)], ["Written off", money(totalsBySection?.chargebacks?.writtenOff)], ["Net outstanding", money(totalsBySection?.chargebacks?.netOutstanding)],

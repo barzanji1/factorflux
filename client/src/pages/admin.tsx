@@ -1543,10 +1543,10 @@ export default function Admin() {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 <p>Are you sure you want to permanently remove this account? This cannot be undone.</p>
-                <div className="ff-admin-surface border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-4 py-3">
-                  <p className="font-semibold text-slate-900 dark:text-white text-sm"><StaffName userId={deleteTarget?.id}>{deleteTarget?.firstName} {deleteTarget?.lastName}</StaffName></p>
-                  {deleteTarget?.email && <p className="text-sm text-slate-500">{deleteTarget.email}</p>}
-                  {deleteTarget?.role && <p className="text-xs text-slate-400 capitalize mt-1">{deleteTarget.role}</p>}
+                <div className="ff-admin-surface px-4 py-3">
+                  <p className="font-semibold text-[var(--ff-backoffice-ink)] text-sm"><StaffName userId={deleteTarget?.id}>{deleteTarget?.firstName} {deleteTarget?.lastName}</StaffName></p>
+                  {deleteTarget?.email && <p className="text-sm text-[var(--ff-backoffice-muted)]">{deleteTarget.email}</p>}
+                  {deleteTarget?.role && <p className="text-xs text-[var(--ff-backoffice-muted)] capitalize mt-1">{deleteTarget.role}</p>}
                 </div>
               </div>
             </AlertDialogDescription>

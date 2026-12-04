@@ -3,6 +3,41 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createRequire } from "node:module";
 import { neuTokenClasses } from "./tokens";
+
+test("native selects leave room for selected text in compact follow-up controls", () => {
+  const source = readFileSync("client/src/styles/neu/components.tsx", "utf8");
+  const select = source.slice(source.indexOf("export const NeuSelect ="), source.indexOf('NeuSelect.displayName ='));
+  assert.match(select, /\bpy-0\b/);
+  assert.doesNotMatch(select, /\bpy-2\.5\b/);
+  assert.match(select, /data-ff-control="select"/);
+});
+
+test("admin account-removal surfaces use navy tokens without legacy gray fill or white glow", () => {
+  const css = readFileSync("client/src/index.css", "utf8");
+  const rule = css.match(/\.ff-admin-surface,\s*\.ff-admin-page \.ff-card\s*\{([^}]+)\}/)?.[1];
+  assert(rule);
+  assert.match(rule, /background:\s*var\(--ff-backoffice-panel-raised/);
+  assert.match(rule, /border:\s*1px solid var\(--ff-backoffice-line/);
+  assert.match(rule, /box-shadow:\s*none !important/);
+  assert.doesNotMatch(rule, /#e0e0e0|#fff\b|#c8c8c8/);
+  const admin = readFileSync("client/src/pages/admin.tsx", "utf8");
+  const removal = admin.slice(admin.indexOf("{/* ── Delete Confirm"), admin.indexOf("{/* ── Notify User"));
+  assert.match(removal, /ff-admin-surface px-4 py-3/);
+  assert.doesNotMatch(removal, /bg-slate-50|text-slate-400|text-slate-500/);
+});
+
+test("sidebar brand centers the full logo row and both subtitles without changing collapsed content", () => {
+  const sidebar = readFileSync("client/src/components/layout/sidebar.tsx", "utf8");
+  const brand = sidebar.slice(sidebar.indexOf("{/* Brand */}"), sidebar.indexOf("{/* User */}"));
+  assert.match(brand, /showWordmark=\{expanded\}/);
+  assert.match(brand, /\{expanded && <div className="min-w-0 w-full text-center">/);
+  assert.doesNotMatch(brand, /\bpl-11\b/);
+  assert.match(brand, /Freight Factoring OS/);
+  assert.match(brand, /Trucking Pros Financial/);
+  const css = readFileSync("client/src/styles/neu/dashboard.css", "utf8");
+  assert.match(css, /\.ff-neu-sidebar-brand > a\s*\{\s*margin:\s*0 auto;/);
+  assert.doesNotMatch(css, /\.ff-neu-sidebar-expanded \.ff-neu-sidebar-brand > a\s*\{\s*margin:\s*0;/);
+});
 const { compactShadow } = createRequire(import.meta.url)("./compact-shadows.cjs") as { compactShadow: (value: string) => string };
 
 test("neumorphic depth stays compact for cards, pressed surfaces and controls", () => {

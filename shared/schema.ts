@@ -640,6 +640,24 @@ export const documents = pgTable("documents", {
   createdAt: timestamp("created_at").defaultNow(),
 }, table => [index("documents_dashboard_invoice_idx").on(table.invoiceId)]);
 
+// Staff filing is separate from document storage and invoice ownership.
+export const documentFolders = pgTable("document_folders", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [
+  uniqueIndex("document_folders_owner_name_key").on(table.createdBy, sql`lower(btrim(${table.name}))`),
+]);
+
+export const documentFolderItems = pgTable("document_folder_items", {
+  documentId: integer("document_id").primaryKey().references(() => documents.id, { onDelete: "cascade" }),
+  folderId: integer("folder_id").notNull().references(() => documentFolders.id, { onDelete: "cascade" }),
+  assignedBy: varchar("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+}, table => [index("document_folder_items_folder_idx").on(table.folderId, table.documentId)]);
+
 // Durable retry queue for S3 objects that could not be removed during
 // compensation or another cleanup operation.
 export const s3CleanupQueue = pgTable("s3_cleanup_queue", {

@@ -7,7 +7,7 @@ import { authenticateCurrentUser, requirePermission } from "./requirePermission"
 
 afterEach(() => mock.restoreAll());
 
-async function check(current: { role: string; status: string } | null, permissions: string[], session = true) {
+async function check(current: { role: string; status: string } | null, permissions: string[], session = true, permission: Parameters<typeof requirePermission>[0] = "invoices") {
   // All I/O is replaced before invoking the middleware: no database reads,
   // account changes, or permission-denial audit writes are made by these tests.
   mock.method(db, "select", (() => ({
@@ -15,19 +15,24 @@ async function check(current: { role: string; status: string } | null, permissio
   })) as any);
   mock.method(storage, "getUserPermissions", async () => permissions);
   mock.method(storage, "createActivity", (async () => ({})) as any);
-  const req = { session: session ? { user: { id: "navigation-test", role: "admin" } } : {}, path: "/invoices", method: "GET", originalUrl: "/api/invoices" } as unknown as Request;
+  const path = permission === "admin" ? "/admin/users/other-staff" : "/invoices";
+  const req = { session: session ? { user: { id: "navigation-test", role: "admin" } } : {}, path, method: permission === "admin" ? "DELETE" : "GET", originalUrl: `/api${path}` } as unknown as Request;
   return new Promise<{ status: number; allowed: boolean }>((resolve, reject) => {
     let status = 200;
     const response = {
       status(code: number) { status = code; return this; },
       json() { resolve({ status, allowed: false }); return this; },
     } as unknown as Response;
-    void requirePermission("invoices")(req, response, () => resolve({ status, allowed: true })).catch(reject);
+    void requirePermission(permission)(req, response, () => resolve({ status, allowed: true })).catch(reject);
   });
 }
 
 test("staff APIs reject unauthenticated requests independently of client navigation", async () => {
   assert.deepEqual(await check(null, [], false), { status: 401, allowed: false });
+});
+
+test("active admins can access account-removal administration without extra permission rows", async () => {
+  assert.deepEqual(await check({ role: "admin", status: "active" }, [], true, "admin"), { status: 200, allowed: true });
 });
 
 test("current database permissions override a stale admin role in the session", async () => {

@@ -1263,10 +1263,15 @@ div:has(> table.ff-data-table) {
 }
 
 .ff-audit-detail {
-  border: 0;
+  border: 1px solid var(--ff-backoffice-line, #294458);
   border-radius: 16px !important;
-  background: #e0e0e0;
-  box-shadow: -4px -4px 8px #fff, 4px 4px 8px #c8c8c8;
+  background: var(--ff-backoffice-panel, #10243a);
+  color: var(--ff-backoffice-ink, #e5edf6);
+  box-shadow: none;
+}
+
+.ff-audit-detail-table {
+  background: var(--ff-backoffice-panel, #10243a);
 }
 
 .ff-audit-detail table {
@@ -1274,8 +1279,18 @@ div:has(> table.ff-data-table) {
   border-spacing: 0;
 }
 
+.ff-audit-detail th {
+  background: var(--ff-backoffice-panel-raised, #132941);
+  color: var(--ff-backoffice-copy, #bdcbd9);
+}
+
+.ff-audit-detail td {
+  background: var(--ff-backoffice-panel, #10243a);
+  color: var(--ff-backoffice-ink, #e5edf6);
+}
+
 .ff-audit-detail tr:nth-child(even) td {
-  background: #d9dddb;
+  background: var(--ff-backoffice-panel-hover, #18334b);
 }
 
 .ff-followups-surface,
@@ -1447,10 +1462,11 @@ div:has(> table.ff-data-table) {
 
 .ff-admin-surface,
 .ff-admin-page .ff-card {
-  border: 0 !important;
+  border: 1px solid var(--ff-backoffice-line, #294458) !important;
   border-radius: 16px !important;
-  background: #e0e0e0 !important;
-  box-shadow: -4px -4px 8px #fff, 4px 4px 8px #c8c8c8 !important;
+  background: var(--ff-backoffice-panel-raised, #12283f) !important;
+  color: var(--ff-backoffice-ink, #e4edf5);
+  box-shadow: none !important;
 }
 
 .ff-admin-surface > :first-child,
@@ -1464,12 +1480,6 @@ div:has(> table.ff-data-table) {
   border-bottom-right-radius: 10px !important;
   border-bottom-left-radius: 10px !important;
 }
-
-.ff-admin-page .ff-card {
-  background: #e0e0e0;
-}
-
-
 
 .ff-admin-tab.is-active {
   background: #e0e0e0;

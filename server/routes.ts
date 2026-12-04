@@ -59,6 +59,7 @@ import { agingReportFiltersSchema, groupAgingRows } from "../shared/aging-report
 import { readCarrierFinancial } from "./services/carrierFinancial";
 import { readBrokerFinancial } from "./services/brokerFinancial";
 import { readDocumentStats, documentListMetadata, readDocumentExtractionSummary, readDocumentPageIds } from "./services/documentAnalytics";
+import { registerDocumentFolderRoutes } from "./routes/documentFolders";
 import { brokerConfirmationService, getConfirmationAgingRows, getConfirmationInvoiceScope, fundedAgeDays } from "./services/brokerConfirmationService";
 import { firestore } from "./firebase";
 import {
@@ -921,6 +922,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ["/api/loads", "factoring"],
     ["/api/downloads", "documents"],
     ["/api/download", "documents"],
+    ["/api/document-folders", "documents"],
     ["/api/documents", "documents"],
     ["/api/invoices", "invoices"],
     ["/api/tasks", "tasks"],
@@ -1997,6 +1999,7 @@ ${message}
   });
 
   // Documents
+  registerDocumentFolderRoutes(app);
   app.get("/api/documents/stats", requireAuth, async (req: any, res) => {
     try {
       res.json(await readDocumentStats(req.user));
