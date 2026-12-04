@@ -81,7 +81,7 @@ try {
     await send("Page.navigate", { url: `${base}/login` });
     await waitFor("!!document.querySelector('#ff-login-email')", "Login did not settle");
     apiRequests = [];
-    assert.equal(await evaluate("document.querySelectorAll('.ff-login-gateway,.ff-login-gateway-auth').length"), 0);
+    assert.equal(await evaluate("document.querySelectorAll('.ff-login-gateway,[data-logo-authenticating]').length"), 0);
     if (mode === "expired-session") {
       await evaluate('localStorage.setItem("isAuthenticated","true");localStorage.setItem("user",JSON.stringify({id:"expired-fixture",role:"admin"}))');
       await send("Page.navigate", { url: `${base}/` });
@@ -97,7 +97,11 @@ try {
       const shot = await send("Page.captureScreenshot", { format: "png" });
       await writeFile(path.join(out, "production-idle.png"), Buffer.from(shot.data, "base64"));
     }
-    if (process.env.GATEWAY_TRACE === "1") await send("Tracing.start", { categories: "devtools.timeline,blink.user_timing" }, false);
+    if (process.env.GATEWAY_TRACE === "1") {
+      trace.length = 0;
+      traceComplete = false;
+      await send("Tracing.start", { categories: "devtools.timeline,blink.user_timing" }, false);
+    }
     await evaluate(`(() => {
       window.__gatewayDocument=true; window.__gatewayFrames=[]; window.__gatewayStop=false;window.__gatewayTasks=[];
       window.__gatewayLayout=[];
@@ -116,18 +120,24 @@ try {
           if(window.__gatewayShell&&window.__gatewayShell!==shell)window.__gatewayShellRemounts++;
           window.__gatewayShell=shell;
         }
-        const background=root?Number(getComputedStyle(root,"::before").opacity):0;
+        const background=root?Number(getComputedStyle(root).opacity):0;
+        const turning=document.querySelector('.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span');
         const nav=document.querySelector(innerWidth<768?'button[aria-label="Open navigation"]':'.ff-neu-sidebar-nav button[aria-label="Invoices"]');
         const rect=nav?.getBoundingClientRect();
         const hit=rect&&document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
         window.__gatewayFrames.push({at:performance.now(),path:location.pathname,
-          phase:root?.dataset.phase??null,auth:!!document.querySelector(".ff-login-gateway-auth"),
+          phase:root?.dataset.phase??null,auth:!!turning,
+          logoAnimation:turning?getComputedStyle(turning).animationName:"none",
+          logoTransform:turning?getComputedStyle(turning).transform:"none",
           dashboard:!!dashboard,ready:!!dashboard&&!dashboard.hasAttribute("data-dashboard-loading"),
           shellReady:!!dashboard&&dashboard.hasAttribute("data-login-gateway-ready")&&!!document.querySelector(".ff-neu-sidebar-nav"),
           background,interactive:!!dashboard&&background<1&&root?.dataset.phase!=="preparing"&&!!nav&&!nav.disabled&&!!rect?.width&&(nav===hit||nav.contains(hit)),
           inputs:root?.querySelectorAll("input,textarea,select").length??0,
           panels:root?.querySelectorAll(".ff-login-gateway__panel").length??0,
-          transforms:root?Array.from(root.querySelectorAll(".ff-login-gateway__panel")).map(e=>getComputedStyle(e).transform):[]});
+          cards:root?.querySelectorAll(".ff-login-gateway__card").length??0,
+          blocking:root?getComputedStyle(root).pointerEvents!=="none":false,
+          blank:!root&&!document.querySelector(".ff-login-card")&&!dashboard,
+          transforms:root?Array.from(root.querySelectorAll(".ff-login-gateway__card")).map(e=>getComputedStyle(e).transform):[]});
         requestAnimationFrame(sample)};requestAnimationFrame(sample);
       const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
       const email=document.querySelector("#ff-login-email"),password=document.querySelector("#ff-login-password");
@@ -138,13 +148,25 @@ try {
     })()`);
     await evaluate('window.__gatewayClick=performance.now();document.querySelector(".ff-login-form").requestSubmit()');
     if (mode === "duplicate") await evaluate('document.querySelector(".ff-login-form").requestSubmit();document.querySelector(".ff-login-form").requestSubmit()');
-    let captured = false, done = false, interrupted = false;
+    let captured = false, logoCaptured = false, done = false, interrupted = false;
     for (let attempt = 0; attempt < 300; attempt++) {
       const state = await evaluate(`({phase:document.querySelector(".ff-login-gateway")?.dataset.phase??null,
         failed:!!document.querySelector(".ff-login-error [role=alert],.ff-login-error .ff-neu-notice"),
         errorText:!!document.querySelector(".ff-login-error")?.textContent.trim(),
         intact:!!document.querySelector("#ff-login-password"),path:location.pathname,
         ready:!!document.querySelector('[data-testid="agent-dashboard"]:not([data-dashboard-loading])')})`);
+      if (process.env.GATEWAY_CAPTURE_LOGO === "1" && mode === "cold" && !logoCaptured && state.path === "/login") {
+        const clip = await evaluate(`(()=>{const logo=document.querySelector('.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-stage');
+          const turn=logo?.querySelector('.ff-login-logo-turntable > span')?.getAnimations().find(a=>a.animationName==='ff-login-logo-turn');
+          if(!logo||!(turn?.currentTime>150))return null;
+          const r=logo.getBoundingClientRect();return {x:r.x-6,y:r.y-6,width:r.width+12,height:r.height+12,scale:3}})()`);
+        if (clip) {
+          logoCaptured = true;
+          // Capture only the logo, never entered credentials or form controls.
+          const shot = await send("Page.captureScreenshot", { format: "png", clip });
+          await writeFile(path.join(out, "production-rotating-logo.png"), Buffer.from(shot.data, "base64"));
+        }
+      }
       if (holdFinancial && state.path === "/" && !state.phase) {
         assert.equal(state.ready, false, "Blocked analytics incorrectly claimed data readiness");
         assert(heldFinancial.length > 0, "Financial request was not held");
@@ -161,7 +183,7 @@ try {
       if (process.env.GATEWAY_CAPTURE === "1" && state.phase === "exiting" && !captured && mode === "cold") {
         captured = true;
         const shot = await send("Page.captureScreenshot", { format: "png" });
-        await writeFile(path.join(out, "production-peel.png"), Buffer.from(shot.data, "base64"));
+        await writeFile(path.join(out, "production-dissolve.png"), Buffer.from(shot.data, "base64"));
       }
       if (mode === "failed" ? state.errorText && state.intact : state.path === "/" && state.ready && !state.phase) { done = true; break; }
       await delay(15);
@@ -193,17 +215,24 @@ try {
     assert.equal(data.shellRemounts, 0, `${mode}: shell remounted`);
     assert.equal(data.phase, null, `${mode}: leaked document marker`);
     const during = data.frames.filter(frame => frame.phase);
+    assert.equal(apiRequests.filter(url=>url==="/api/auth/login").length, 1, `${mode}: duplicate sign-in request`);
+    assert.equal(apiRequests.filter(url=>url==="/api/auth/permissions"||url==="/api/auth/verify").length, 0, `${mode}: redundant sign-in session requests`);
+    assert(data.frames.every(frame=>frame.panels===0), `${mode}: removed diagonal panels returned`);
+    assert(data.frames.every(frame=>!frame.blocking), `${mode}: animation blocked dashboard pointer input`);
+    assert(data.frames.every(frame=>!frame.blank), `${mode}: blank frame during entry`);
     assert(mode === "failed" || data.frames.some(frame => frame.auth), `${mode}: authentication feedback missing`);
     assert(during.every(frame => frame.inputs === 0), `${mode}: credentials copied`);
-    if (mode === "failed" || mode === "reduced") assert.equal(during.length, 0, `${mode}: unexpected gateway`);
+    if (mode === "failed") assert.equal(during.length, 0, `${mode}: unexpected success dissolve`);
     else {
-      assert(interrupted || during.some(frame => frame.panels === 2), `${mode}: diagonal halves missing`);
-      assert(during.filter(frame => frame.phase === "exiting").every(frame => frame.shellReady), `${mode}: peel before dashboard shell ready`);
+      assert(during.some(frame => frame.cards === 1), `${mode}: intact card missing during handoff`);
+      assert(during.filter(frame => frame.phase === "exiting").every(frame => frame.shellReady), `${mode}: dissolve before dashboard shell ready`);
       // A fast shell can start its peel between the test's last observation
       // and the user interruption. It must stop promptly, not never start.
-      if (interrupted && data.exitStart !== undefined) assert(data.exitEnd-data.exitStart<400, `${mode}: interruption did not stop the peel`);
-      else if (!interrupted && process.env.AUTH_REPORT !== "before") assert(data.exitEnd - data.exitStart < 400, `${mode}: exit took ${Math.round(data.exitEnd - data.exitStart)}ms`);
+      if (interrupted && data.exitStart !== undefined) assert(data.exitEnd-data.exitStart<400, `${mode}: interruption did not stop the dissolve`);
+      else if (mode !== "reduced" && !interrupted && process.env.AUTH_REPORT !== "before") assert(data.exitEnd - data.exitStart < 400, `${mode}: exit took ${Math.round(data.exitEnd - data.exitStart)}ms`);
     }
+    if (mode === "reduced") assert(data.frames.every(frame=>frame.logoAnimation==="none"&&frame.phase!=="exiting"), "Reduced motion animated the logo or dissolve");
+    else assert(data.frames.some(frame=>frame.logoAnimation==="ff-login-logo-turn"), `${mode}: logo did not rotate`);
     if (mode === "failed") assert(data.card, "Failed authentication removed the card");
     if (process.env.AUTH_REPORT === "after") {
       assert.equal(apiRequests.filter(url=>url==="/api/auth/login").length, 1, `${mode}: duplicate sign-in request`);

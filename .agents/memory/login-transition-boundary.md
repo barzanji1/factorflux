@@ -1,19 +1,19 @@
 ---
 name: Login entry and navigation
-description: Approved card-local Liquid Glass Gateway, readiness-based diagonal peel, and verified authentication before navigation.
+description: Approved diamond-logo rotation, readiness-based intact-card dissolve, and verified authentication before navigation.
 ---
 
-Preserve the resting login design and Liquid Glass Gateway animation exactly. The approved direction is a subtle card-local authentication ripple and teal perimeter light, followed by two diagonal glass panels peeling toward opposite corners in under 400ms once the authenticated dashboard shell is ready. Reduced motion skips the peel. Credential-free optical copies are allowed; never duplicate live form values or change generic glass hover effects.
+Preserve the resting login design exactly. On Sign In, the existing FactorFlux diamond rotates through 360 degrees on its vertical Y-axis with a subtle metallic teal reflection. On successful authentication, dissolve the intact login card into the ready authorized dashboard. The diagonal split and authentication ripple/perimeter effects are superseded and must not return. Never wait for a logo cycle before authenticating or entering. Reduced motion skips the spin and dissolve, not the readiness/continuity handoff. Credential-free optical copies are allowed; never duplicate live form values or change generic glass hover effects.
 
-**Why:** The user's explicit Liquid Glass Gateway request superseded the older native-crossfade direction and ban on card copies. It did not authorize changing the resting login, authentication, or ordinary internal navigation.
+**Why:** The user explicitly replaced the Liquid Glass Gateway split with the rotating diamond and card dissolve, while requiring the existing login design, authentication and permissions to remain unchanged.
 
-**How to apply:** Authenticate normally, commit verified access and prepare the destination. Optical copies must contain no live controls and must remap SVG definitions and references. Keep all transition-specific styling temporary and separate from ordinary navigation. Preserve cancellation and every server/route permission check.
+**How to apply:** Authenticate normally, commit verified access and prepare the destination. Use one inert, pointer-transparent optical card copy with no live controls and remapped SVG definitions/references. Keep the original scene until the authorized shell paints, including reduced-motion paths; do not trap dashboard input. Keep transition styling separate from ordinary navigation and preserve every server/route permission check.
 
 Shell readiness, not completion of dashboard data or chart rendering, controls sign-in entry. Load essential authorized data immediately after authentication, but load nonessential charts, analytics, chat and widgets independently without blocking entry.
 
-**Why:** The user explicitly required seamless authentication without changing the existing design or animation. Waiting for all dashboard queries and Recharts measurements held the login scene for seconds; letting heavy analytics compete with the peel also exceeded its budget.
+**Why:** The user explicitly required seamless authentication without changing the resting design. Waiting for all dashboard queries and Recharts measurements held the login scene for seconds; letting heavy analytics compete with entry motion also exceeded its budget.
 
-**How to apply:** Prepare public dashboard code on form intent and start identity-scoped authorized data after verified authentication. Open the glass against the mounted shell, and keep optional rendering off the entry-critical path. Use no fixed delays. Measure click-to-authentication, first visible dashboard paint and usable navigation separately on the production build, including blocked analytics and reduced-motion paths.
+**How to apply:** Prepare public dashboard code on form intent and start identity-scoped authorized data after verified authentication. Reveal the mounted authorized shell and keep optional rendering off the entry-critical path. Use no fixed delays. Measure click-to-authentication, first visible dashboard paint and usable navigation separately on the production build, including blocked analytics and reduced-motion paths.
 
 The login page intentionally loads eagerly. Anonymous home visits should enter login without first mounting the authenticated loading shell.
 

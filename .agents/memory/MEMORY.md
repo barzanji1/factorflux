@@ -61,7 +61,7 @@
 - [Browser verification context](browser-verification-context.md) — select the application port and preserve a secure origin before treating blank signed-in pages as app regressions.
 - [Neumorphic depth](neumorphic-depth-policy.md) — subtle global shadows; older one-off utilities are compacted at CSS build time without changing interaction states.
 - [Dedicated liquid glass](liquid-glass-panel-policy.md) — reusable material/ripple/content layers; verify independently, preserve building scene, and remap SVG IDs in transition clones.
-- [Login entry policy](login-transition-boundary.md) — preserve the Gateway; open on authenticated shell readiness, not analytics/data completion; commit verified access before navigation.
+- [Login entry policy](login-transition-boundary.md) — preserve resting design; rotate the diamond and dissolve the intact card on authorized shell readiness, not analytics completion.
 - [Login sizing feedback](login-sizing-feedback.md) — smaller means a real proportional reduction, not only recentering or retaining a superseded pixel target.
 - [Navigation loading continuity](navigation-loading-policy.md) — prevent large gray placeholder flashes; preserve recognizable page structure and test pending frames during real sidebar clicks.
 - [Navigation release parity](navigation-release-parity.md) — compare served asset versions before another workaround; fresh no-cache HTML can still point to an older published frontend.

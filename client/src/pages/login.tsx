@@ -2,7 +2,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { loadPage } from "@/lib/lazy-page";
 import { loadStaffRoute } from "@/lib/staff-entry";
-import { illuminateLoginCard, prepareLoginGateway } from "@/lib/login-gateway";
+import { animateLoginLogo, prepareLoginGateway } from "@/lib/login-gateway";
 import { staffEntryGate } from "@/lib/staff-entry-readiness";
 import { LiquidGlassPanel } from "@/components/liquid-glass/LiquidGlassPanel";
 import { useStaffLoginRipples } from "@/hooks/use-staff-login-ripples";
@@ -38,7 +38,7 @@ export default function LoginPage() {
   const cardRef = useRef<HTMLDivElement>(null);
   const transitionBusy = useRef(false);
   const authenticationBusy = useRef(false);
-  const stopIllumination = useRef<(() => void) | undefined>();
+  const stopLogoRotation = useRef<(() => void) | undefined>();
   useStaffLoginRipples(cardRef, false, transitionBusy, authenticationBusy);
   const mounted = useRef(true);
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function LoginPage() {
     performance.mark("staff-login:mounted");
     return () => {
       mounted.current = false;
-      stopIllumination.current?.();
+      stopLogoRotation.current?.();
       performance.mark("staff-login:unmounted");
     };
   }, []);
@@ -62,8 +62,8 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginFormData) => {
     if (authenticationBusy.current) return;
     authenticationBusy.current = true;
-    stopIllumination.current?.();
-    if (cardRef.current) stopIllumination.current = illuminateLoginCard(cardRef.current);
+    stopLogoRotation.current?.();
+    if (cardRef.current) stopLogoRotation.current = animateLoginLogo(cardRef.current);
     setIsLoading(true);
     setError("");
     let handingOff = false;
@@ -87,7 +87,7 @@ export default function LoginPage() {
           ? prepareLoginGateway(mainRef.current, cardRef.current) : undefined;
         handingOff = true;
         transitionBusy.current = true;
-        stopIllumination.current?.();
+        stopLogoRotation.current?.();
         startTransition(() => {
           void Promise.resolve(setLocation("/")).then(() => {
             if (window.location.pathname === "/login") {
@@ -120,7 +120,7 @@ export default function LoginPage() {
       setShakeCount((count) => count + 1);
       setIsLoading(false);
     } finally {
-      stopIllumination.current?.();
+      stopLogoRotation.current?.();
       if (!handingOff) staffEntryGate.finish();
       if (mounted.current && !handingOff) {
         authenticationBusy.current = false;
@@ -148,12 +148,12 @@ export default function LoginPage() {
           }}
         >
           <header className="ff-login-brand">
-            <div className="flex justify-center">
+            <div className="ff-login-logo-stage flex justify-center">
               <FactorFluxLogo
                 linkToDashboard={false}
                 showWordmark={false}
                 markSrc="/images/ff-login-two-tone.webp"
-                className="flex-col gap-1"
+                className="ff-login-logo-turntable flex-col gap-1"
                 markClassName="h-14 w-14"
               />
             </div>

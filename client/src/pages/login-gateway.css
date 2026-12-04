@@ -1,70 +1,70 @@
 /*
- * Transient sign-in gateway effects.
- * This file intentionally leaves the resting login scene and card untouched.
+ * Transient sign-in effects only. No resting-state rules are intentional:
+ * the existing login composition remains pixel-identical until auth begins.
  */
 
-.ff-login-page .ff-login-card > .ff-login-gateway-auth {
+.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-stage {
+  perspective: 760px;
+  perspective-origin: 50% 48%;
+}
+
+.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable {
+  transform-style: preserve-3d;
+}
+
+.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span {
+  position: relative;
+  transform-style: preserve-3d;
+  animation: ff-login-logo-turn 900ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  animation-delay: var(--ff-login-logo-offset, 0ms);
+  will-change: transform;
+}
+
+.ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span::after {
   position: absolute;
-  z-index: 7;
   inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
+  content: "";
   pointer-events: none;
-}
-
-.ff-login-page .ff-login-gateway-auth__rim,
-.ff-login-page .ff-login-gateway-auth__wave {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.ff-login-page .ff-login-gateway-auth__rim {
-  border: 1px solid rgba(111, 230, 222, 0.78);
-  box-shadow:
-    inset 0 0 9px rgba(64, 218, 208, 0.16),
-    0 0 13px rgba(44, 206, 197, 0.2);
-  animation: ff-login-gateway-rim 1.8s ease-in-out infinite;
-}
-
-.ff-login-page .ff-login-gateway-auth__wave {
-  inset: -38%;
-  background: radial-gradient(
-    ellipse at 52% 48%,
-    transparent 0 34%,
-    rgba(63, 204, 198, 0.035) 39%,
-    rgba(138, 246, 237, 0.2) 40%,
-    rgba(56, 197, 190, 0.13) 41%,
-    transparent 43%,
-    transparent 53%,
-    rgba(115, 235, 227, 0.15) 54%,
-    rgba(36, 179, 178, 0.1) 55%,
-    transparent 57%,
-    transparent 68%,
-    rgba(110, 232, 225, 0.12) 69%,
-    transparent 71%
+  background: linear-gradient(
+    108deg,
+    transparent 30%,
+    rgba(190, 246, 238, 0.12) 42%,
+    rgba(232, 255, 249, 0.78) 50%,
+    rgba(49, 194, 186, 0.26) 58%,
+    transparent 70%
   );
+  -webkit-mask-image: url("/images/ff-login-two-tone.webp");
+  mask-image: url("/images/ff-login-two-tone.webp");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
   opacity: 0;
-  transform: scale(0.76);
-  animation: ff-login-gateway-wave 2.15s cubic-bezier(0.2, 0.68, 0.28, 1) infinite;
-  will-change: transform, opacity;
+  transform: translateZ(1px);
+  animation: ff-login-logo-reflection 900ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  animation-delay: var(--ff-login-logo-offset, 0ms);
+  will-change: opacity;
 }
 
-@keyframes ff-login-gateway-rim {
-  0%, 100% { opacity: 0.52; }
-  50% { opacity: 0.92; }
+@keyframes ff-login-logo-turn {
+  0% { transform: translateZ(0) rotateY(0deg); }
+  50% { transform: translateZ(5px) rotateY(180deg); }
+  100% { transform: translateZ(0) rotateY(360deg); }
 }
 
-@keyframes ff-login-gateway-wave {
-  0% { opacity: 0; transform: scale(0.76); }
-  16% { opacity: 0.78; }
-  100% { opacity: 0; transform: scale(1.04); }
+@keyframes ff-login-logo-reflection {
+  0%, 18% { opacity: 0; }
+  35% { opacity: 0.5; }
+  58% { opacity: 0.32; }
+  68%, 100% { opacity: 0; }
 }
 
 /*
- * The temporary gateway repeats the login backdrop, then yields it quickly
- * so the already-mounted destination is visible beneath the departing glass.
+ * The temporary gateway duplicates the login scene over the ready dashboard.
+ * Its full scene dissolves together; the root and every descendant stay
+ * pointer-transparent throughout the handoff.
  */
 .ff-login-page.ff-login-gateway {
   position: fixed;
@@ -76,70 +76,41 @@
   overflow: hidden;
   padding: 0;
   background: transparent;
-  pointer-events: auto;
+  opacity: 1;
+  pointer-events: none !important;
+  transition: opacity 240ms ease;
+  will-change: opacity;
 }
 
-.ff-login-page.ff-login-gateway[data-phase="exiting"] { pointer-events: none; }
-
-.ff-login-page.ff-login-gateway::before,
-.ff-login-page.ff-login-gateway::after {
-  position: absolute;
-  inset: 0;
-  transition: opacity 90ms ease-out;
+.ff-login-page.ff-login-gateway *,
+.ff-login-page.ff-login-gateway *::before,
+.ff-login-page.ff-login-gateway *::after {
+  pointer-events: none !important;
 }
 
-.ff-login-page.ff-login-gateway[data-phase="exiting"]::before,
-.ff-login-page.ff-login-gateway[data-phase="exiting"]::after {
+.ff-login-page.ff-login-gateway[data-phase="exiting"] {
   opacity: 0;
 }
 
-.ff-login-gateway__panel {
+.ff-login-page.ff-login-gateway .ff-login-gateway__card {
   position: fixed;
   z-index: 1;
-  display: block;
-  overflow: hidden;
-  background: transparent;
-  pointer-events: none;
-  transform: translate3d(0, 0, 0);
-  transition:
-    transform 300ms cubic-bezier(0.2, 0.72, 0.22, 1),
-    opacity 300ms cubic-bezier(0.2, 0.72, 0.22, 1);
-  will-change: transform, opacity;
-}
-
-.ff-login-gateway__panel[data-half="upper"] { clip-path: polygon(0 0, 100% 0, 0 100%); }
-.ff-login-gateway__panel[data-half="lower"] { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
-
-.ff-login-gateway[data-phase="exiting"] .ff-login-gateway__panel[data-half="upper"] {
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-  transform: translate3d(-45%, -48%, 0) rotate(-9deg);
-  opacity: 0;
-}
-
-.ff-login-gateway[data-phase="exiting"] .ff-login-gateway__panel[data-half="lower"] {
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-  transform: translate3d(45%, 48%, 0) rotate(9deg);
-  opacity: 0;
+  pointer-events: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ff-login-page .ff-login-gateway-auth__rim,
-  .ff-login-page .ff-login-gateway-auth__wave {
+  .ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span,
+  .ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span::after {
     animation: none;
+    will-change: auto;
   }
 
-  .ff-login-page .ff-login-gateway-auth__wave {
+  .ff-login-card[data-logo-authenticating="true"] .ff-login-logo-turntable > span::after {
     display: none;
   }
 
-  .ff-login-page.ff-login-gateway::before,
-  .ff-login-page.ff-login-gateway::after,
-  .ff-login-gateway__panel {
+  .ff-login-page.ff-login-gateway {
     transition: none;
-  }
-
-  .ff-login-gateway[data-phase="exiting"] .ff-login-gateway__panel {
-    transform: none;
-    opacity: 0;
+    will-change: auto;
   }
 }

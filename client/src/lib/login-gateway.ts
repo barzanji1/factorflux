@@ -1,20 +1,13 @@
 /** Sign-in presentation only. Authentication, access and history stay authoritative. */
 import { staffEntryGate } from "./staff-entry-readiness";
-export const GATEWAY_EXIT_MS = 300;
+export const GATEWAY_EXIT_MS = 240;
 let generation = 0;
 let dismissCurrent: (() => void) | undefined;
 
-export function illuminateLoginCard(card: HTMLElement) {
-  const effect = document.createElement("div");
-  effect.className = "ff-login-gateway-auth";
-  effect.setAttribute("aria-hidden", "true");
-  for (const part of ["rim", "wave"]) {
-    const layer = document.createElement("span");
-    layer.className = `ff-login-gateway-auth__${part}`;
-    effect.appendChild(layer);
-  }
-  card.appendChild(effect);
-  return () => effect.remove();
+/** Immediate presentation feedback. Never await an animation to authenticate. */
+export function animateLoginLogo(card: HTMLElement) {
+  card.dataset.logoAuthenticating = "true";
+  return () => { delete card.dataset.logoAuthenticating; };
 }
 
 /** Copy optical material, never live inputs, credentials, IDs or handlers. */
@@ -61,7 +54,7 @@ export function copyGatewayCard(card: HTMLElement, prefix: string) {
 
 /**
  * Keep the existing scene visible while the real, authorized dashboard mounts.
- * Only the authorized dashboard shell gates the peel, never optional data.
+ * Only the authorized dashboard shell gates the dissolve, never optional data.
  * There is no minimum wait. Errors settle to the dashboard's real error UI.
  */
 export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
@@ -69,7 +62,6 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
   const entryToken = staffEntryGate.token();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const bounds = card.getBoundingClientRect();
-  const animated = !reduced.matches && typeof card.animate === "function" && !!bounds.width && !!bounds.height;
 
   const root = page.cloneNode(false) as HTMLElement;
   root.removeAttribute("id");
@@ -77,27 +69,31 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
   root.classList.add("ff-login-gateway");
   root.dataset.phase = "preparing";
   root.setAttribute("aria-hidden", "true");
+  root.inert = true;
   const token = `ff-gateway-${++generation}`;
-  for (const half of animated ? ["upper", "lower"] : []) {
-    const panel = document.createElement("div");
-    panel.className = "ff-login-gateway__panel";
-    panel.dataset.half = half;
-    Object.assign(panel.style, {
-      left: `${bounds.left}px`, top: `${bounds.top}px`,
-      width: `${bounds.width}px`, height: `${bounds.height}px`,
-    });
-    const material = copyGatewayCard(card, `${token}-${half}`);
-    Object.assign(material.style, {
-      width: "100%", maxWidth: "none", height: "100%", minHeight: "0", margin: "0",
-    });
-    panel.appendChild(material);
-    root.appendChild(panel);
+  const presentation = document.createElement("div");
+  presentation.className = "ff-login-gateway__card";
+  Object.assign(presentation.style, {
+    left: `${bounds.left}px`, top: `${bounds.top}px`,
+    width: `${bounds.width}px`, height: `${bounds.height}px`,
+  });
+  const material = copyGatewayCard(card, token);
+  Object.assign(material.style, {
+    width: "100%", maxWidth: "none", height: "100%", minHeight: "0", margin: "0",
+  });
+  // Continue the live logo's phase instead of visibly restarting at handoff.
+  const rotation = card.querySelector(".ff-login-logo-turntable > span")?.getAnimations?.()
+    .find(animation => "animationName" in animation && animation.animationName === "ff-login-logo-turn");
+  if (typeof rotation?.currentTime === "number") {
+    material.style.setProperty("--ff-login-logo-offset", `${-rotation.currentTime}ms`);
   }
-  if (animated) {
-    document.documentElement.dataset.loginGateway = "preparing";
-    document.body.appendChild(root);
-  }
-  let stopped = false, exiting = false, visitedDashboard = false;
+  presentation.appendChild(material);
+  root.appendChild(presentation);
+  // Reduced motion still retains the scene until the authorized shell paints;
+  // it skips only the animation, never the continuity/readiness checks.
+  document.documentElement.dataset.loginGateway = "preparing";
+  document.body.appendChild(root);
+  let stopped = false, exiting = false, visitedDashboard = false, skipMotion = false;
   let frame = 0, nextFrame = 0, endTimer: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
     if (stopped) return;
@@ -109,9 +105,9 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
     clearTimeout(endTimer);
     root.removeEventListener("transitionend", ended);
     window.removeEventListener("popstate", inspect);
-    window.removeEventListener("resize", cleanup);
+    window.removeEventListener("resize", inspect);
     window.removeEventListener("pagehide", cleanup);
-    reduced.removeEventListener("change", cleanup);
+    reduced.removeEventListener("change", motionChanged);
     window.removeEventListener("keydown", interrupt, true);
     if (root.dataset.phase === "exiting") performance.mark("staff-login:gateway-exit-end");
     root.remove();
@@ -120,20 +116,23 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
     if (dismissCurrent === cleanup) dismissCurrent = undefined;
   };
   const ended = (event: TransitionEvent) => {
-    if (event.target instanceof HTMLElement &&
-      event.target.classList.contains("ff-login-gateway__panel") && event.propertyName === "transform") cleanup();
+    if (event.target === root && event.propertyName === "opacity") cleanup();
   };
   const interrupt = (event: KeyboardEvent) => {
-    if (event.key === "Escape") cleanup();
-    else if (!exiting && ["Tab", "Enter", " "].includes(event.key)) event.preventDefault();
+    if (event.key === "Escape") {
+      skipMotion = true;
+      if (exiting) cleanup();
+    }
   };
+  const motionChanged = () => { if (exiting) cleanup(); };
   const inspect = () => {
-    if (stopped || exiting) return;
+    if (stopped) return;
     if (location.pathname !== "/") {
       if (visitedDashboard || location.pathname !== "/login") cleanup();
       return;
     }
     visitedDashboard = true;
+    if (exiting) return;
     const dashboard = document.querySelector<HTMLElement>('[data-testid="agent-dashboard"]');
     if (!dashboard && (
       [...document.querySelectorAll("h1")].some(heading => heading.textContent?.trim() === "Access Denied") ||
@@ -152,7 +151,7 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
         nextFrame = requestAnimationFrame(() => {
           if (stopped) return;
           performance.mark("staff-login:dashboard-shell-paint");
-          if (!animated) { cleanup(); return; }
+          if (reduced.matches || skipMotion) { cleanup(); return; }
           root.dataset.phase = "exiting";
           document.documentElement.dataset.loginGateway = "exiting";
           performance.mark("staff-login:gateway-exit-start");
@@ -165,15 +164,15 @@ export function prepareLoginGateway(page: HTMLElement, card: HTMLElement) {
   const observer = new MutationObserver(inspect);
   observer.observe(document.body, { childList: true, subtree: true, attributes: true,
     attributeFilter: ["data-dashboard-loading", "data-login-gateway-ready", "data-testid"] });
-  // Fail open if the destination never mounts or its API never settles.
+  // Fail open if the destination never mounts or navigation is interrupted.
   // This is only a maximum safety bound, never a minimum animation delay.
   const safety = setTimeout(cleanup, 10000);
   root.addEventListener("transitionend", ended);
   window.addEventListener("popstate", inspect);
-  window.addEventListener("resize", cleanup, { once: true });
+  window.addEventListener("resize", inspect);
   window.addEventListener("pagehide", cleanup, { once: true });
   window.addEventListener("keydown", interrupt, true);
-  reduced.addEventListener("change", cleanup, { once: true });
+  reduced.addEventListener("change", motionChanged);
   dismissCurrent = cleanup;
   return { cancel: cleanup, inspect };
 }
