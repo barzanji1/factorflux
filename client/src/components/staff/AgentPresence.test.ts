@@ -68,3 +68,11 @@ test("presence displays share the shell tracker rather than adding requests to e
   assert.match(routes, /\["\/api\/staff-presence",\s*"all_authenticated"\]/);
   assert.match(routes, /\(req\.session as any\)\.user = sessionUser;\s*markStaffSessionOnline\(req\.session\)/);
 });
+
+test("sidebar profile uses live presence without the old always-green decorative dot", () => {
+  const sidebar = readFileSync("client/src/components/layout/sidebar.tsx", "utf8");
+  const profile = sidebar.slice(sidebar.indexOf("{/* User */}"), sidebar.indexOf("{/* Nav */}"));
+  assert.equal((profile.match(/<StaffName\b/g) ?? []).length, 1);
+  assert.match(profile, /<StaffName userId=\{user\.id\} showPresenceLabel=\{false\}/);
+  assert.doesNotMatch(profile, /rounded-full bg-\[var\(--ff-backoffice-cyan\)\]/);
+});

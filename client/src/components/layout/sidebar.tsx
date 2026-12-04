@@ -390,7 +390,6 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
               {user.jobTitle || "Employee"}
             </p>
           </div>}
-          {expanded && <div className="h-2 w-2 shrink-0 rounded-full bg-[var(--ff-backoffice-cyan)]" />}
         </div>
       </div>
 
