@@ -484,3 +484,31 @@ mtime_ms = 1796347471964
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/4b715a71-ee27-4aea-bf7a-e77cb564cec7/315e9f90-a2a8-4d62-a939-c415054d0285"
 storage_version_token = "1796347598625097"
 content_type = "image/png"
+
+[[outputs]]
+id = "n1nj6ZbEBOywp3_LXwHT_"
+uri = "file://generated-artifacts/arctic-speed/before-after-desktop.jpg"
+type = "image"
+title = "Arctic Glass — desktop before and after"
+description = "Prior prototype on the left; optimized static glass on the right. Real authenticated production-build screenshots."
+logical_id = "6b6bec6c-2826-4908-a606-f079880bba81"
+content_hash = "sha256:62da5a3b75feb1f830651b6ab729c9f63d793ba8fb5daf3eb97302c5300f2078"
+size = 118213
+mtime_ms = 1796424675893
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/6b6bec6c-2826-4908-a606-f079880bba81/3add6e61-7a1f-4518-8119-dd3f57c89e34"
+storage_version_token = "1796424720761344"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "4FWndP7rX5paZCHVa5Bmv"
+uri = "file://generated-artifacts/arctic-speed/before-after-mobile.jpg"
+type = "image"
+title = "Arctic Glass — mobile before and after"
+description = "The same dashboard-only material comparison at 390px width. Carousel positions differ because it remains active."
+logical_id = "8eb51aab-fa6a-49a8-874d-cf004629c993"
+content_hash = "sha256:3209f5573164da1c899ad47837b791a2fdee9969522ce5513294b2bc316ff4f6"
+size = 114796
+mtime_ms = 1796424676045
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/8eb51aab-fa6a-49a8-874d-cf004629c993/03eebf96-fb78-4e53-97d6-7a03f5c8e85a"
+storage_version_token = "1796424721495375"
+content_type = "image/jpeg"
