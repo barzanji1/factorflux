@@ -74,6 +74,7 @@
 - [Atomic broker response capture](broker-activity-atomic-capture.md) — user approved a DB trigger, not an observer, to preserve action-time amounts without changing Phase 1 handlers.
 - [Client carrier access](client-carrier-access-policy.md) — verified existing contact email activates; unmatched needs admin approval; Funded tracking reflects completed payment, never initiates it.
 - [Capacitor portal scope](capacitor-portal-boundary.md) — same React/Vite codebase, not Expo or a separate project; preserve staff and legacy carrier access.
+- [Native sign-out privacy](native-signout-privacy.md) — device push cleanup needs a valid session; cleanup failures must not appear as successful logout.
 - [Physical service tickets](service-ticket-workflow.md) — parallel workflow; staff assign brokers, verified invoice funding gates Paid, and rejected tickets are permanent.
 - [Staff presence](staff-presence-policy.md) — foreground activity, not background polling; shared short leases, multi-session safety and staff-only identity indicators.
 - [Document filing scope](document-filing-scope.md) — the user chose saved, staff-managed folders rather than automatic document-type groups.

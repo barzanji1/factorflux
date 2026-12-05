@@ -42,14 +42,33 @@ export async function enableClientPush(request: ClientRequest, onNavigate: (path
   } catch (error) { cleanup(); throw error; }
 }
 
-export async function unregisterNativePush(request: ClientRequest): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-  const { value } = await Preferences.get({ key: TOKEN_KEY });
+type PushCleanupDependencies = {
+  native: boolean;
+  preferences: Pick<typeof Preferences, "get" | "remove">;
+  messaging: Pick<FirebaseMessagingPlugin, "deleteToken">;
+};
+export async function unregisterNativePush(request: ClientRequest, dependencies?: PushCleanupDependencies): Promise<void> {
+  if (!(dependencies?.native ?? Capacitor.isNativePlatform())) return;
+  const preferences = dependencies?.preferences ?? Preferences;
+  const { value } = await preferences.get({ key: TOKEN_KEY });
   if (value) {
     // Fail visibly while still authenticated; never silently strand a token.
     await request("/push-token", { method: "DELETE", body: JSON.stringify({ token: value }) });
-    const FirebaseMessaging = nativeMessaging;
+    const FirebaseMessaging = dependencies?.messaging ?? nativeMessaging;
     await FirebaseMessaging.deleteToken();
-    await Preferences.remove({ key: TOKEN_KEY });
+    await preferences.remove({ key: TOKEN_KEY });
   }
+}
+
+/** Fail visibly before navigating when any sign-out safety step fails. */
+export async function completeClientSignOut(actions: {
+  unregisterDevice: () => Promise<void>;
+  revokeSession: () => Promise<void>;
+  clearLocal: () => Promise<void>;
+  navigate: () => void;
+}) {
+  await actions.unregisterDevice();
+  await actions.revokeSession();
+  await actions.clearLocal();
+  actions.navigate();
 }

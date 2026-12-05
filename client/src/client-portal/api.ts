@@ -120,17 +120,14 @@ export async function login(email: string,password: string) {
   return response;
 }
 export async function logout() {
-  try {
-    await request("/api/client/logout", { method: "POST" });
-    if (nativeRuntime()) {
-      const { unregisterNativePush } = await import("@/lib/client-native");
-      await unregisterNativePush(request);
-    }
-  } finally {
-    // Local access must always end, including when the device is offline.
-    await clearSession();
-    window.location.replace("/login");
-  }
+  const { completeClientSignOut, unregisterNativePush } = await import("@/lib/client-native");
+  await completeClientSignOut({
+    // DELETE /push-token still needs the authenticated cookie being revoked.
+    unregisterDevice: async () => { if (nativeRuntime()) await unregisterNativePush(request); },
+    revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
+    clearLocal: clearSession,
+    navigate: () => window.location.replace("/login"),
+  });
 }
 export const fmtMoney = (value?: string | number | null) => value == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(Number(value));
 export const fmtDate = (value?: string | null) => value ? new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(value)) : "Not yet";

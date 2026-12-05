@@ -118,6 +118,14 @@ resend issues a new token and invalidates the previous generation.
   storage, offline retry, 401 versus 503 handling, and credential-free storage.
   The nine invitation integration checks also passed again after adding
   expired-invitation resend coverage.
+- Final sign-out review found and corrected a native cleanup-order regression.
+  Device unregistration now runs while the cookie is authenticated, followed
+  by Firebase token deletion, Preferences cleanup, session revocation and local
+  navigation. Failures remain visible instead of redirecting as though sign-out
+  succeeded. Five native sign-out ordering/failure checks passed; the real
+  PostgreSQL client integration also proves server token deactivation and
+  subsequent registration by another account. Both client and invitation
+  integration suites passed again (10 checks).
 - New real-PostgreSQL integration coverage includes hash-only expiry,
   multi-representative binding, duplicate prevention, role/body override
   rejection, resend/revoke, concurrent redemption, injected audit failure and

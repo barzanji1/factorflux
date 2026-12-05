@@ -211,7 +211,11 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     while (await deliverClientPush(async message => { sent.push(message); return "mock-only-not-sent"; }, a.id)) { /* Drain only this fixture's jobs. */ }
     assert.equal(sent.length, 5); assert.ok(sent.every(m => m.data.submissionId === String(submissionId)));
     assert.equal((await client("/api/client/push-token", tokenA, "DELETE", { token: device })).status, 200);
+    assert.equal((await query("SELECT active FROM client_push_tokens WHERE portal_user_id=$1 AND token=$2", [a.id, device])).rows[0].active, false,
+      "Authenticated device cleanup must deactivate server delivery before the session is revoked");
     assert.equal((await client("/api/client/push-token", tokenB, "POST", { token: device, platform: "android" })).status, 201);
+    assert.equal((await query("SELECT portal_user_id FROM client_push_tokens WHERE token=$1 AND active", [device])).rows[0].portal_user_id, b.id,
+      "Another customer can register a deactivated token without a stale-ownership conflict");
     await client("/api/client/push-token", tokenA, "POST", { token: `second-fixture-${randomUUID()}`, platform: "ios" });
     await query("UPDATE carrier_portal_users SET carrier_id=$2,reviewed_by=$3 WHERE id=$1", [a.id, carrierB, admin]);
     const reassignedToken = (await auth.login({ email: emailA, password })).token;
