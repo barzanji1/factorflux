@@ -526,3 +526,115 @@ mtime_ms = 1796441100869
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d6486698-628b-4de7-a5a6-7dea5c4e997e/f9aa95f4-8be6-4865-8460-37b7e4551343"
 storage_version_token = "1796441151054483"
 content_type = "text/html"
+
+[[outputs]]
+id = "sk8PVayBiVAhLBzyIDUZj"
+uri = "file://generated-artifacts/carrier-profile-theme/before/desktop-alerts.jpg"
+type = "image"
+title = "Desktop Carrier Profile — before"
+description = "Compiled baseline with fictional carrier data; legacy pale alert banners."
+logical_id = "ee014730-60d2-42fb-bc07-3fd3f42c85e8"
+content_hash = "sha256:892cbbe16638e53ea021f2a3d53ca4bf55cdf8311c7d9f4fb9bd524c26670d45"
+size = 119458
+mtime_ms = 1796494098833
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/ee014730-60d2-42fb-bc07-3fd3f42c85e8/7b1b15a0-e6b6-4232-a332-e67f9a03141e"
+storage_version_token = "1796494327936722"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "REiZUM6mLNBM30qg9_iIK"
+uri = "file://generated-artifacts/carrier-profile-theme/after/desktop-alerts.jpg"
+type = "image"
+title = "Desktop Carrier Profile — after"
+description = "Same fictional profile and viewport; shared navy theme tokens with semantic alert colors."
+logical_id = "1b085fc2-494e-448c-850f-80bfbf90a8e7"
+content_hash = "sha256:8ee25b4d85c744a84969f5bf2c3b1b1e775a1aab1168ee3a5cd811513412098f"
+size = 103888
+mtime_ms = 1796493949996
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/1b085fc2-494e-448c-850f-80bfbf90a8e7/db36cb32-600b-481a-8df9-f7696f0b243a"
+storage_version_token = "1796494328592062"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "R8tJphBbHs_65KBaLeRka"
+uri = "file://generated-artifacts/carrier-profile-theme/before/mobile-communications.jpg"
+type = "image"
+title = "Mobile communications — before"
+description = "390px compiled baseline using isolated fictional API responses."
+logical_id = "74756357-fb78-4d1a-9d47-7e30adc2319b"
+content_hash = "sha256:4a7e0f27463dd121062dd94f47627ba2ce9dbf2399192344c79c0766be688797"
+size = 30564
+mtime_ms = 1796494135004
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/74756357-fb78-4d1a-9d47-7e30adc2319b/b610c7d5-c287-4618-85b2-4c696e54f5c9"
+storage_version_token = "1796494329199112"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "WuSzeae0DEKMsnew8IBaW"
+uri = "file://generated-artifacts/carrier-profile-theme/after/mobile-communications.jpg"
+type = "image"
+title = "Mobile communications — after"
+description = "390px compiled candidate with themed shared communications surfaces."
+logical_id = "fd4dcd72-489d-433c-ae6e-d9f52ce35927"
+content_hash = "sha256:c9c504348b668e3d1ad2db2e2070d66b4f90c0343336cda130e8d9373cb01c2f"
+size = 32720
+mtime_ms = 1796493987040
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/fd4dcd72-489d-433c-ae6e-d9f52ce35927/ceacb7c7-a70d-4df9-a682-ccdd79d81326"
+storage_version_token = "1796494329937456"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "d6rET59PWHGGbb6_zWPH0"
+uri = "file://generated-artifacts/carrier-legal/desktop-ucc.jpg"
+type = "image"
+title = "Carrier UCC review — desktop"
+description = "Compiled workflow using fictional carrier data. Shows manual provenance, evidence, preparation export and unavailable provider status."
+logical_id = "81b8401c-8c4b-404c-885d-f1be3c2dc018"
+content_hash = "sha256:d9c0d21be7158483ede6c4feca01f32054b7ba05ff8bafd69e85ba0b9232ebd6"
+size = 96669
+mtime_ms = 1796496605331
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/81b8401c-8c4b-404c-885d-f1be3c2dc018/6be5cb08-82e6-4265-8e67-86a459051485"
+storage_version_token = "1796496704446829"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "Ol6_oZTxCyDebW-nFilwP"
+uri = "file://generated-artifacts/carrier-legal/mobile-corporate.jpg"
+type = "image"
+title = "Corporate review — mobile"
+description = "390px compiled workflow with fictional data; verified date-only fields stay on the correct day in America/Denver."
+logical_id = "f21f6009-b981-41a3-a6fd-b624a225d8e8"
+content_hash = "sha256:6514c129849e8887e29621c13023ff437f8f2ae22330b7a538aad096119b5dbf"
+size = 32837
+mtime_ms = 1796496628487
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f21f6009-b981-41a3-a6fd-b624a225d8e8/aa3b9ef8-52db-4a6f-9240-b4678e0081d1"
+storage_version_token = "1796496705095503"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "uYM-6Ssko0kevBTgvzUvU"
+uri = "file://generated-artifacts/sidebar-arctic/desktop-comparison.jpg"
+type = "image"
+title = "Sidebar — desktop before and after"
+description = "Real compiled sidebar, fictional staff data. Identical geometry and typography; restrained navy/slate materials and metallic/teal highlights."
+logical_id = "456f4240-2514-4c01-9ce0-4902e514d907"
+content_hash = "sha256:a384a9cd7ef387dca7131fd66a67f6a3c734f3dd5ff98c5761a53a0d75cc4100"
+size = 70856
+mtime_ms = 1796498446338
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/456f4240-2514-4c01-9ce0-4902e514d907/98be6cdb-98a4-40c6-a672-7ab4ee18747b"
+storage_version_token = "1796498584721456"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "Y3xMoemZqhODHQOM1fv9N"
+uri = "file://generated-artifacts/sidebar-arctic/mobile-comparison.jpg"
+type = "image"
+title = "Sidebar — mobile before and after"
+description = "Real 390px mobile drawer, fictional data. Active destination and employee card receive restrained frost; other destinations remain flat."
+logical_id = "59fdc1e2-91e7-4731-b3e6-ea5b46cda87d"
+content_hash = "sha256:66e3e8e377cb07c8cfd1539e09ac974b4e55d1e3b0cb3f11f6ec12638281fc18"
+size = 86219
+mtime_ms = 1796498446362
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/59fdc1e2-91e7-4731-b3e6-ea5b46cda87d/278272fb-bda8-4fec-bf23-00463437ceba"
+storage_version_token = "1796498585389058"
+content_type = "image/jpeg"
