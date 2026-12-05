@@ -79,6 +79,7 @@ import {
 import { queryByDot, queryByMc } from "./services/fmcsa";
 import { createFmcsaHistoryHandler } from "./services/fmcsa/historyRoute";
 import { ClientEmailError, clientEmailSchema, sendClientEmail } from "./services/clientEmail";
+import { registerCarrierLegalRoutes } from "./routes/carrierLegal";
 import { SYSTEM_EMAIL_FROM, SYSTEM_EMAIL_REPLY_TO } from "./emailConfig";
 import {
   assertChatMembership, chatMessageSelection, ChatMessageError,
@@ -1000,6 +1001,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerEmailLogRoutes(app, { requireAuth, requireManagerOrAdmin });
   registerEmailBroadcastRoutes(app, { requireAuth, requireAdmin });
   registerEmailTemplateRoutes(app, { requireAuth, requireEmailPermission: requireModulePermission("client_email") });
+  registerCarrierLegalRoutes(app, { requireAuth, requireCarriers: requireModulePermission("carriers"), privileged: isPrivilegedUser });
   registerAgentDashboardRoutes(app, requireAuth);
   registerContractorPayrollRoutes(app, requireAuth);
   registerInvoiceBranchRoutes(app, requireAuth, canAccessBroker);

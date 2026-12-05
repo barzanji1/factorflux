@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { StaffLink } from "@/components/shared/StaffLink";
 import { StaffName } from "@/components/staff/AgentPresence";
@@ -35,6 +35,8 @@ import { SafePaginatedTable } from "@/components/safe-table-pagination";
 import { NeuBadge, NeuButton, NeuCard, NeuPageShell, NeuTab, NeuTabList, NeuTabPanel, NeuTabs, NeuTable, NeuTableBody, NeuTableCell, NeuTableHead, NeuTableHeader, NeuTableRow } from "@/styles/neu/components";
 import { ArrowLeft, CheckCircle2, Download, Edit2, Eye, EyeOff, FileText, Mail, MessageCircle, Phone, Plus, ShieldCheck, UserRound, XCircle, ChevronDown, Trash2, Pencil } from "lucide-react";
 import { CarrierProfileSurface } from "@/components/carriers/carrier-profile-section";
+
+const CarrierLegalReview = lazy(() => import("@/components/carriers/carrier-legal-review"));
 
 function ProfileSection(props: Parameters<typeof BaseProfileSection>[0]) {
   return <BaseProfileSection {...props} neuStyle />;
@@ -184,6 +186,7 @@ export default function ClientDetail() {
   const [listForm, setListForm] = useState<any>({});
   const [profileTab, setProfileTab] = useState("profile");
   const [clientEmailOpen, setClientEmailOpen] = useState(false);
+  const [legalReviewKind, setLegalReviewKind] = useState<"ucc" | "corporate" | null>(null);
 
   const { data: client, isLoading } = useQuery<any>({ ...recordQuery("client", clientId), enabled: Number.isFinite(clientId) });
   const { data: invoices = [] } = useQuery<any[]>({ queryKey: ["/api/invoices", { all: true }] });
@@ -301,8 +304,8 @@ export default function ClientDetail() {
                   <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--ff-backoffice-muted)]">Assigned Processor</span>
                  <div className="min-w-[170px]"><ProcessorAssignment record={client} endpoint={`/api/clients/${clientId}/assign`} queryKey={["/api/clients", clientId]} compact /></div>
                </div>
-              <NeuButton onClick={() => toast({ title: "UCC review is not available", description: "No review mutation is configured for this workspace." })} className="min-h-9 px-3 text-xs"><ShieldCheck className="h-3.5 w-3.5" />Review UCC</NeuButton>
-              <NeuButton onClick={() => toast({ title: "Corporation review is not available", description: "No review mutation is configured for this workspace." })} className="min-h-9 px-3 text-xs">Review Corp</NeuButton>
+               <NeuButton onClick={() => setLegalReviewKind("ucc")} className="min-h-9 px-3 text-xs"><ShieldCheck className="h-3.5 w-3.5" />Review UCC</NeuButton>
+               <NeuButton onClick={() => setLegalReviewKind("corporate")} className="min-h-9 px-3 text-xs">Review Corp</NeuButton>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><NeuButton className="min-h-9 px-3 text-xs"><Download className="h-3.5 w-3.5" />Downloads<ChevronDown className="h-3 w-3" /></NeuButton></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="rounded-sm">
@@ -347,7 +350,7 @@ export default function ClientDetail() {
               <ProfileSection title="Shipping address"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Address" value={physical.address} /><ProfileField label="City" value={physical.city} /><ProfileField label="State" value={physical.state} /><ProfileField label="ZIP" value={physical.zip} /></div></ProfileSection>
               <ProfileSection title="Billing address"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Address" value={mailing.address} /><ProfileField label="City" value={mailing.city} /><ProfileField label="State" value={mailing.state} /><ProfileField label="ZIP" value={mailing.zip} /></div></ProfileSection>
               <ProfileSection title="Outstanding" eyebrow="Risk & collections"><div className="grid gap-x-5 sm:grid-cols-3"><ProfileField label="Debt amount" value={money(onboarding.debt || client.shorts)} tone="danger" /><ProfileField label="Type" value={onboarding.loanType} /><ProfileField label="Details" value={onboarding.collectionBalance || onboarding.vendor} /></div></ProfileSection>
-              <ProfileSection title="Administrative"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="UCC reviewed by / date" value={[onboarding.ucc1IniReviewBy, onboarding.ucc1IniReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="COI reviewed by / date" value={[onboarding.coiReviewBy, onboarding.coiReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Corporation reviewed by / date" value={[onboarding.corpReviewBy, onboarding.corpReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Rating reviewed by / date" value={[onboarding.authorityReviewBy, onboarding.authorityReviewDate].filter(Boolean).join(" · ")} /></div></ProfileSection>
+              <ProfileSection title="Administrative" eyebrow="Legacy onboarding fields · unverified"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Legacy UCC reviewed by / date · unverified" value={[onboarding.ucc1IniReviewBy, onboarding.ucc1IniReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="COI reviewed by / date" value={[onboarding.coiReviewBy, onboarding.coiReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Legacy corporation reviewed by / date · unverified" value={[onboarding.corpReviewBy, onboarding.corpReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Rating reviewed by / date" value={[onboarding.authorityReviewBy, onboarding.authorityReviewDate].filter(Boolean).join(" · ")} /></div></ProfileSection>
               <ProfileSection title="Miscellaneous"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Language" value={client.language || onboarding.language} /><ProfileField label="Dispatch" value={onboarding.dispatch} /><ProfileField label="Text notifications" value={pretty(onboarding.smsAlert)} /><ProfileField label="Email notifications" value={pretty(onboarding.emailAlert)} /><ProfileField label="Admin" value={onboarding.referralAdmin} /><ProfileField label="Reserves" value={money(onboarding.reserves || client.reserves)} /></div></ProfileSection>
               <ProfileSection title="Notification email addresses" action={<ProfileActionButton onClick={() => openList("email")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Email", "Actions"]} rows={((onboarding.notificationEmails || onboarding.emailAddresses || []) as any[]).map((email, i) => [email, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("email", email, i)} aria-label="Edit email"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => deleteList("email", i)} aria-label="Delete email"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No notification email addresses are recorded" /></ProfileSection>
               <ProfileSection title="Staff access" eyebrow="Company-bound onboarding"><AccessManager appearance="carrier-profile" role="carrier" companyId={clientId} companyName={client.name} /></ProfileSection>
@@ -406,7 +409,7 @@ export default function ClientDetail() {
               <ProfileSection title="Messages" action={<ProfileActionButton onClick={() => openList("message")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}>{(onboarding.messages || []).length ? <div className="space-y-2">{onboarding.messages.map((message: any, i: number) => <div key={i} className="rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-2 text-[11px]"><div className="flex justify-between gap-3"><b>{message.author}</b><span className="shrink-0 text-[var(--ff-backoffice-muted)]">{dateTime(message.timestamp)}</span></div><p className="mt-1 whitespace-pre-wrap text-[11px]">{message.message}</p><ProfileActionButton variant="ghost" size="sm" onClick={() => deleteList("message", i)}>Delete message</ProfileActionButton></div>)}</div> : <EmptyState label="No internal messages are recorded" />}</ProfileSection>
               <ProfileSection title="RAP sheet">{docs(["RAP Sheet"])}</ProfileSection>
               <ProfileSection title="Preferred brokers"><MiniTable columns={["Broker", "Reference"]} rows={((onboarding.preferredBrokers || []) as any[]).map((broker) => [broker.name || broker, broker.mcNumber || "Onboarding"]) } empty="No preferred brokers are recorded" /></ProfileSection>
-              <ProfileSection title="UCC">{docs(["UCC-1-UT Initial Financing Statement", "UCC-3-UT Continuation"])}</ProfileSection>
+              <ProfileSection title="UCC">{docs(["UCC-1-UT Initial Financing Statement", "UCC-3-UT Continuation", "UCC-3-UT Amendment", "UCC-3-UT Termination", "UCC-11 Search and Copy Request"])}</ProfileSection>
               <ProfileSection title="Other documents">{docs(["Other Documents", "Envelope", "Logo"])}</ProfileSection>
               <ProfileSection title="Invoices" eyebrow="Funding activity" action={<ProfileActionButton onClick={() => setInvoiceOpen(true)} size="sm"><Plus className="h-3 w-3" />Create invoice</ProfileActionButton>}><MiniTable columns={["Invoice", "Date", "Amount", "Status"]} rows={clientInvoices.map((invoice) => [<StaffLink key={invoice.id} className="font-semibold text-[var(--ff-backoffice-cyan)] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</StaffLink>, date(invoice.invoiceDate || invoice.createdAt), money(invoice.amount), <NeuBadge key={`status-${invoice.id}`} tone={["paid", "settled"].includes(invoice.status) ? "success" : ["rejected", "void"].includes(invoice.status) ? "warning" : "accent"}>{invoice.status}</NeuBadge>])} empty="No invoices are recorded for this carrier" /></ProfileSection>
               <ProfileSection title="Aging report" className="scroll-mt-4" ><div id="aging-report" className="space-y-3"><p className="text-[11px] text-[var(--ff-backoffice-muted)]">Download open funded invoices in the carrier aging format.</p><AgingPdfDownload carrierId={clientId} minDays={agingDays} onMinDaysChange={setAgingDays} compact /></div></ProfileSection>
@@ -450,5 +453,8 @@ export default function ClientDetail() {
     </Dialog>
     <InvoiceModal isOpen={invoiceOpen} onClose={() => setInvoiceOpen(false)} initialClient={client} onCreated={() => qc.invalidateQueries({ queryKey: ["/api/invoices"] })} />
     <ClientEmailComposer open={clientEmailOpen} onOpenChange={setClientEmailOpen} initialClient={{ id: clientId, name: client.name, email: client.email || null }} />
+    {legalReviewKind && <Suspense fallback={<div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-black/20"><div className="border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] px-5 py-3 text-xs text-[var(--ff-backoffice-copy)]">Opening legal review…</div></div>}>
+      <CarrierLegalReview key={`${clientId}-${legalReviewKind}`} carrierId={clientId} carrierName={client.name} kind={legalReviewKind} open onOpenChange={(open) => { if (!open) setLegalReviewKind(null); }} documents={clientDocs} onUpload={uploadDocument} onDownload={downloadDocument} />
+    </Suspense>}
   </CarrierProfileSurface>;
 }

@@ -79,3 +79,4 @@
 - [Staff presence](staff-presence-policy.md) — foreground activity, not background polling; shared short leases, multi-session safety and staff-only identity indicators.
 - [Document filing scope](document-filing-scope.md) — the user chose saved, staff-managed folders rather than automatic document-type groups.
 - [SMS communication policy](sms-communication-policy.md) — confirmed sends, consent-safe carrier/broker threads, shared infrastructure and no live delivery without approval.
+- [Carrier legal integrity](carrier-legal-policy.md) — separate manual evidence from external verification; staff approval is not filing acceptance, and legal dates must not be inferred.
