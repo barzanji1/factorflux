@@ -1,10 +1,18 @@
 ---
-name: Approved tactile navigation
-description: User-approved visual direction for FactorFlux sidebar and shared button styling.
+name: FactorFlux navigation design
+description: Restrained Arctic sidebar direction and boundaries for future navigation work.
 ---
 
-Use light neumorphic shared navigation with a collapsed icon rail, hover expansion, persistent pinning, collapsible groups, and a teal active indicator. Keep labels crisp and readable.
+Use a restrained, navigation-specific Arctic Glass variation for the sidebar:
+a darker navy-to-slate appearance than the Agent Dashboard, with lightweight
+frosted active-item and employee-card surfaces, metallic edges and teal accents.
+Ordinary menu items remain flat. Use static gradients, inset shadows and thin
+borders, not backdrop blur, decorative animation or costly rendering effects.
 
-**Why:** The user superseded the earlier beveled-button direction by explicitly requesting a global neumorphic sidebar while retaining Win95 content on other pages.
+**Why:** The user explicitly extended Arctic Glass to the sidebar as a restrained
+exception; the full glass treatment remains exclusive to the Agent Dashboard.
 
-**How to apply:** Preserve navigation permissions, destinations, unread indicators, keyboard access, and mobile navigation when adjusting the shared frame. Do not re-theme unrelated page content.
+**How to apply:** Preserve typography, icons, spacing, hierarchy, collapsed rail,
+hover/focus expansion, pinning, groups, permissions, destinations, unread
+indicators and mobile navigation. Do not extend full glass styling to operational
+page content or modify authentication/financial behavior.

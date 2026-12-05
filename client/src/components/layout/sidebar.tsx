@@ -1,6 +1,7 @@
 import { preloadPage } from "@/lib/lazy-page";
 import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import "@/styles/ff-financial-dashboard.css";
+import "./sidebar-arctic.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getSidebarState, subscribeSidebarState, setSidebarHovered, toggleSidebarSection, requestSidebarFocus, consumeSidebarFocus } from "./sidebar-state";
 import { useQuery } from "@tanstack/react-query";
@@ -353,7 +354,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
         }
       }}
       className={cn(
-        "ff-neu-sidebar relative z-30 flex shrink-0 flex-col",
+        "ff-neu-sidebar ff-arctic-sidebar relative z-30 flex shrink-0 flex-col",
         expanded ? "ff-neu-sidebar-expanded" : "ff-neu-sidebar-collapsed",
         mobile ? "h-full w-[248px]" : "hidden h-[100dvh] md:flex"
       )}

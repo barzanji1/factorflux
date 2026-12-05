@@ -1,0 +1,85 @@
+/*
+ * Restrained Arctic Glass finish for the existing FactorFlux navigation rail.
+ * Paint only: the legacy sidebar continues to own all geometry and behavior.
+ */
+@layer ff-arctic-sidebar {
+:root .ff-neu-sidebar.ff-arctic-sidebar {
+  background:
+    linear-gradient(158deg, rgba(69, 112, 135, .2) 0%, transparent 37%),
+    linear-gradient(180deg, #091d30 0%, #071a2c 54%, #061727 100%) !important;
+  color: #c7dce5 !important;
+  box-shadow:
+    inset -1px 0 rgba(185, 222, 239, .3),
+    inset 0 0 0 1px rgba(72, 202, 201, .06) !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar :is(
+  .ff-neu-sidebar-brand, .ff-neu-sidebar-user-wrap, .ff-neu-sidebar-footer
+) {
+  border-color: rgba(185, 222, 239, .24) !important;
+}
+
+/* Only the employee identity card receives a frosted surface. */
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-user {
+  border: 1px solid rgba(191, 224, 239, .3) !important;
+  background:
+    linear-gradient(135deg, rgba(145, 190, 207, .17), rgba(44, 89, 111, .24)) !important;
+  box-shadow:
+    inset 0 1px rgba(231, 246, 251, .13),
+    inset 2px 0 rgba(75, 207, 204, .24) !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-user.is-compact {
+  background: linear-gradient(135deg, rgba(145, 190, 207, .12), rgba(44, 89, 111, .18)) !important;
+}
+
+/* Active destination alone gets the quiet glass treatment and teal edge. */
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-button[aria-current="page"] {
+  background:
+    linear-gradient(110deg, rgba(111, 170, 190, .2), rgba(55, 111, 133, .2)) !important;
+  color: #edf7fb !important;
+  box-shadow:
+    inset 2px 0 #55d8d4,
+    inset 0 0 0 1px rgba(191, 224, 239, .32),
+    inset 0 1px rgba(230, 246, 251, .12),
+    inset 0 -1px rgba(72, 202, 201, .12) !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-button[aria-current="page"]::before {
+  display: none !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-button[aria-current="page"] svg {
+  color: #6ce1dc !important;
+}
+
+/* Ordinary items stay flat; hover is a restrained, readable tint. */
+:root .ff-neu-sidebar.ff-arctic-sidebar
+  .ff-neu-sidebar-button:not([aria-current="page"]):hover {
+  background: rgba(79, 156, 169, .12) !important;
+  color: #d9f1f3 !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar :is(
+  .ff-neu-sidebar-button, .ff-neu-pin-button, .ff-neu-sidebar-group-toggle
+) {
+  color: #c7dce5 !important;
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar :is(
+  .ff-neu-pin-button:hover, .ff-neu-pin-button[aria-pressed="true"],
+  .ff-neu-sidebar-group-toggle:hover, .ff-neu-sidebar-group-toggle:focus-visible
+) {
+  background: rgba(79, 156, 169, .12) !important;
+  color: #70dfdc !important;
+}
+
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-button:focus-visible,
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-pin-button:focus-visible,
+:root .ff-neu-sidebar.ff-arctic-sidebar .ff-neu-sidebar-group-toggle:focus-visible {
+  outline: 2px solid rgba(91, 219, 215, .8) !important;
+  outline-offset: 1px;
+}
+}

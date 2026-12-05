@@ -44,7 +44,7 @@
 - [Customer branding boundary](customer-branding-boundary.md) — all customer-facing outputs use TPF; FactorFlux is internal-only, and the portal URL stays unchanged.
 - [Production link boundary](production-link-boundary.md) — distributed login and email links must never inherit the admin's Preview host; obsolete packages must not reintroduce dev URLs.
 - [Carrier chat terminal states](carrier-chat-terminal-states.md) — expected 404/no-portal states must stop polling; repeated error refetches cause visible profile-message flicker.
-- [Approved tactile navigation](approved-tactile-navigation.md) — preserve the strongly beveled stacked sidebar-button direction, while keeping labels crisp and high-contrast.
+- [Navigation design](approved-tactile-navigation.md) — restrained dark Arctic sidebar; full glass remains dashboard-only, with existing navigation behavior and geometry preserved.
 - [Windows 95 page consistency](windows95-page-consistency.md) — use the shared Win95 shell and controls for internal pages; Audit Trail is the reference, not a redesign prompt.
 - [Broker credit recomputation](broker-credit-recomputation.md) — portfolio runs need bounded concurrency, while each broker must be serialized across processes to prevent stale scores.
 - [FMCSA run integrity](fmcsa-run-integrity.md) — missing keys skip whole runs; concurrent schedulers require heartbeat leases, ownership fencing, and transport-only circuit breaking.
