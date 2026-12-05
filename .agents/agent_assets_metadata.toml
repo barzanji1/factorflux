@@ -666,3 +666,59 @@ mtime_ms = 1796510784746
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/32bec45d-ca49-4c60-a437-87434dfbab5c/46abd763-3251-4a02-a145-11b6dd7f8f31"
 storage_version_token = "1796510927096122"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "o8OyaOoRBH51s8leoA4S0"
+uri = "file://client/public/sms-consent-examples/carrier-form.jpg"
+type = "image"
+title = "Carrier invitation — optional SMS consent"
+description = "Actual onboarding component with fictional customer data and an unchecked consent checkbox."
+logical_id = "5b2f8068-e312-441b-a50b-04a124b3039e"
+content_hash = "sha256:424520408492622c9662094d5fb950a40f4e6aca168194406d62205639ae920e"
+size = 72319
+mtime_ms = 1796512337109
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/5b2f8068-e312-441b-a50b-04a124b3039e/05c26722-9eb4-4e7c-b75a-2147e86563a1"
+storage_version_token = "1796512539666834"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "sfYyifZPAZW1MBMsNAiBO"
+uri = "file://client/public/sms-consent-examples/carrier-confirmation.jpg"
+type = "image"
+title = "Carrier activation — confirmation"
+description = "Actual confirmation screen using fictional test responses. No real account or text message was created."
+logical_id = "dfac1781-97db-45b0-aa43-03e8593f6beb"
+content_hash = "sha256:f03abaa7ad72f79b0dfe4f646afc4bb8f3d51a0d8373b15f7f5d306f5a9a2ec0"
+size = 54128
+mtime_ms = 1796512338042
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/dfac1781-97db-45b0-aa43-03e8593f6beb/333bc8b0-8499-484d-a9d4-ab4653c5d3e6"
+storage_version_token = "1796512540300589"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "N_LnrVvDousN14gMwISzw"
+uri = "file://client/public/sms-consent-examples/broker-form.jpg"
+type = "image"
+title = "Broker invitation — optional SMS consent"
+description = "Actual broker onboarding component with fictional customer data and an unchecked consent checkbox."
+logical_id = "2b74d77a-a7d3-48f5-b187-d0c5c5b9faf4"
+content_hash = "sha256:c5a37d92b824dc2704f80dd7b3ef10f4e30f5cac5eaf1061ca6c7b488df78ed3"
+size = 72284
+mtime_ms = 1796512340986
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2b74d77a-a7d3-48f5-b187-d0c5c5b9faf4/76b7262c-3afd-472d-bcc5-5fe729cce727"
+storage_version_token = "1796512541145503"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "UiNXX3TrvVmR1f8rOnKmU"
+uri = "file://client/public/sms-consent-examples/broker-confirmation.jpg"
+type = "image"
+title = "Broker activation — confirmation"
+description = "Actual confirmation screen using fictional test responses. No real account or text message was created."
+logical_id = "5e1ef14b-ed85-49ef-8bd6-db47144e28de"
+content_hash = "sha256:77714d3cd1cbbba2a3c089362bd42e0b44c5029942c85b0592d611ed89f733b5"
+size = 54108
+mtime_ms = 1796512341194
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/5e1ef14b-ed85-49ef-8bd6-db47144e28de/1da2ac8e-d9a4-4ffd-838b-e3e83f93d222"
+storage_version_token = "1796512541800267"
+content_type = "image/jpeg"
