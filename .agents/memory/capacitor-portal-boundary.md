@@ -15,3 +15,11 @@ after the supplied endpoint assumptions were found not to match the actual APIs.
 to a different app structure or treating carrier credentials as staff roles.
 Coordinate any further API/schema additions explicitly rather than assuming
 the mobile brief accurately describes existing endpoints.
+
+Push notifications are a mandatory App Store launch requirement for staff,
+carriers and brokers across the same web/Capacitor application.
+
+**Why:** The user explicitly made reliable push an App Store launch requirement.
+
+**How to apply:** Treat real configured-device notification qualification as a
+launch gate; mocked provider tests alone do not establish App Store readiness.
