@@ -638,3 +638,31 @@ mtime_ms = 1796498446362
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/59fdc1e2-91e7-4731-b3e6-ea5b46cda87d/278272fb-bda8-4fec-bf23-00463437ceba"
 storage_version_token = "1796498585389058"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "RvMZ2PgXO5DrxcMQvVYSH"
+uri = "file://generated-artifacts/sms/after-final/carrier-desktop-sms.jpg"
+type = "image"
+title = "Carrier SMS — desktop"
+description = "Compiled application with fictional contacts and history. Live delivery is disabled."
+logical_id = "47c5e518-528b-470e-9207-2e9a38d74527"
+content_hash = "sha256:03755a0c636bef84a81fc08b45c117abde251cb0d11e9b5dab4a6acf81e7168e"
+size = 82643
+mtime_ms = 1796510745802
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/47c5e518-528b-470e-9207-2e9a38d74527/5f5ee476-4fb0-4638-a83c-8ec675ace059"
+storage_version_token = "1796510926405821"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "o1h1KN9CcgoavCuFCFWDO"
+uri = "file://generated-artifacts/sms/after-final/broker-mobile-sms.jpg"
+type = "image"
+title = "Broker SMS — mobile"
+description = "Responsive broker SMS composer and history, verified with fictional API fixtures."
+logical_id = "32bec45d-ca49-4c60-a437-87434dfbab5c"
+content_hash = "sha256:6f18d4a4d9084a6f307fe0e98ae4caa652c3edc83f6438268b9e85d8e4ab26c3"
+size = 39046
+mtime_ms = 1796510784746
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/32bec45d-ca49-4c60-a437-87434dfbab5c/46abd763-3251-4a02-a145-11b6dd7f8f31"
+storage_version_token = "1796510927096122"
+content_type = "image/jpeg"
