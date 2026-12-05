@@ -82,6 +82,7 @@ const Expenses = lazyPage(["/expenses"], () => import("@/pages/expenses"));
 const LegacyTicketRedirect = lazyPage(["/tickets", "/tickets/:id", "/carrier-messages"], () => import("@/pages/legacy-ticket-redirect"));
 const PortalChat = lazyPage(["/portal/chat"], () => import("@/pages/portal/chat"));
 const ClientEmailPage = lazyPage(["/client-email", "/email-log"], () => import("@/pages/client-email"));
+const SmsReviewPage = lazyPage(["/sms-review"], () => import("@/pages/sms-review"));
 const ItSupport = lazyPage(["/it-support"], () => import("@/pages/it-support"));
 const TeamChatWorkspace = lazyPage(["/chat"], () => import("@/pages/chat").then(module => ({ default: module.TeamChatWorkspace })));
 import RouteLoading from "@/components/layout/route-loading";
@@ -241,6 +242,11 @@ function Router() {
       <Route path="/audit-log">
         <ProtectedRoute>
           <AuditLog />
+        </ProtectedRoute>
+      </Route>
+      <Route path="/sms-review">
+        <ProtectedRoute>
+          <SmsReviewPage />
         </ProtectedRoute>
       </Route>
       <Route path="/fmcsa-authority">

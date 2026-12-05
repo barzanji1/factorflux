@@ -29,3 +29,15 @@ approval for live delivery and deployment.
 **How to apply:** Use mocked delivery for development/testing and create a fresh
 checkpoint before implementation; seek explicit approval before live provider
 activation or messages.
+
+Do not assume a connected Twilio handle supports message creation. The available
+handle documented read-only message access and a JSON-only proxy incompatible
+with Twilio's form-encoded create endpoint. Webhook signature validation also
+requires the account Auth Token, not an API key secret.
+
+**Why:** Connecting Twilio did not supply an authorized sending transport or
+webhook-verification credential.
+
+**How to apply:** Inspect the current integration contract first. Keep live
+delivery off until the approved sender, environment-specific server credentials,
+signature validation and financial-messaging use-case approvals are in place.

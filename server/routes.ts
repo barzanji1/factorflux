@@ -80,6 +80,7 @@ import { queryByDot, queryByMc } from "./services/fmcsa";
 import { createFmcsaHistoryHandler } from "./services/fmcsa/historyRoute";
 import { ClientEmailError, clientEmailSchema, sendClientEmail } from "./services/clientEmail";
 import { registerCarrierLegalRoutes } from "./routes/carrierLegal";
+import { isSmsWebhookPath, registerSmsRoutes } from "./routes/sms";
 import { SYSTEM_EMAIL_FROM, SYSTEM_EMAIL_REPLY_TO } from "./emailConfig";
 import {
   assertChatMembership, chatMessageSelection, ChatMessageError,
@@ -856,6 +857,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     preflight: runPreflightForInvoice, nearAlerts: getPortalSubmissionNearDuplicateAlerts, decide: getPreflightDecision,
   });
   const publicApiPath = (pathname: string) =>
+    isSmsWebhookPath(pathname)
+    ||
     /^\/api\/broker-(?:confirm|dispute)\/[^/]+$/.test(pathname)
     || /^\/api\/broker-confirm\/[^/]+\/documents\/\d+\/download$/.test(pathname)
     || pathname === "/api/webhooks/resend"
@@ -868,6 +871,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     || pathname.startsWith("/api/carrier/register")
     || pathname.startsWith("/api/carrier-registration/");
   const permissionGroups: Array<[string, string]> = [
+    ["/api/sms", "all_authenticated"],
     ["/api/staff-presence", "all_authenticated"],
     ["/api/agent-dashboard", "all_authenticated"],
     ["/api/announcements", "all_authenticated"],
@@ -1002,6 +1006,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerEmailBroadcastRoutes(app, { requireAuth, requireAdmin });
   registerEmailTemplateRoutes(app, { requireAuth, requireEmailPermission: requireModulePermission("client_email") });
   registerCarrierLegalRoutes(app, { requireAuth, requireCarriers: requireModulePermission("carriers"), privileged: isPrivilegedUser });
+  registerSmsRoutes(app, requireAuth);
   registerAgentDashboardRoutes(app, requireAuth);
   registerContractorPayrollRoutes(app, requireAuth);
   registerInvoiceBranchRoutes(app, requireAuth, canAccessBroker);

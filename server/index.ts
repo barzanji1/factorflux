@@ -20,6 +20,7 @@ import { startServiceTicketEmailWorker } from "./services/serviceTickets";
 import { registerHealthRoute } from "./routes/maintenance";
 import { startBrokerActivityWorker } from "./services/brokerActivityDelivery";
 import { startClientPushWorker } from "./services/clientPush";
+import { startSmsWorker } from "./services/sms";
 import { pool } from "./db";
 import { requestTiming } from "./performance";
 
@@ -132,6 +133,7 @@ export async function startServer(
   startServiceTicketEmailWorker();
   startBrokerActivityWorker();
   startClientPushWorker();
+  startSmsWorker();
   import("./services/emailBroadcast")
     .then(m => m.startEmailBroadcastWorker())
     .catch(e => console.error("[emailBroadcast] startup error:", e?.message));

@@ -37,6 +37,7 @@ import { ArrowLeft, CheckCircle2, Download, Edit2, Eye, EyeOff, FileText, Mail, 
 import { CarrierProfileSurface } from "@/components/carriers/carrier-profile-section";
 
 const CarrierLegalReview = lazy(() => import("@/components/carriers/carrier-legal-review"));
+const SmsDialog = lazy(() => import("@/components/sms/sms-dialog"));
 
 function ProfileSection(props: Parameters<typeof BaseProfileSection>[0]) {
   return <BaseProfileSection {...props} neuStyle />;
@@ -186,6 +187,7 @@ export default function ClientDetail() {
   const [listForm, setListForm] = useState<any>({});
   const [profileTab, setProfileTab] = useState("profile");
   const [clientEmailOpen, setClientEmailOpen] = useState(false);
+  const [smsOpen, setSmsOpen] = useState(false);
   const [legalReviewKind, setLegalReviewKind] = useState<"ucc" | "corporate" | null>(null);
 
   const { data: client, isLoading } = useQuery<any>({ ...recordQuery("client", clientId), enabled: Number.isFinite(clientId) });
@@ -276,6 +278,16 @@ export default function ClientDetail() {
     if (!canUseCarrierChat && profileTab === "messages") setProfileTab("profile");
   }, [canUseCarrierChat, profileTab]);
 
+  useEffect(() => {
+    if (!Number.isFinite(clientId)) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("sms") !== "1") return;
+    setSmsOpen(true);
+    params.delete("sms");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [clientId]);
+
   if (isLoading || !client) return <AppShell title="Carrier profile" group="Operations" neu>
     <section className="space-y-4" aria-busy={isLoading}>
       <Button variant="outline" onClick={() => navigate("/clients")}><ArrowLeft className="mr-2 h-4 w-4" />Back to carriers</Button>
@@ -315,7 +327,7 @@ export default function ClientDetail() {
                 </DropdownMenuContent>
               </DropdownMenu>
               {hasPermission("client_email") && <NeuButton onClick={() => setClientEmailOpen(true)} className="min-h-9 px-3 text-xs"><Mail className="h-3.5 w-3.5" />Email Client</NeuButton>}
-              <NeuButton disabled title="Carrier SMS sending is unavailable because no SMS API is configured" aria-label="Send carrier SMS unavailable" className="min-h-9 px-3 text-xs"><Phone className="h-3.5 w-3.5" />Send SMS</NeuButton>
+              <NeuButton onClick={() => setSmsOpen(true)} aria-label="Send carrier SMS" className="min-h-9 px-3 text-xs"><Phone className="h-3.5 w-3.5" />Send SMS</NeuButton>
               {canUseCarrierChat && <NeuButton onClick={() => setProfileTab("messages")} className="min-h-9 px-3 text-xs"><MessageCircle className="h-3.5 w-3.5" />Message Carrier</NeuButton>}
               <NeuButton disabled={!fmcsaUrl} title={fmcsaUrl ? "Open official FMCSA SAFER company snapshot" : "DOT number required for FMCSA lookup"} aria-label={fmcsaUrl ? "Open carrier on FMCSA" : "Carrier on FMCSA unavailable"} onClick={() => fmcsaUrl && window.open(fmcsaUrl, "_blank", "noopener,noreferrer")} className="min-h-9 px-3 text-xs">Carrier on FMCSA</NeuButton>
               {isManager && <NeuButton disabled={updateClient.isPending} onClick={() => updateClient.mutate({ status: client.status === "active" ? "inactive" : "active" })} className="min-h-9 px-3 text-xs">{client.status === "active" ? <XCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}{client.status === "active" ? "Set inactive" : "Activate"}</NeuButton>}
@@ -453,6 +465,7 @@ export default function ClientDetail() {
     </Dialog>
     <InvoiceModal isOpen={invoiceOpen} onClose={() => setInvoiceOpen(false)} initialClient={client} onCreated={() => qc.invalidateQueries({ queryKey: ["/api/invoices"] })} />
     <ClientEmailComposer open={clientEmailOpen} onOpenChange={setClientEmailOpen} initialClient={{ id: clientId, name: client.name, email: client.email || null }} />
+    {smsOpen && <Suspense fallback={null}><SmsDialog key={`carrier-${clientId}`} open={smsOpen} onOpenChange={setSmsOpen} entityType="carrier" entityId={clientId} /></Suspense>}
     {legalReviewKind && <Suspense fallback={<div role="status" className="fixed inset-0 z-50 flex items-center justify-center bg-black/20"><div className="border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] px-5 py-3 text-xs text-[var(--ff-backoffice-copy)]">Opening legal review…</div></div>}>
       <CarrierLegalReview key={`${clientId}-${legalReviewKind}`} carrierId={clientId} carrierName={client.name} kind={legalReviewKind} open onOpenChange={(open) => { if (!open) setLegalReviewKind(null); }} documents={clientDocs} onUpload={uploadDocument} onDownload={downloadDocument} />
     </Suspense>}

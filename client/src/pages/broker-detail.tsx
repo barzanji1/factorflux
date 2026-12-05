@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { StaffLink } from "@/components/shared/StaffLink";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { BrokerFinancialOverview } from "@/components/brokers/broker-financial-o
 import { NeuBadge, NeuButton, NeuCard, NeuInput, NeuPageShell, NeuSelect, NeuTab, NeuTabList, NeuTabPanel, NeuTabs, NeuTable, NeuTableBody, NeuTableCell, NeuTableHead, NeuTableHeader, NeuTableRow } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Award, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Edit2, MapPin, MessageSquare, Plus, ReceiptText, RefreshCw, Trash2 } from "lucide-react";
+import { Award, AlertTriangle, Ban, Building2, CheckCircle2, Clock, Edit2, MapPin, MessageSquare, Phone, Plus, ReceiptText, RefreshCw, Trash2 } from "lucide-react";
 import type { Broker } from "@shared/schema";
 
 const TERMS_LABEL: Record<string, string> = {
@@ -27,6 +27,7 @@ const TERMS_LABEL: Record<string, string> = {
   net45: "Net 45",
   net60: "Net 60",
 };
+const SmsDialog = lazy(() => import("@/components/sms/sms-dialog"));
 
 const formatMoney = (value: unknown) =>
   value == null || value === ""
@@ -202,6 +203,7 @@ export default function BrokerDetail() {
   const [editingBroker, setEditingBroker] = useState<Broker | null>(null);
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [statusDialog, setStatusDialog] = useState(false);
+  const [smsOpen, setSmsOpen] = useState(false);
   const [branchDialog, setBranchDialog] = useState(false);
   const [editingBranchId, setEditingBranchId] = useState<number | null>(null);
   const [branchForm, setBranchForm] = useState({
@@ -323,6 +325,15 @@ export default function BrokerDetail() {
     });
     setBranchDialog(true);
   };
+  useEffect(() => {
+    if (!Number.isFinite(brokerId)) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("sms") !== "1") return;
+    setSmsOpen(true);
+    params.delete("sms");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  }, [brokerId]);
   const terms = TERMS_LABEL[broker?.paymentTerms] ?? broker?.paymentTerms ?? "—";
   const grade = broker?.creditGrade as string | null | undefined;
   const gradeStyle = gradeTone(grade);
@@ -382,6 +393,9 @@ export default function BrokerDetail() {
                     <NeuBadge className="px-3 py-2 text-sm font-semibold">Credit limit&nbsp; {formatMoney(broker.creditLimit)}</NeuBadge>
                     <NeuButton disabled={loadingEdit} data-testid="broker-profile-edit" onClick={openEditBroker} className="min-h-10 px-3 text-xs">
                       <Edit2 className="h-4 w-4" />{loadingEdit ? "Loading…" : "Edit Broker"}
+                    </NeuButton>
+                    <NeuButton onClick={() => setSmsOpen(true)} aria-label="Send broker SMS" className="min-h-10 px-3 text-xs">
+                      <Phone className="h-4 w-4" />Send SMS
                     </NeuButton>
                     {isAdmin && broker.status === "active" && (
                       <NeuButton disabled={statusMutation.isPending} onClick={() => setStatusDialog(true)} className="min-h-10 px-3 text-xs text-[#a34e48]">
@@ -537,6 +551,7 @@ export default function BrokerDetail() {
         </NeuPageShell>
       </div>
       {editingBroker?.id === brokerId && <BrokerEditDialog broker={editingBroker} onClose={() => setEditingBroker(null)} />}
+      {smsOpen && <Suspense fallback={null}><SmsDialog key={`broker-${brokerId}`} open={smsOpen} onOpenChange={setSmsOpen} entityType="broker" entityId={brokerId} /></Suspense>}
       <Dialog open={statusDialog} onOpenChange={setStatusDialog}>
         <DialogContent className="rounded-2xl border-0 bg-[#e0e0e0] text-[#354548] shadow-[-10px_-10px_24px_#ffffff,10px_10px_24px_#b8b8b8]">
           <DialogHeader><DialogTitle className="flex items-center gap-2"><Ban className="h-5 w-5 text-[#a34e48]" />Suspend broker</DialogTitle></DialogHeader>
