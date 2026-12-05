@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ProfileSection as BaseProfileSection, ProfileField, EmptyState as BaseEmptyState, DocumentList } from "@/components/carriers/carrier-profile-section";
+import { CarrierProfileColumns, ProfileSection as BaseProfileSection, ProfileField, EmptyState as BaseEmptyState, DocumentList } from "@/components/carriers/carrier-profile-section";
 import { DriverSection } from "@/components/carriers/driver-section";
 import CarrierChatThread from "@/components/carriers/CarrierChatThread";
 import { LoadTypeBadge, LoadTypeToggleGroup } from "@/components/load-type";
@@ -34,6 +34,7 @@ import { CarrierFinancialOverview } from "@/components/carriers/carrier-financia
 import { SafePaginatedTable } from "@/components/safe-table-pagination";
 import { NeuBadge, NeuButton, NeuCard, NeuPageShell, NeuTab, NeuTabList, NeuTabPanel, NeuTabs, NeuTable, NeuTableBody, NeuTableCell, NeuTableHead, NeuTableHeader, NeuTableRow } from "@/styles/neu/components";
 import { ArrowLeft, CheckCircle2, Download, Edit2, Eye, EyeOff, FileText, Mail, MessageCircle, Phone, Plus, ShieldCheck, UserRound, XCircle, ChevronDown, Trash2, Pencil } from "lucide-react";
+import { CarrierProfileSurface } from "@/components/carriers/carrier-profile-section";
 
 function ProfileSection(props: Parameters<typeof BaseProfileSection>[0]) {
   return <BaseProfileSection {...props} neuStyle />;
@@ -65,7 +66,7 @@ function StatusBadge({ status }: { status?: string }) {
 
 function MiniTable({ columns, rows, empty }: { columns: string[]; rows: React.ReactNode[][]; empty: string }) {
   if (!rows.length) return <EmptyState label={empty} neuStyle />;
-  return <NeuTable className="min-w-max text-[11px]"><NeuTableHeader><tr>{columns.map((column) => <NeuTableHead key={column} className="px-3 py-2 text-[9px]">{column}</NeuTableHead>)}</tr></NeuTableHeader><NeuTableBody>{rows.map((row, index) => <NeuTableRow key={index} className="border-t border-[#c8c8c8]">{row.map((cell, cellIndex) => <NeuTableCell key={cellIndex} className="whitespace-nowrap px-3 py-2 text-[#354548]">{cell}</NeuTableCell>)}</NeuTableRow>)}</NeuTableBody></NeuTable>;
+  return <NeuTable backofficeSurface className="min-w-max text-[11px]"><NeuTableHeader className="!bg-[var(--ff-backoffice-panel-raised)] !text-[var(--ff-backoffice-muted)]"><tr>{columns.map((column) => <NeuTableHead key={column} className="px-3 py-2 text-[9px] !text-[var(--ff-backoffice-muted)]">{column}</NeuTableHead>)}</tr></NeuTableHeader><NeuTableBody>{rows.map((row, index) => <NeuTableRow key={index} className="border-t border-[var(--ff-backoffice-line)] hover:!bg-[var(--ff-backoffice-panel-hover)]">{row.map((cell, cellIndex) => <NeuTableCell key={cellIndex} className="whitespace-nowrap px-3 py-2 text-[var(--ff-backoffice-copy)]">{cell}</NeuTableCell>)}</NeuTableRow>)}</NeuTableBody></NeuTable>;
 }
 
 function CarrierAlerts({ carrierId, canManage }: { carrierId: number; canManage: boolean }) {
@@ -118,15 +119,15 @@ function CarrierAlerts({ carrierId, canManage }: { carrierId: number; canManage:
     onError: (cause: Error) => toast({ title: "Could not deactivate alert", description: cause.message, variant: "destructive" }),
   });
   const severityStyle = (value: string) => value === "block"
-    ? "border-[#cf8f8f] bg-[#fff0ef] text-[#9f3030]"
+    ? "border-[var(--ff-backoffice-danger)] bg-[color-mix(in_srgb,var(--ff-backoffice-danger)_12%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-danger)]"
     : value === "ack"
-      ? "border-[#d7b46c] bg-[#fff8e8] text-[#946316]"
-      : "border-[#a8c9d0] bg-[#eef8fa] text-[#276372]";
+      ? "border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-warning)]"
+      : "border-[var(--ff-backoffice-cyan)] bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]";
 
   return <ProfileSection title="Alerts" eyebrow="Invoice preflight risk">
     <div className="space-y-3">
-      {isLoading ? <p className="text-[11px] text-[#718187]">Loading alerts…</p>
-        : error ? <p role="alert" className="text-[11px] text-[#a33131]">{(error as Error).message}</p>
+      {isLoading ? <p className="text-[11px] text-[var(--ff-backoffice-muted)]">Loading alerts…</p>
+        : error ? <p role="alert" className="text-[11px] text-[var(--ff-backoffice-danger)]">{(error as Error).message}</p>
           : alerts.length ? <div className="space-y-2">
             {alerts.map((alert: any) => <div key={alert.id} className={cn("border p-2.5", severityStyle(alert.severity || "info"), !alert.active && "opacity-60")}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -134,7 +135,7 @@ function CarrierAlerts({ carrierId, canManage }: { carrierId: number; canManage:
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[9px] font-bold uppercase tracking-wider">{alert.severity || "info"}</span>
                     {!alert.active && <span className="text-[9px] font-bold uppercase">Inactive</span>}
-                    <span className="text-[9px] text-[#718187]">{(alert.expiresAt ?? alert.expires_at) ? `Expires ${date(alert.expiresAt ?? alert.expires_at)}` : "No expiry"}</span>
+                    <span className="text-[9px] text-[var(--ff-backoffice-muted)]">{(alert.expiresAt ?? alert.expires_at) ? `Expires ${date(alert.expiresAt ?? alert.expires_at)}` : "No expiry"}</span>
                   </div>
                   <p className="mt-1 text-[11px] font-bold">{alert.title}</p>
                   <p className="mt-1 whitespace-pre-wrap text-[11px]">{alert.message}</p>
@@ -143,8 +144,8 @@ function CarrierAlerts({ carrierId, canManage }: { carrierId: number; canManage:
               </div>
             </div>)}
           </div> : <EmptyState label="No carrier preflight alerts are recorded" />}
-      {canManage ? <form className="space-y-2 border-t border-[#d4dcde] pt-3" onSubmit={(event) => { event.preventDefault(); addAlert.mutate(); }}>
-        <p className="text-[10px] font-bold uppercase tracking-wider text-[#718187]">Add manual alert</p>
+      {canManage ? <form className="space-y-2 border-t border-[var(--ff-backoffice-line)] pt-3" onSubmit={(event) => { event.preventDefault(); addAlert.mutate(); }}>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--ff-backoffice-muted)]">Add manual alert</p>
         <div className="grid gap-2 sm:grid-cols-2">
           <div><Label className="text-[10px]">Severity</Label><Select value={severity} onValueChange={(value) => setSeverity(value as "block" | "ack" | "info")}><SelectTrigger className="h-8 rounded-sm text-[11px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="block">Block</SelectItem><SelectItem value="ack">Acknowledgement</SelectItem><SelectItem value="info">Informational</SelectItem></SelectContent></Select></div>
           <div><Label htmlFor={`alert-expiry-${carrierId}`} className="text-[10px]">Optional expiry</Label><Input id={`alert-expiry-${carrierId}`} type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} className="h-8 rounded-sm text-[11px]" /></div>
@@ -152,7 +153,7 @@ function CarrierAlerts({ carrierId, canManage }: { carrierId: number; canManage:
         <div><Label htmlFor={`alert-title-${carrierId}`} className="text-[10px]">Title</Label><Input id={`alert-title-${carrierId}`} value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required className="h-8 rounded-sm text-[11px]" placeholder="e.g. AR hold" /></div>
         <div><Label htmlFor={`alert-message-${carrierId}`} className="text-[10px]">Message</Label><Textarea id={`alert-message-${carrierId}`} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} required rows={3} className="rounded-sm text-[11px]" placeholder="Explain the risk and any required action." /></div>
         <ProfileActionButton type="submit" size="sm" disabled={addAlert.isPending || !title.trim() || !message.trim()}><Plus className="mr-1 h-3.5 w-3.5" />Add alert</ProfileActionButton>
-      </form> : <p className="border-t border-[#d4dcde] pt-3 text-[10px] text-[#718187]">Only managers and administrators can add or deactivate alerts.</p>}
+      </form> : <p className="border-t border-[var(--ff-backoffice-line)] pt-3 text-[10px] text-[var(--ff-backoffice-muted)]">Only managers and administrators can add or deactivate alerts.</p>}
     </div>
   </ProfileSection>;
 }
@@ -286,18 +287,18 @@ export default function ClientDetail() {
     ? <DocumentList docs={clientDocs} categories={categories} onUpload={uploadDocument} onDownload={downloadDocument} neuStyle />
     : <EmptyState label="Carrier documents are restricted to managers and administrators" />;
 
-  return <div className="flex h-full min-h-0 bg-[#e0e0e0] text-[#354548]">
+  return <CarrierProfileSurface className="flex h-full min-h-0">
     <Sidebar />
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TopNav title="Carrier profile" subtitle="Operations workspace · complete record" group="Operations" neu />
-      <NeuPageShell className="custom-scrollbar !min-h-0 flex-1">
+      <NeuPageShell className="custom-scrollbar !min-h-0 flex-1 !bg-[var(--ff-backoffice-bg)] !text-[var(--ff-backoffice-ink)]">
         <div className="mx-auto max-w-[1580px] space-y-5 p-4 md:p-6">
-          <NeuCard className="flex flex-wrap items-center justify-between gap-4 p-4 md:p-5">
-            <div className="flex min-w-0 items-center gap-3"><NeuButton onClick={() => navigate("/clients")} className="min-h-10 px-3 text-xs"><ArrowLeft className="h-4 w-4" />Back</NeuButton><div className="h-8 w-px bg-[#c5c5c5]" /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold tracking-tight text-[#354548] md:text-2xl">{client.name}</h1><StatusBadge status={client.status} /></div><p className="mt-1 text-xs text-[#718187]">MC {client.mcNumber || "Not recorded"} · DOT {dotNumber || "Not recorded"} · created {date(client.createdAt)}</p><p className="mt-1 text-sm text-[#526164]">{client.email || "No email recorded"}{client.phone ? ` · ${client.phone}` : ""}</p></div></div>
+          <NeuCard className="flex flex-wrap items-center justify-between gap-4 border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none p-4 md:p-5">
+             <div className="flex min-w-0 items-center gap-3"><NeuButton onClick={() => navigate("/clients")} className="min-h-10 px-3 text-xs"><ArrowLeft className="h-4 w-4" />Back</NeuButton><div className="h-8 w-px bg-[var(--ff-backoffice-line-strong)]" /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-semibold tracking-tight text-[var(--ff-backoffice-ink)] md:text-2xl">{client.name}</h1><StatusBadge status={client.status} /></div><p className="mt-1 text-xs text-[var(--ff-backoffice-muted)]">MC {client.mcNumber || "Not recorded"} · DOT {dotNumber || "Not recorded"} · created {date(client.createdAt)}</p><p className="mt-1 text-sm text-[var(--ff-backoffice-copy)]">{client.email || "No email recorded"}{client.phone ? ` · ${client.phone}` : ""}</p></div></div>
             <div className="flex flex-wrap gap-1.5">
               <NeuButton onClick={() => navigate(`/carriers/${clientId}/edit`)} className="min-h-10 px-3 text-xs"><Edit2 className="h-4 w-4" />Edit carrier</NeuButton>
-               <div className="flex items-center gap-2 border border-[#c5d0d1] bg-white px-2 py-1">
-                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#718187]">Assigned Processor</span>
+               <div className="flex items-center gap-2 border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-2 py-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--ff-backoffice-muted)]">Assigned Processor</span>
                  <div className="min-w-[170px]"><ProcessorAssignment record={client} endpoint={`/api/clients/${clientId}/assign`} queryKey={["/api/clients", clientId]} compact /></div>
                </div>
               <NeuButton onClick={() => toast({ title: "UCC review is not available", description: "No review mutation is configured for this workspace." })} className="min-h-9 px-3 text-xs"><ShieldCheck className="h-3.5 w-3.5" />Review UCC</NeuButton>
@@ -319,20 +320,20 @@ export default function ClientDetail() {
           </NeuCard>
           <CarrierFinancialOverview carrierId={clientId} />
           <NeuTabs value={profileTab} onValueChange={setProfileTab} className="carrier-neu-tabs">
-            <NeuTabList>
-              <NeuTab value="profile">Profile</NeuTab>
-              <NeuTab value="notes">Notes</NeuTab>
-              <NeuTab value="communications">Communications</NeuTab>
-              {canUseCarrierChat && <NeuTab value="messages">Messages</NeuTab>}
+            <NeuTabList className="border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !shadow-none">
+              <NeuTab value="profile" className="!bg-[var(--ff-backoffice-panel-raised)]">Profile</NeuTab>
+              <NeuTab value="notes" className="!bg-[var(--ff-backoffice-panel-raised)]">Notes</NeuTab>
+              <NeuTab value="communications" className="!bg-[var(--ff-backoffice-panel-raised)]">Communications</NeuTab>
+              {canUseCarrierChat && <NeuTab value="messages" className="!bg-[var(--ff-backoffice-panel-raised)]">Messages</NeuTab>}
             </NeuTabList>
-            <NeuTabPanel value="profile" unmountInactive>
-           <div className="grid items-start gap-3 xl:grid-cols-2">
+            <NeuTabPanel value="profile" unmountInactive className="border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-bg)] !text-[var(--ff-backoffice-ink)] !shadow-none">
+           <CarrierProfileColumns>
             <div className="space-y-3">
               <ProfileSection title={owners.length === 1 ? "Owner" : "Owners"} eyebrow="Identity & contact">
                 {owners.length ? (
                   <div className="space-y-3">
                     {owners.map((owner: any, index: number) => (
-                      <div key={owner.id || `${owner.email || "owner"}-${index}`} className={cn("grid gap-x-5 sm:grid-cols-2", index > 0 && "border-t border-[#d4dcde] pt-3")}>
+                      <div key={owner.id || `${owner.email || "owner"}-${index}`} className={cn("grid gap-x-5 sm:grid-cols-2", index > 0 && "border-t border-[var(--ff-backoffice-line)] pt-3")}>
                         <ProfileField label={`Owner ${index + 1} name`} value={[owner.firstName, owner.middleName, owner.lastName].filter(Boolean).join(" ")} />
                         <ProfileField label="Date of birth" value={owner.dob ? date(owner.dob) : undefined} />
                         <ProfileField label="Mobile" value={owner.mobileNumber || owner.phone} />
@@ -349,7 +350,7 @@ export default function ClientDetail() {
               <ProfileSection title="Administrative"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="UCC reviewed by / date" value={[onboarding.ucc1IniReviewBy, onboarding.ucc1IniReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="COI reviewed by / date" value={[onboarding.coiReviewBy, onboarding.coiReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Corporation reviewed by / date" value={[onboarding.corpReviewBy, onboarding.corpReviewDate].filter(Boolean).join(" · ")} /><ProfileField label="Rating reviewed by / date" value={[onboarding.authorityReviewBy, onboarding.authorityReviewDate].filter(Boolean).join(" · ")} /></div></ProfileSection>
               <ProfileSection title="Miscellaneous"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Language" value={client.language || onboarding.language} /><ProfileField label="Dispatch" value={onboarding.dispatch} /><ProfileField label="Text notifications" value={pretty(onboarding.smsAlert)} /><ProfileField label="Email notifications" value={pretty(onboarding.emailAlert)} /><ProfileField label="Admin" value={onboarding.referralAdmin} /><ProfileField label="Reserves" value={money(onboarding.reserves || client.reserves)} /></div></ProfileSection>
               <ProfileSection title="Notification email addresses" action={<ProfileActionButton onClick={() => openList("email")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Email", "Actions"]} rows={((onboarding.notificationEmails || onboarding.emailAddresses || []) as any[]).map((email, i) => [email, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("email", email, i)} aria-label="Edit email"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => deleteList("email", i)} aria-label="Delete email"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No notification email addresses are recorded" /></ProfileSection>
-              <ProfileSection title="Staff access" eyebrow="Company-bound onboarding"><AccessManager role="carrier" companyId={clientId} companyName={client.name} /></ProfileSection>
+              <ProfileSection title="Staff access" eyebrow="Company-bound onboarding"><AccessManager appearance="carrier-profile" role="carrier" companyId={clientId} companyName={client.name} /></ProfileSection>
               <ProfileSection title="Notification phone numbers" action={<ProfileActionButton onClick={() => openList("phone")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Phone", "Actions"]} rows={((onboarding.notificationPhones || onboarding.phoneNumbers || []) as any[]).map((phone, i) => [phone, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("phone", phone, i)} aria-label="Edit phone"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => deleteList("phone", i)} aria-label="Delete phone"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No notification phone numbers are recorded" /></ProfileSection>
               <ProfileSection title="Trucks" action={<ProfileActionButton onClick={() => openList("truck")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Unit", "Vehicle", "Plate", "Status", "Actions"]} rows={trucks.map((truck: any) => [truck.truckNumber, [truck.year, truck.make, truck.model].filter(Boolean).join(" "), `${truck.licensePlate || ""} ${truck.state || ""}`, truck.status, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("truck", truck)} aria-label="Edit truck"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => window.confirm("Delete this truck?") && deleteTruck.mutate(truck.id)} aria-label="Delete truck"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No carrier-linked trucks are recorded" /></ProfileSection>
               <ProfileSection title="Rules" action={<ProfileActionButton onClick={() => openList("rule")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Rule", "Actions"]} rows={(Array.isArray(onboarding.rules) ? onboarding.rules : Object.entries(onboarding.rules || {}).map(([key, value]) => `${key}: ${value}`)).map((rule: any, i: number) => [rule, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("rule", rule, i)} aria-label="Edit rule"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => deleteList("rule", i)} aria-label="Delete rule"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No carrier-specific rules are recorded" /></ProfileSection>
@@ -367,7 +368,7 @@ export default function ClientDetail() {
               <ProfileSection title="Cargo type" eyebrow="Default for new invoices">
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 text-[11px]">
-                    <span className="font-bold uppercase tracking-wider text-[#718187]">Current</span>
+                    <span className="font-bold uppercase tracking-wider text-[var(--ff-backoffice-muted)]">Current</span>
                     <LoadTypeBadge value={client.cargoType} neuStyle />
                   </div>
                   <LoadTypeToggleGroup
@@ -376,7 +377,7 @@ export default function ClientDetail() {
                     onChange={(cargoType) => updateClient.mutate({ cargoType })}
                     neuStyle
                   />
-                  {!isManager && <p className="text-[10px] text-[#718187]">Only managers and administrators can change the carrier default.</p>}
+                  {!isManager && <p className="text-[10px] text-[var(--ff-backoffice-muted)]">Only managers and administrators can change the carrier default.</p>}
                   <div className="grid gap-x-5 sm:grid-cols-3">
                     <ProfileField label="Legacy dump flag" value={pretty(onboarding.dump || onboarding.dumpTruck)} />
                     <ProfileField label="Driver support" value={pretty(onboarding.driverSupport)} />
@@ -386,14 +387,14 @@ export default function ClientDetail() {
               </ProfileSection>
               <ProfileSection title="Other info"><div className="grid gap-x-5 sm:grid-cols-2"><ProfileField label="Since" value={date(onboarding.since)} /><ProfileField label="Referral" value={onboarding.referral} /><ProfileField label="Last invoice" value={date([...clientInvoices].sort((a, b) => new Date(b.invoiceDate || b.createdAt).getTime() - new Date(a.invoiceDate || a.createdAt).getTime())[0]?.invoiceDate)} /><ProfileField label="Date created" value={date(client.createdAt)} /></div></ProfileSection>
               <ProfileSection title="To do list" action={<ProfileActionButton onClick={() => openList("task")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Item", "Status"]} rows={(carrierTasks.length ? carrierTasks.filter((task: any) => task.status !== "completed") : (onboarding.toDo || onboarding.todo || [])).map((task: any) => [task.title || task.name, task.status])} empty="No open carrier to-do items are recorded" /></ProfileSection>
-              <ProfileSection title="Dispatcher"><div className="flex items-center gap-3 border border-[#d0d9dc] bg-[#fbfcfb] p-3"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d9edf0] text-[#087d8d]"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="text-[12px] font-bold">{carrierDispatcher ? [carrierDispatcher.firstName, carrierDispatcher.lastName].filter(Boolean).join(" ") : onboarding.dispatcherName || "No dispatcher linked"}</p><p className="text-[10px] text-[#718187]">{carrierDispatcher?.phone || onboarding.dispatcherPhone || "Phone not recorded"} · {carrierDispatcher?.email || onboarding.dispatcherEmail || "Email not recorded"}</p></div><span className="text-[10px] text-[#9aa7ab]">{carrierDispatcher?.status || (onboarding.dispatcherName ? onboarding.dispatcherStatus || "Linked" : "Unavailable")}</span></div></ProfileSection>
+              <ProfileSection title="Dispatcher"><div className="flex items-center gap-3 rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]"><UserRound className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="text-[12px] font-bold">{carrierDispatcher ? [carrierDispatcher.firstName, carrierDispatcher.lastName].filter(Boolean).join(" ") : onboarding.dispatcherName || "No dispatcher linked"}</p><p className="text-[10px] text-[var(--ff-backoffice-muted)]">{carrierDispatcher?.phone || onboarding.dispatcherPhone || "Phone not recorded"} · {carrierDispatcher?.email || onboarding.dispatcherEmail || "Email not recorded"}</p></div><span className="text-[10px] text-[var(--ff-backoffice-muted)]">{carrierDispatcher?.status || (onboarding.dispatcherName ? onboarding.dispatcherStatus || "Linked" : "Unavailable")}</span></div></ProfileSection>
               <ProfileSection title="Bank accounts" eyebrow="Secure Vault" action={isManager ? <ProfileActionButton onClick={() => openBank()} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton> : undefined}>
                 {isManager ? (
                   <>
                   <SafePaginatedTable>
-                    <table className="w-full min-w-[600px] text-left text-[10px]">
-                      <thead className="bg-[#f0f4f3] uppercase tracking-wider text-[#63767d]"><tr>{["For", "Account name", "Financial institution", "Routing", "Account", "Type", "Actions"].map((heading) => <th key={heading} className="px-2 py-2 font-bold">{heading}</th>)}</tr></thead>
-                      <tbody>{bankAccounts.map((account: any) => <tr key={account.id} className="border-t border-[#c8c8c8]"><td className="px-2 py-2">{account.paymentType || "Not recorded"}</td><td className="px-2 py-2 font-semibold">{account.nickname || "Operating account"}</td><td className="px-2 py-2">{account.bankName || "Not recorded"}</td><td className="px-2 py-2">•••••••••</td><td className="px-2 py-2">{revealed[account.id] || `•••• ${account.lastFour || "----"}`}</td><td className="px-2 py-2">{account.accountType || "Checking"}</td><td className="px-2 py-2"><div className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => revealBank(account.id)} title="Reveal for 30 seconds" aria-label="Reveal bank account"><Eye className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="sm" onClick={() => openBank(account)}>Edit</ProfileActionButton><ProfileActionButton variant="ghost" size="sm" onClick={() => window.confirm("Remove this bank account?") && deleteBank.mutate(account.id)}>Delete</ProfileActionButton></div></td></tr>)}</tbody>
+                    <table className="w-full min-w-[600px] text-left text-[10px] text-[var(--ff-backoffice-copy)]">
+                      <thead className="bg-[var(--ff-backoffice-panel-raised)] uppercase tracking-wider text-[var(--ff-backoffice-muted)]"><tr>{["For", "Account name", "Financial institution", "Routing", "Account", "Type", "Actions"].map((heading) => <th key={heading} className="px-2 py-2 font-bold">{heading}</th>)}</tr></thead>
+                      <tbody>{bankAccounts.map((account: any) => <tr key={account.id} className="border-t border-[var(--ff-backoffice-line)]"><td className="px-2 py-2">{account.paymentType || "Not recorded"}</td><td className="px-2 py-2 font-semibold">{account.nickname || "Operating account"}</td><td className="px-2 py-2">{account.bankName || "Not recorded"}</td><td className="px-2 py-2">•••••••••</td><td className="px-2 py-2">{revealed[account.id] || `•••• ${account.lastFour || "----"}`}</td><td className="px-2 py-2">{account.accountType || "Checking"}</td><td className="px-2 py-2"><div className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => revealBank(account.id)} title="Reveal for 30 seconds" aria-label="Reveal bank account"><Eye className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="sm" onClick={() => openBank(account)}>Edit</ProfileActionButton><ProfileActionButton variant="ghost" size="sm" onClick={() => window.confirm("Remove this bank account?") && deleteBank.mutate(account.id)}>Delete</ProfileActionButton></div></td></tr>)}</tbody>
                     </table>
                   </SafePaginatedTable>
                   {!bankAccounts.length && <EmptyState label="No bank accounts are stored in the secure Vault" />}
@@ -402,37 +403,37 @@ export default function ClientDetail() {
               </ProfileSection>
               <ProfileSection title="Monitors" action={<ProfileActionButton onClick={() => openList("monitor")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}><MiniTable columns={["Name", "Phone", "Email", "Status", "Actions"]} rows={((onboarding.monitors || []) as any[]).map((monitor, i) => [monitor.name, monitor.phone, monitor.email, monitor.status, <span className="flex gap-1"><ProfileActionButton variant="ghost" size="icon" onClick={() => openList("monitor", monitor, i)} aria-label="Edit monitor"><Pencil className="h-3 w-3" /></ProfileActionButton><ProfileActionButton variant="ghost" size="icon" onClick={() => deleteList("monitor", i)} aria-label="Delete monitor"><Trash2 className="h-3 w-3 text-[#a33131]" /></ProfileActionButton></span>])} empty="No monitors are recorded" /></ProfileSection>
                <DriverSection carrierId={clientId} canEdit={isManager} legacyDriver={{ name: onboarding.driverName, phone: onboarding.driverPhone, email: onboarding.driverEmail }} />
-              <ProfileSection title="Messages" action={<ProfileActionButton onClick={() => openList("message")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}>{(onboarding.messages || []).length ? <div className="space-y-2">{onboarding.messages.map((message: any, i: number) => <div key={i} className="border border-[#d0d9dc] p-2 text-[11px]"><div className="flex justify-between gap-3"><b>{message.author}</b><span className="shrink-0 text-[#718187]">{dateTime(message.timestamp)}</span></div><p className="mt-1 whitespace-pre-wrap text-[11px]">{message.message}</p><ProfileActionButton variant="ghost" size="sm" onClick={() => deleteList("message", i)}>Delete message</ProfileActionButton></div>)}</div> : <EmptyState label="No internal messages are recorded" />}</ProfileSection>
+              <ProfileSection title="Messages" action={<ProfileActionButton onClick={() => openList("message")} variant="outline" size="sm"><Plus className="h-3 w-3" />Add</ProfileActionButton>}>{(onboarding.messages || []).length ? <div className="space-y-2">{onboarding.messages.map((message: any, i: number) => <div key={i} className="rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-2 text-[11px]"><div className="flex justify-between gap-3"><b>{message.author}</b><span className="shrink-0 text-[var(--ff-backoffice-muted)]">{dateTime(message.timestamp)}</span></div><p className="mt-1 whitespace-pre-wrap text-[11px]">{message.message}</p><ProfileActionButton variant="ghost" size="sm" onClick={() => deleteList("message", i)}>Delete message</ProfileActionButton></div>)}</div> : <EmptyState label="No internal messages are recorded" />}</ProfileSection>
               <ProfileSection title="RAP sheet">{docs(["RAP Sheet"])}</ProfileSection>
               <ProfileSection title="Preferred brokers"><MiniTable columns={["Broker", "Reference"]} rows={((onboarding.preferredBrokers || []) as any[]).map((broker) => [broker.name || broker, broker.mcNumber || "Onboarding"]) } empty="No preferred brokers are recorded" /></ProfileSection>
               <ProfileSection title="UCC">{docs(["UCC-1-UT Initial Financing Statement", "UCC-3-UT Continuation"])}</ProfileSection>
               <ProfileSection title="Other documents">{docs(["Other Documents", "Envelope", "Logo"])}</ProfileSection>
-              <ProfileSection title="Invoices" eyebrow="Funding activity" action={<ProfileActionButton onClick={() => setInvoiceOpen(true)} size="sm"><Plus className="h-3 w-3" />Create invoice</ProfileActionButton>}><MiniTable columns={["Invoice", "Date", "Amount", "Status"]} rows={clientInvoices.map((invoice) => [<StaffLink key={invoice.id} className="font-semibold text-[#168d98] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</StaffLink>, date(invoice.invoiceDate || invoice.createdAt), money(invoice.amount), <NeuBadge key={`status-${invoice.id}`} tone={["paid", "settled"].includes(invoice.status) ? "success" : ["rejected", "void"].includes(invoice.status) ? "warning" : "accent"}>{invoice.status}</NeuBadge>])} empty="No invoices are recorded for this carrier" /></ProfileSection>
-              <ProfileSection title="Aging report" className="scroll-mt-4" ><div id="aging-report" className="space-y-3"><p className="text-[11px] text-[#718187]">Download open funded invoices in the carrier aging format.</p><AgingPdfDownload carrierId={clientId} minDays={agingDays} onMinDaysChange={setAgingDays} compact /></div></ProfileSection>
+              <ProfileSection title="Invoices" eyebrow="Funding activity" action={<ProfileActionButton onClick={() => setInvoiceOpen(true)} size="sm"><Plus className="h-3 w-3" />Create invoice</ProfileActionButton>}><MiniTable columns={["Invoice", "Date", "Amount", "Status"]} rows={clientInvoices.map((invoice) => [<StaffLink key={invoice.id} className="font-semibold text-[var(--ff-backoffice-cyan)] hover:underline" href={`/invoices/${invoice.id}`}>{invoice.invoiceNumber}</StaffLink>, date(invoice.invoiceDate || invoice.createdAt), money(invoice.amount), <NeuBadge key={`status-${invoice.id}`} tone={["paid", "settled"].includes(invoice.status) ? "success" : ["rejected", "void"].includes(invoice.status) ? "warning" : "accent"}>{invoice.status}</NeuBadge>])} empty="No invoices are recorded for this carrier" /></ProfileSection>
+              <ProfileSection title="Aging report" className="scroll-mt-4" ><div id="aging-report" className="space-y-3"><p className="text-[11px] text-[var(--ff-backoffice-muted)]">Download open funded invoices in the carrier aging format.</p><AgingPdfDownload carrierId={clientId} minDays={agingDays} onMinDaysChange={setAgingDays} compact /></div></ProfileSection>
             </div>
-            </div>
+            </CarrierProfileColumns>
             </NeuTabPanel>
-            <NeuTabPanel value="notes" unmountInactive className="space-y-4">
+            <NeuTabPanel value="notes" unmountInactive className="space-y-4 border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-bg)] !text-[var(--ff-backoffice-ink)] !shadow-none">
               {client.notes && <ProfileSection title="Legacy profile note" eyebrow="Read-only · preserved from the carrier record"><p className="whitespace-pre-wrap text-[12px] leading-5">{client.notes}</p></ProfileSection>}
               <EntityNotes key={`carrier:${clientId}`} entityType="carrier" entityId={clientId} />
             </NeuTabPanel>
-            <NeuTabPanel value="communications" unmountInactive className="space-y-3">
-               {hasPermission("client_email") && <div className="flex flex-wrap items-center justify-between gap-3 border border-[#b7c6c1] bg-[#eaf1ee] px-3 py-3">
-                 <div><p className="text-xs font-bold text-[#304a52]">Send a message to {client.name}</p><p className="mt-0.5 text-[10px] text-[#687b78]">{client.email || "No email address recorded on this profile"}</p></div>
+            <NeuTabPanel value="communications" unmountInactive className="space-y-3 border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-bg)] !text-[var(--ff-backoffice-ink)] !shadow-none">
+               {hasPermission("client_email") && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-3 py-3">
+                 <div><p className="text-xs font-bold text-[var(--ff-backoffice-ink)]">Send a message to {client.name}</p><p className="mt-0.5 text-[10px] text-[var(--ff-backoffice-muted)]">{client.email || "No email address recorded on this profile"}</p></div>
                  <NeuButton onClick={() => setClientEmailOpen(true)} className="min-h-9 px-3 text-xs"><Mail className="h-3.5 w-3.5" />Email Client</NeuButton>
                </div>}
-               <ClientEmailLog clientId={clientId} />
+                <ClientEmailLog clientId={clientId} />
             </NeuTabPanel>
-            {canUseCarrierChat && <NeuTabPanel value="messages" unmountInactive className="min-h-[520px]">
-               <CarrierChatThread carrierId={clientId} carrierName={client.name} mcNumber={client.mcNumber} />
+            {canUseCarrierChat && <NeuTabPanel value="messages" unmountInactive className="min-h-[520px] border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-bg)] !text-[var(--ff-backoffice-ink)] !shadow-none">
+               <CarrierChatThread carrierId={clientId} carrierName={client.name} mcNumber={client.mcNumber} neu />
             </NeuTabPanel>}
           </NeuTabs>
           </div>
       </NeuPageShell>
     </div>
-    <Dialog open={bankOpen} onOpenChange={setBankOpen}><DialogContent className="rounded-sm"><DialogHeader><DialogTitle>{editingBank ? "Edit bank account" : "Add bank account to Vault"}</DialogTitle><DialogDescription>Account and routing numbers are encrypted before storage.</DialogDescription></DialogHeader><div className="grid gap-3 sm:grid-cols-2"><div><Label>Bank name</Label><Input value={bank.bankName} onChange={(e) => setBank({ ...bank, bankName: e.target.value })} /></div><div><Label>Nickname</Label><Input value={bank.nickname} onChange={(e) => setBank({ ...bank, nickname: e.target.value })} /></div><div><Label>Payment type</Label><Select value={bank.paymentType} onValueChange={(value) => setBank({ ...bank, paymentType: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{bank.paymentType === "not_recorded" && <SelectItem value="not_recorded" disabled>Not recorded — choose one</SelectItem>}<SelectItem value="ACH">ACH</SelectItem><SelectItem value="Wire">Wire</SelectItem></SelectContent></Select></div><div><Label>Account type</Label><Select value={bank.accountType} onValueChange={(value) => setBank({ ...bank, accountType: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="checking">Checking</SelectItem><SelectItem value="savings">Savings</SelectItem></SelectContent></Select></div><div><Label>Routing number</Label><div className="relative"><Input className="pr-8" type={showRouting ? "text" : "password"} value={bank.routingNumber} onChange={(e) => setBank({ ...bank, routingNumber: e.target.value.replace(/\D/g, "").slice(0, 9) })} /><Button type="button" variant="ghost" size="icon" onClick={() => setShowRouting(!showRouting)} className="absolute right-0 top-0 h-9 w-8">{showRouting ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></div></div><div><Label>Account number</Label><div className="relative"><Input className="pr-8" type={showAccount ? "text" : "password"} value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value.replace(/\D/g, "") })} /><Button type="button" variant="ghost" size="icon" onClick={() => setShowAccount(!showAccount)} className="absolute right-0 top-0 h-9 w-8">{showAccount ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></div></div></div><DialogFooter><Button variant="outline" onClick={() => setBankOpen(false)}>Cancel</Button><Button onClick={() => saveBank.mutate()} disabled={saveBank.isPending || !bank.bankName || bank.paymentType === "not_recorded" || bank.routingNumber.length !== 9 || !bank.accountNumber}>Save to Vault</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={bankOpen} onOpenChange={setBankOpen}><DialogContent className="carrier-profile-dialog rounded-sm !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none"><DialogHeader><DialogTitle>{editingBank ? "Edit bank account" : "Add bank account to Vault"}</DialogTitle><DialogDescription>Account and routing numbers are encrypted before storage.</DialogDescription></DialogHeader><div className="grid gap-3 sm:grid-cols-2"><div><Label>Bank name</Label><Input value={bank.bankName} onChange={(e) => setBank({ ...bank, bankName: e.target.value })} /></div><div><Label>Nickname</Label><Input value={bank.nickname} onChange={(e) => setBank({ ...bank, nickname: e.target.value })} /></div><div><Label>Payment type</Label><Select value={bank.paymentType} onValueChange={(value) => setBank({ ...bank, paymentType: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{bank.paymentType === "not_recorded" && <SelectItem value="not_recorded" disabled>Not recorded — choose one</SelectItem>}<SelectItem value="ACH">ACH</SelectItem><SelectItem value="Wire">Wire</SelectItem></SelectContent></Select></div><div><Label>Account type</Label><Select value={bank.accountType} onValueChange={(value) => setBank({ ...bank, accountType: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="checking">Checking</SelectItem><SelectItem value="savings">Savings</SelectItem></SelectContent></Select></div><div><Label>Routing number</Label><div className="relative"><Input className="pr-8" type={showRouting ? "text" : "password"} value={bank.routingNumber} onChange={(e) => setBank({ ...bank, routingNumber: e.target.value.replace(/\D/g, "").slice(0, 9) })} /><Button type="button" variant="ghost" size="icon" onClick={() => setShowRouting(!showRouting)} className="absolute right-0 top-0 h-9 w-8">{showRouting ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></div></div><div><Label>Account number</Label><div className="relative"><Input className="pr-8" type={showAccount ? "text" : "password"} value={bank.accountNumber} onChange={(e) => setBank({ ...bank, accountNumber: e.target.value.replace(/\D/g, "") })} /><Button type="button" variant="ghost" size="icon" onClick={() => setShowAccount(!showAccount)} className="absolute right-0 top-0 h-9 w-8">{showAccount ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}</Button></div></div></div><DialogFooter><Button variant="outline" onClick={() => setBankOpen(false)}>Cancel</Button><Button onClick={() => saveBank.mutate()} disabled={saveBank.isPending || !bank.bankName || bank.paymentType === "not_recorded" || bank.routingNumber.length !== 9 || !bank.accountNumber}>Save to Vault</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!listDialog} onOpenChange={(open) => !open && setListDialog(null)}>
-      <DialogContent className="max-w-xl rounded-sm">
+      <DialogContent className="carrier-profile-dialog max-w-xl rounded-sm !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none">
         <DialogHeader><DialogTitle>{listEditing ? "Edit" : "Add"} {listDialog === "email" ? "notification email" : listDialog === "phone" ? "notification phone" : listDialog === "rule" ? "rule" : listDialog === "monitor" ? "monitor" : listDialog === "message" ? "message" : listDialog === "truck" ? "truck" : "task"}</DialogTitle><DialogDescription>Changes are saved to this carrier record.</DialogDescription></DialogHeader>
         {(listDialog === "email" || listDialog === "phone") && <div><Label>{listDialog === "email" ? "Email address" : "Phone number"}</Label><Input type={listDialog === "email" ? "email" : "tel"} value={typeof listForm === "string" ? listForm : listForm.value || ""} onChange={(e) => setListForm(e.target.value)} /></div>}
         {listDialog === "rule" && <div><Label>Rule description</Label><Textarea value={typeof listForm === "string" ? listForm : listForm.value || ""} onChange={(e) => setListForm(e.target.value)} /></div>}
@@ -449,5 +450,5 @@ export default function ClientDetail() {
     </Dialog>
     <InvoiceModal isOpen={invoiceOpen} onClose={() => setInvoiceOpen(false)} initialClient={client} onCreated={() => qc.invalidateQueries({ queryKey: ["/api/invoices"] })} />
     <ClientEmailComposer open={clientEmailOpen} onOpenChange={setClientEmailOpen} initialClient={{ id: clientId, name: client.name, email: client.email || null }} />
-  </div>;
+  </CarrierProfileSurface>;
 }

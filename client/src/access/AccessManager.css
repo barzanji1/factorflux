@@ -62,3 +62,123 @@
   .ff-access__picker-row { grid-template-columns: 1fr; }
   .ff-access__invite-form { align-items: stretch; flex-direction: column; }
 }
+
+/* Opt-in Carrier Profile skin. The default AccessManager presentation above
+   remains unchanged for all other consumers. */
+.ff-access.ff-access--carrier-profile {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-copy);
+  background: var(--ff-backoffice-panel);
+  box-shadow: none;
+}
+.ff-access--carrier-profile .ff-access__heading-icon {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-cyan);
+  background: var(--ff-backoffice-cyan-soft);
+}
+.ff-access--carrier-profile .ff-access__kicker,
+.ff-access--carrier-profile .ff-access__heading-copy > p:last-child,
+.ff-access--carrier-profile .ff-access__select-field,
+.ff-access--carrier-profile .ff-access__picker-hint,
+.ff-access--carrier-profile .ff-access__bound small,
+.ff-access--carrier-profile .ff-access__section-head span,
+.ff-access--carrier-profile .ff-access__pager,
+.ff-access--carrier-profile .ff-access__footnote {
+  color: var(--ff-backoffice-muted);
+}
+.ff-access--carrier-profile .ff-access__heading h2,
+.ff-access--carrier-profile .ff-access__bound strong,
+.ff-access--carrier-profile .ff-access__section-head h3 {
+  color: var(--ff-backoffice-ink);
+}
+.ff-access--carrier-profile .ff-access__toggle,
+.ff-access--carrier-profile .ff-access__invite-form button {
+  border-color: var(--ff-backoffice-cyan);
+  color: var(--ff-backoffice-rail);
+  background: var(--ff-backoffice-cyan);
+}
+.ff-access--carrier-profile .ff-access__toggle:hover,
+.ff-access--carrier-profile .ff-access__invite-form button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ff-backoffice-cyan) 82%, var(--ff-backoffice-ink));
+}
+.ff-access--carrier-profile .ff-access__picker-row,
+.ff-access--carrier-profile .ff-access__bound,
+.ff-access--carrier-profile .ff-access__invite-form,
+.ff-access--carrier-profile .ff-access__section-head,
+.ff-access--carrier-profile .ff-access__footnote {
+  border-color: var(--ff-backoffice-line);
+}
+.ff-access--carrier-profile .ff-access__select-field input,
+.ff-access--carrier-profile .ff-access__select-field select,
+.ff-access--carrier-profile .ff-access__invite-form input {
+  border-color: var(--ff-backoffice-line-strong);
+  outline-color: var(--ff-backoffice-cyan);
+  color: var(--ff-backoffice-ink);
+  background: var(--ff-control-field, var(--ff-backoffice-panel-raised));
+}
+.ff-access--carrier-profile .ff-access__select-field input:focus,
+.ff-access--carrier-profile .ff-access__select-field select:focus,
+.ff-access--carrier-profile .ff-access__invite-form input:focus {
+  border-color: var(--ff-backoffice-cyan);
+  box-shadow: 0 0 0 2px var(--ff-backoffice-cyan-soft);
+}
+.ff-access--carrier-profile .ff-access__company-results,
+.ff-access--carrier-profile .ff-access__empty,
+.ff-access--carrier-profile .ff-access__table-wrap {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-copy);
+  background: var(--ff-backoffice-panel-raised);
+  box-shadow: none;
+}
+.ff-access--carrier-profile .ff-access__company-results button,
+.ff-access--carrier-profile .ff-access__actions button,
+.ff-access--carrier-profile .ff-access__deactivate,
+.ff-access--carrier-profile .ff-access__section-head > button,
+.ff-access--carrier-profile .ff-access__pager button {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-copy);
+  background: var(--ff-backoffice-panel);
+}
+.ff-access--carrier-profile .ff-access__company-results button:hover,
+.ff-access--carrier-profile .ff-access__section-head > button:hover,
+.ff-access--carrier-profile .ff-access__pager button:hover {
+  color: var(--ff-backoffice-cyan);
+  background: var(--ff-backoffice-panel-hover);
+}
+.ff-access--carrier-profile .ff-access__selected-company,
+.ff-access--carrier-profile .ff-access__bound {
+  color: var(--ff-backoffice-cyan);
+}
+.ff-access--carrier-profile .ff-access__table-wrap { background: var(--ff-backoffice-panel); }
+.ff-access--carrier-profile th {
+  color: var(--ff-backoffice-muted);
+  background: var(--ff-backoffice-panel-raised);
+}
+.ff-access--carrier-profile td {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-copy);
+}
+.ff-access--carrier-profile .ff-access__status {
+  border-color: var(--ff-backoffice-line);
+  color: var(--ff-backoffice-muted);
+  background: var(--ff-backoffice-panel);
+}
+.ff-access--carrier-profile .ff-access__status--active {
+  border-color: color-mix(in srgb, var(--ff-backoffice-success) 42%, transparent);
+  color: var(--ff-backoffice-success);
+  background: color-mix(in srgb, var(--ff-backoffice-success) 12%, var(--ff-backoffice-panel));
+}
+.ff-access--carrier-profile .ff-access__feedback--error {
+  border-color: color-mix(in srgb, var(--ff-backoffice-danger) 40%, transparent);
+  color: var(--ff-backoffice-danger);
+  background: color-mix(in srgb, var(--ff-backoffice-danger) 12%, var(--ff-backoffice-panel));
+}
+.ff-access--carrier-profile .ff-access__feedback--success {
+  border-color: color-mix(in srgb, var(--ff-backoffice-success) 40%, transparent);
+  color: var(--ff-backoffice-success);
+  background: color-mix(in srgb, var(--ff-backoffice-success) 12%, var(--ff-backoffice-panel));
+}
+.ff-access--carrier-profile .ff-access__feedback button { color: inherit; }
+.ff-access--carrier-profile .ff-access__actions button:last-child,
+.ff-access--carrier-profile .ff-access__deactivate { color: var(--ff-backoffice-danger) !important; }
+.ff-access--carrier-profile .ff-access__skeleton i { background: var(--ff-backoffice-panel-raised); }

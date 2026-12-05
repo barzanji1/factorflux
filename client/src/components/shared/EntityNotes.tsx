@@ -6,6 +6,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { NeuButton, NeuCard } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { StaffName } from "@/components/staff/AgentPresence";
+import { useCarrierProfileTheme } from "@/components/carriers/carrier-profile-section";
 import "./entity-notes.css";
 
 export type EntityNoteType =
@@ -54,10 +55,11 @@ function relativeTime(value: string) {
 }
 
 export default function EntityNotes(props: EntityNotesProps) {
-  return <EntityNotesContent key={`${props.entityType}:${props.entityId}`} {...props} />;
+  const carrierProfile = useCarrierProfileTheme();
+  return <EntityNotesContent key={`${props.entityType}:${props.entityId}`} {...props} carrierProfile={carrierProfile} />;
 }
 
-function EntityNotesContent({ entityType, entityId, focusNoteId, onFocused }: EntityNotesProps) {
+function EntityNotesContent({ entityType, entityId, carrierProfile, focusNoteId, onFocused }: EntityNotesProps & { carrierProfile: boolean }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [adding, setAdding] = useState(false);
@@ -175,7 +177,7 @@ function EntityNotesContent({ entityType, entityId, focusNoteId, onFocused }: En
   const title = entityType === "followup" ? "Follow-up" : entityType[0].toUpperCase() + entityType.slice(1);
 
   return (
-    <section className="ff-entity-notes" data-ff-surface="card" id={`${entityType}-notes-${entityId}`} ref={sectionRef} tabIndex={-1} aria-labelledby={`entity-notes-title-${entityType}-${entityId}`}>
+    <section className={`ff-entity-notes${carrierProfile ? " ff-entity-notes--carrier-profile" : ""}`} data-ff-surface="card" id={`${entityType}-notes-${entityId}`} ref={sectionRef} tabIndex={-1} aria-labelledby={`entity-notes-title-${entityType}-${entityId}`}>
       <header className="ff-entity-notes__header">
         <div>
           <p className="ff-entity-notes__eyebrow">Shared context</p>

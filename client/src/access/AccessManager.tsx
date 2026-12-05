@@ -7,7 +7,7 @@ type AccessRole = "carrier" | "broker";
 type Invitation = { id: number; email: string; role: AccessRole; companyId: number; companyName: string; expiresAt: string; status: string; deliveryStatus: string };
 type Account = { id: number; email: string; displayName?: string; enabled: boolean; companyName: string; role: AccessRole };
 type Company = { id: number; name: string };
-type Props = { role?: AccessRole; companyId?: number; companyName?: string };
+type Props = { role?: AccessRole; companyId?: number; companyName?: string; appearance?: "default" | "carrier-profile" };
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { credentials: "include", ...init });
@@ -160,7 +160,7 @@ export default function AccessManager(props: Props) {
   };
 
   if (!auth.permissionsLoaded || !allowed) return null;
-  return <section className="ff-access">
+  return <section className={`ff-access${props.appearance === "carrier-profile" ? " ff-access--carrier-profile" : ""}`}>
     <div className="ff-access__heading">
       <div className="ff-access__heading-icon"><Users size={17} /></div>
       <div className="ff-access__heading-copy"><p className="ff-access__kicker">COMPANY ACCESS</p><h2>Customer invitations</h2><p>Invite authorized company representatives without changing financial controls.</p></div>

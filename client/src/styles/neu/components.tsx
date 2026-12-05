@@ -285,22 +285,26 @@ export const NeuTabPanel = forwardRef<HTMLDivElement, NeuTabPanelProps>(
 );
 NeuTabPanel.displayName = "NeuTabPanel";
 
-function NeuTableContent({ className, children, tableRef, ...props }: TableHTMLAttributes<HTMLTableElement> & { tableRef: Ref<HTMLTableElement> }) {
+function NeuTableContent({ className, children, tableRef, backofficeSurface, ...props }: TableHTMLAttributes<HTMLTableElement> & { tableRef: Ref<HTMLTableElement>; backofficeSurface?: boolean }) {
   const tableChildren = useSafePaginatedTableChildren(children);
   return (
     <>
-      <div className={cn("ff-institutional-neu-table-wrap overflow-x-auto rounded-2xl bg-[#e0e0e0]", neuTokenClasses.flat)} data-ff-surface="table">
-        <table ref={tableRef} className={cn("ff-institutional-neu-table w-full border-collapse text-left text-sm text-[#333333]", className)} data-ff-table-part="table" {...props}>{tableChildren}</table>
+      <div className={cn("ff-institutional-neu-table-wrap overflow-x-auto rounded-2xl bg-[#e0e0e0]", backofficeSurface && "!rounded-md !border !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !shadow-none", neuTokenClasses.flat)} data-ff-surface="table">
+        <table ref={tableRef} className={cn("ff-institutional-neu-table w-full border-collapse text-left text-sm text-[#333333]", backofficeSurface && "!bg-transparent !text-[var(--ff-backoffice-copy)]", className)} data-ff-table-part="table" {...props}>{tableChildren}</table>
       </div>
       <SafeTablePaginationControls />
     </>
   );
 }
 
-export const NeuTable = forwardRef<HTMLTableElement, TableHTMLAttributes<HTMLTableElement>>(
-  ({ className, children, ...props }, ref) => (
+export interface NeuTableProps extends TableHTMLAttributes<HTMLTableElement> {
+  backofficeSurface?: boolean;
+}
+
+export const NeuTable = forwardRef<HTMLTableElement, NeuTableProps>(
+  ({ className, children, backofficeSurface, ...props }, ref) => (
     <SafeTablePaginationProvider>
-      <NeuTableContent className={className} tableRef={ref} {...props}>{children}</NeuTableContent>
+      <NeuTableContent className={className} tableRef={ref} backofficeSurface={backofficeSurface} {...props}>{children}</NeuTableContent>
     </SafeTablePaginationProvider>
   ),
 );
@@ -373,18 +377,19 @@ export interface NeuStatCardProps extends Omit<NeuCardProps, "children"> {
   value: ReactNode;
   detail?: ReactNode;
   icon?: ReactNode;
+  backofficeSurface?: boolean;
 }
 
 export const NeuStatCard = forwardRef<HTMLDivElement, NeuStatCardProps>(
-  ({ label, value, detail, icon, className, ...props }, ref) => (
-    <NeuCard ref={ref} className={cn("flex min-h-40 flex-col justify-between p-5", className)} {...props}>
+  ({ label, value, detail, icon, className, backofficeSurface, ...props }, ref) => (
+    <NeuCard ref={ref} className={cn("flex min-h-40 flex-col justify-between p-5", backofficeSurface && "!border !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none", className)} {...props}>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-bold uppercase tracking-[0.13em] text-[#888888]">{label}</p>
-        {icon && <span className="text-[#27aab8]">{icon}</span>}
+        <p className={cn("text-xs font-bold uppercase tracking-[0.13em]", backofficeSurface ? "text-[var(--ff-backoffice-muted)]" : "text-[#888888]")}>{label}</p>
+        {icon && <span className={backofficeSurface ? "text-[var(--ff-backoffice-cyan)]" : "text-[#27aab8]"}>{icon}</span>}
       </div>
       <div>
-        <p className="mt-5 text-3xl font-semibold tracking-tight text-[#333333]">{value}</p>
-        {detail && <p className="mt-1 text-sm text-[#888888]">{detail}</p>}
+        <p className={cn("mt-5 text-3xl font-semibold tracking-tight", backofficeSurface ? "text-[var(--ff-backoffice-ink)]" : "text-[#333333]")}>{value}</p>
+        {detail && <p className={cn("mt-1 text-sm", backofficeSurface ? "text-[var(--ff-backoffice-muted)]" : "text-[#888888]")}>{detail}</p>}
       </div>
     </NeuCard>
   ),

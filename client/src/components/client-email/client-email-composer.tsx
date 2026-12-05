@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { NeuButton as Button, NeuInput as Input, NeuTextarea as Textarea } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { EmailTemplatePicker } from "@/components/client-email/email-template-picker";
+import { useCarrierProfileTheme } from "@/components/carriers/carrier-profile-section";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { personalizeEmail, type EmailTemplate } from "../../../../shared/email-templates";
@@ -35,6 +36,7 @@ export function ClientEmailComposer({
   onOpenChange: (open: boolean) => void;
   initialClient?: EmailClient;
 }) {
+  const carrierProfile = useCarrierProfileTheme();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -173,13 +175,13 @@ export function ClientEmailComposer({
     ? personalizeEmail(body, selectedClient.name)
     : "";
   return <Dialog open={open} onOpenChange={value => { if (!sendMutation.isPending) onOpenChange(value); }}>
-    <DialogContent className="email-neu-dialog max-h-[92dvh] max-w-2xl overflow-y-auto p-0">
-      <DialogHeader className="border-b border-[#b8c3bf] bg-[#d6e2de] px-5 py-4">
-        <DialogTitle className="flex items-center gap-2 text-base text-[#203a46]"><Mail className="h-4 w-4 text-[#087f8e]" />Email client</DialogTitle>
-        <DialogDescription className="text-xs text-[#596d70]">Send-only communication to the assigned client, with optional CC recipients.</DialogDescription>
+    <DialogContent className={`email-neu-dialog max-h-[92dvh] max-w-2xl overflow-y-auto p-0 ${carrierProfile ? "carrier-profile-dialog !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none" : ""}`}>
+      <DialogHeader className={`border-b px-5 py-4 ${carrierProfile ? "border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel-raised)]" : "border-[#b8c3bf] bg-[#d6e2de]"}`}>
+        <DialogTitle className={`flex items-center gap-2 text-base ${carrierProfile ? "text-[var(--ff-backoffice-ink)]" : "text-[#203a46]"}`}><Mail className={`h-4 w-4 ${carrierProfile ? "text-[var(--ff-backoffice-cyan)]" : "text-[#087f8e]"}`} />Email client</DialogTitle>
+        <DialogDescription className={`text-xs ${carrierProfile ? "text-[var(--ff-backoffice-muted)]" : "text-[#596d70]"}`}>Send-only communication to the assigned client, with optional CC recipients.</DialogDescription>
       </DialogHeader>
       <div className="space-y-4 px-5 py-4">
-        {initialClient ? <div className="space-y-1"><Label>Client</Label><div className="rounded-xl bg-[#e0e0e0] px-4 py-3 text-sm font-semibold text-[#344244] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{initialClient.name}</div></div>
+        {initialClient ? <div className="space-y-1"><Label>Client</Label><div className={`rounded-xl px-4 py-3 text-sm font-semibold ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-ink)]" : "bg-[#e0e0e0] text-[#344244] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]"}`}>{initialClient.name}</div></div>
           : <div className="space-y-1"><Label htmlFor="client-email-recipient">Client</Label>
             {clientsLoading ? <div className="h-11 animate-pulse rounded-xl bg-[#e0e0e0] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]" />
               : clientsError ? <NeuNotice severity="block" role="alert" className="flex items-center justify-between gap-3 text-xs"><span>Client list could not be loaded.</span><Button className="min-h-8 px-3 text-xs" onClick={() => void refetch()}>Retry</Button></NeuNotice>
@@ -200,12 +202,12 @@ export function ClientEmailComposer({
                     </div>}
                   </div>}
           </div>}
-        {selectedClient && <div className={`flex items-start gap-2 border p-2.5 text-xs ${isValidEmail(selectedClient.email) ? "border-[#b7cfca] bg-[#f1f7f4] text-[#345c54]" : "border-[#d6b076] bg-[#fff8e9] text-[#805f26]"}`}>
+        {selectedClient && <div className={`flex items-start gap-2 border p-2.5 text-xs ${carrierProfile ? isValidEmail(selectedClient.email) ? "border-[var(--ff-backoffice-success)] bg-[color-mix(in_srgb,var(--ff-backoffice-success)_10%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-success)]" : "border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-warning)]" : isValidEmail(selectedClient.email) ? "border-[#b7cfca] bg-[#f1f7f4] text-[#345c54]" : "border-[#d6b076] bg-[#fff8e9] text-[#805f26]"}`}>
           {isValidEmail(selectedClient.email) ? <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
           <span>{isValidEmail(selectedClient.email) ? <>To <strong>{selectedClient.email}</strong></> : <>No valid email is on this client profile. Sending is disabled; edit the client profile to add a valid email address.</>}</span>
         </div>}
-        <div className="space-y-1"><Label>From</Label><div className="break-all rounded-xl bg-[#e0e0e0] px-4 py-3 text-xs text-[#465b60] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]">{emailConfig?.from ?? (configError ? "Sender unavailable" : "Loading sender settings…")}</div></div>
-        <div className="space-y-1"><Label>Reply-to</Label><div className="break-all rounded-xl bg-[#e0e0e0] px-4 py-3 text-xs text-[#465b60] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]">{emailConfig?.replyTo ?? (configError ? "Reply-to unavailable" : "Loading sender settings…")}</div></div>
+        <div className="space-y-1"><Label>From</Label><div className={`break-all rounded-xl px-4 py-3 text-xs ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-copy)]" : "bg-[#e0e0e0] text-[#465b60] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"}`}>{emailConfig?.from ?? (configError ? "Sender unavailable" : "Loading sender settings…")}</div></div>
+        <div className="space-y-1"><Label>Reply-to</Label><div className={`break-all rounded-xl px-4 py-3 text-xs ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-copy)]" : "bg-[#e0e0e0] text-[#465b60] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"}`}>{emailConfig?.replyTo ?? (configError ? "Reply-to unavailable" : "Loading sender settings…")}</div></div>
          <div className="space-y-1">
            <Label htmlFor="client-email-cc">CC <span className="font-normal text-[#71817e]">(optional, up to 20)</span></Label>
             <Input id="client-email-cc" value={cc} disabled={sendMutation.isPending} onChange={(event) => changeCc(event.target.value)} className={`text-xs ${ccIsInvalid ? "focus-visible:ring-[#b75c50]" : ""}`} placeholder="name@example.com, another@example.com" aria-invalid={ccIsInvalid} aria-describedby="client-email-cc-help" />
@@ -218,18 +220,18 @@ export function ClientEmailComposer({
            </p>
          </div>
         {configError && <NeuNotice severity="block" role="alert" className="flex items-center justify-between gap-2 text-xs"><span>Sender settings could not be loaded. Sending is disabled.</span><Button variant="outline" size="sm" onClick={() => void refetchConfig()}>Retry</Button></NeuNotice>}
-        <div className="rounded-sm border border-[#d6b076] bg-[#fff8e9] px-3 py-2 text-[11px] leading-relaxed text-[#725927]">Replies are monitored outside this app. This is a send-only tool; there is no inbox reader here.</div>
+        <div className={`rounded-sm border px-3 py-2 text-[11px] leading-relaxed ${carrierProfile ? "border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-warning)]" : "border-[#d6b076] bg-[#fff8e9] text-[#725927]"}`}>Replies are monitored outside this app. This is a send-only tool; there is no inbox reader here.</div>
          <EmailTemplatePicker id="email-template" value={template} onChange={applyTemplate} disabled={sendMutation.isPending} />
-          <p className="border border-[#d6b076] bg-[#fff8e9] px-3 py-2 text-[11px] leading-relaxed text-[#725927]">Templates are starting text only. [Company] resolves to the selected client name; when unavailable, it falls back to “Valued Client.” Review observed closure dates and hours before sending.</p>
+           <p className={`border px-3 py-2 text-[11px] leading-relaxed ${carrierProfile ? "border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-warning)]" : "border-[#d6b076] bg-[#fff8e9] text-[#725927]"}`}>Templates are starting text only. [Company] resolves to the selected client name; when unavailable, it falls back to “Valued Client.” Review observed closure dates and hours before sending.</p>
           <div className="space-y-1"><Label htmlFor="client-email-subject">Subject</Label><Input id="client-email-subject" value={subject} maxLength={200} disabled={sendMutation.isPending} onChange={(event) => changeSubject(event.target.value)} className="text-xs" placeholder="A clear, specific subject" /></div>
           <div className="space-y-1"><Label htmlFor="client-email-body">Message</Label><Textarea id="client-email-body" value={body} maxLength={20000} disabled={sendMutation.isPending} rows={8} onChange={(event) => changeBody(event.target.value)} className="resize-y text-xs leading-relaxed" placeholder="Write your message…" /></div>
-         {selectedTemplate && selectedClient && <div className="border border-[#c6d0cd] bg-[#f4f7f5] p-2.5">
-           <p className="mb-1 text-[9px] font-bold uppercase tracking-wide text-[#657977]">Resolved [Company] preview · {selectedClient.name || "Valued Client"}</p>
-           <p className="whitespace-pre-wrap break-words text-[10px] leading-relaxed text-[#34494c]">{resolvedTemplateBody}</p>
+          {selectedTemplate && selectedClient && <div className={`border p-2.5 ${carrierProfile ? "border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)]" : "border-[#c6d0cd] bg-[#f4f7f5]"}`}>
+            <p className={`mb-1 text-[9px] font-bold uppercase tracking-wide ${carrierProfile ? "text-[var(--ff-backoffice-muted)]" : "text-[#657977]"}`}>Resolved [Company] preview · {selectedClient.name || "Valued Client"}</p>
+            <p className={`whitespace-pre-wrap break-words text-[10px] leading-relaxed ${carrierProfile ? "text-[var(--ff-backoffice-copy)]" : "text-[#34494c]"}`}>{resolvedTemplateBody}</p>
          </div>}
         {sendMutation.error && <NeuNotice severity="block" role="alert" className="text-xs"><strong>Draft retained.</strong> {(sendMutation.error as Error).message} Retry uses the same request ID while the client and message remain unchanged.</NeuNotice>}
       </div>
-      <DialogFooter className="border-t border-[#c5cfcc] bg-[#e1e8e5] px-5 py-3">
+      <DialogFooter className={`border-t px-5 py-3 ${carrierProfile ? "border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel-raised)]" : "border-[#c5cfcc] bg-[#e1e8e5]"}`}>
          <Button type="button" className="min-h-9 px-4 text-xs" disabled={sendMutation.isPending} onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button type="button" variant="accent" className="min-h-9 px-4 text-xs" disabled={!canSend} onClick={() => {
           if (sendGuard.current) return;

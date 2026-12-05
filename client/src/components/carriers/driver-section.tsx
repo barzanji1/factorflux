@@ -7,7 +7,7 @@ import { Button, Input, DialogContent } from "@/components/admin-neu/adapters";
 import { NeuBadge, NeuSelect } from "@/styles/neu/components";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { ProfileSection, EmptyState } from "./carrier-profile-section";
+import { ProfileSection, EmptyState, useCarrierProfileTheme } from "./carrier-profile-section";
 
 type Driver = {
   id: number;
@@ -49,7 +49,7 @@ function initials(driver: Pick<Driver, "firstName" | "lastName">) {
   return `${driver.firstName[0] || ""}${driver.lastName[0] || ""}`.toUpperCase() || "DR";
 }
 
-function Avatar({ driver, editable, onPhoto }: { driver: Driver; editable: boolean; onPhoto: (file: File) => void }) {
+function Avatar({ driver, editable, onPhoto, carrierProfile }: { driver: Driver; editable: boolean; onPhoto: (file: File) => void; carrierProfile: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="relative shrink-0">
@@ -59,7 +59,7 @@ function Avatar({ driver, editable, onPhoto }: { driver: Driver; editable: boole
         onClick={() => inputRef.current?.click()}
         variant="ghost"
         size="icon"
-        className="group relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-[#e0e0e0] p-0 text-sm font-bold text-[#168d99] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1] disabled:cursor-default"
+        className={`group relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-full p-0 text-sm font-bold disabled:cursor-default ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] text-[var(--ff-backoffice-cyan)]" : "bg-[#e0e0e0] text-[#168d99] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"}`}
         aria-label={editable ? `Upload photo for ${driver.firstName} ${driver.lastName}` : `${driver.firstName} ${driver.lastName}`}
       >
         {driver.photoUrl ? <img src={driver.photoUrl} alt="" className="h-full w-full object-cover" /> : initials(driver)}
@@ -75,6 +75,7 @@ function Avatar({ driver, editable, onPhoto }: { driver: Driver; editable: boole
 }
 
 export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId: number; canEdit: boolean; legacyDriver?: { name?: string; phone?: string; email?: string } }) {
+  const carrierProfile = useCarrierProfileTheme();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -176,13 +177,13 @@ export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId:
 
   return (
     <>
-      <ProfileSection title="Drivers" action={canEdit ? <Button onClick={() => openDriver()} variant="outline" size="sm" className="h-8 gap-1 text-[10px]"><Plus className="h-3 w-3" />Add driver</Button> : undefined}>
-        {isLoading ? <div className="h-20 animate-pulse border border-[#d0d9dc] bg-[#eef3f1]" />
-          : isError ? <EmptyState label="Drivers could not be loaded" actionLabel="Retry" onAction={() => refetch()} />
+      <ProfileSection title="Drivers" neuStyle={carrierProfile} action={canEdit ? <Button onClick={() => openDriver()} variant="outline" size="sm" className="h-8 gap-1 text-[10px]"><Plus className="h-3 w-3" />Add driver</Button> : undefined}>
+        {isLoading ? <div className={carrierProfile ? "h-20 animate-pulse rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)]" : "h-20 animate-pulse border border-[#d0d9dc] bg-[#eef3f1]"} />
+          : isError ? <EmptyState neuStyle={carrierProfile} label="Drivers could not be loaded" actionLabel="Retry" onAction={() => refetch()} />
           : drivers.length ? <div className="grid gap-2 sm:grid-cols-2">
           {drivers.map((driver) => (
-            <div key={driver.id} className="flex gap-3 rounded-2xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]">
-              <Avatar driver={driver} editable={canEdit} onPhoto={async (file) => {
+            <div key={driver.id} className={carrierProfile ? "ff-carrier-profile-driver flex gap-3 rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3" : "flex gap-3 rounded-2xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"}>
+              <Avatar driver={driver} carrierProfile={carrierProfile} editable={canEdit} onPhoto={async (file) => {
                 try {
                   await uploadPhoto(driver.id, file);
                   refresh();
@@ -194,7 +195,7 @@ export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId:
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="truncate text-[12px] font-bold text-[#263b44]">{driver.firstName} {driver.lastName}</p>
+                    <p className={`truncate text-[12px] font-bold ${carrierProfile ? "text-[var(--ff-backoffice-ink)]" : "text-[#263b44]"}`}>{driver.firstName} {driver.lastName}</p>
                     <NeuBadge tone={driver.status === "active" ? "success" : "neutral"} className="mt-1 px-1.5 py-0.5 text-[9px] uppercase">{driver.status}</NeuBadge>
                   </div>
                   {canEdit && <div className="flex">
@@ -202,7 +203,7 @@ export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId:
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-[#a33131]" onClick={() => window.confirm(`Remove ${driver.firstName} ${driver.lastName}?`) && remove.mutate(driver.id)} aria-label={`Remove ${driver.firstName}`}><Trash2 className="h-3.5 w-3.5" /></Button>
                   </div>}
                 </div>
-                <div className="mt-2 space-y-1 text-[10px] text-[#667a80]">
+                <div className={`mt-2 space-y-1 text-[10px] ${carrierProfile ? "text-[var(--ff-backoffice-muted)]" : "text-[#667a80]"}`}>
                   <p className="flex items-center gap-1 truncate"><Phone className="h-3 w-3" />{driver.phone || "Phone not recorded"}</p>
                   <p className="flex items-center gap-1 truncate"><Mail className="h-3 w-3" />{driver.email || "Email not recorded"}</p>
                   <p>License: {[driver.licenseState, driver.licenseNumber].filter(Boolean).join(" · ") || "Not recorded"}</p>
@@ -210,14 +211,14 @@ export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId:
               </div>
             </div>
           ))}
-        </div> : legacyDriver?.name ? <div className="flex items-center gap-3 rounded-2xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#e0e0e0] text-sm font-bold text-[#718187] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">
+        </div> : legacyDriver?.name ? <div className={carrierProfile ? "ff-carrier-profile-driver flex items-center gap-3 rounded-md border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3" : "flex items-center gap-3 rounded-2xl bg-[#e0e0e0] p-3 shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"}>
+          <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-sm font-bold ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] text-[var(--ff-backoffice-muted)]" : "bg-[#e0e0e0] text-[#718187] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]"}`}>
             {legacyDriver.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-bold">{legacyDriver.name}</p>
-            <p className="mt-1 text-[10px] text-[#718187]">{legacyDriver.phone || "Phone not recorded"} · {legacyDriver.email || "Email not recorded"}</p>
-            <p className="mt-1 text-[9px] uppercase tracking-wide text-[#946316]">Legacy onboarding record</p>
+            <p className={`text-[12px] font-bold ${carrierProfile ? "text-[var(--ff-backoffice-ink)]" : ""}`}>{legacyDriver.name}</p>
+            <p className={`mt-1 text-[10px] ${carrierProfile ? "text-[var(--ff-backoffice-muted)]" : "text-[#718187]"}`}>{legacyDriver.phone || "Phone not recorded"} · {legacyDriver.email || "Email not recorded"}</p>
+            <p className={`mt-1 text-[9px] uppercase tracking-wide ${carrierProfile ? "text-[var(--ff-backoffice-warning)]" : "text-[#946316]"}`}>Legacy onboarding record</p>
           </div>
           {canEdit && <Button variant="outline" size="sm" className="h-7 text-[10px]" onClick={() => {
             const parts = legacyDriver.name!.trim().split(/\s+/);
@@ -226,20 +227,20 @@ export function DriverSection({ carrierId, canEdit, legacyDriver }: { carrierId:
             setPendingPhoto(null);
             setPreview(null);
             setOpen(true);
-          }}>Convert</Button>}
-        </div> : <EmptyState label="No drivers linked to this carrier" />}
+        }}>Convert</Button>}
+        </div> : <EmptyState neuStyle={carrierProfile} label="No drivers linked to this carrier" />}
       </ProfileSection>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-xl rounded-2xl border-0 bg-[#e0e0e0] text-[#333] shadow-[-7px_-7px_16px_#fff,7px_7px_16px_#b8b8b8]">
+        <DialogContent className={`max-w-xl ${carrierProfile ? "carrier-profile-dialog rounded-md border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] shadow-none" : "rounded-2xl border-0 bg-[#e0e0e0] text-[#333] shadow-[-7px_-7px_16px_#fff,7px_7px_16px_#b8b8b8]"}`}>
           <DialogHeader>
             <DialogTitle>{editing ? "Edit driver" : "Add driver"}</DialogTitle>
             <DialogDescription>Driver details are linked directly to this carrier.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2 flex items-center gap-3">
-              <label className="group relative flex h-16 w-16 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-[#e0e0e0] font-bold text-[#168d99] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]">
-                {preview ? <img src={preview} alt="Driver preview" className="h-full w-full object-cover" /> : <><span>{(form.firstName[0] || "") + (form.lastName[0] || "") || "DR"}</span><Camera className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-[#e0e0e0] p-0.5 text-[#168d99]" /></>}
+              <label className={`group relative flex h-16 w-16 cursor-pointer items-center justify-center overflow-hidden rounded-full font-bold ${carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-cyan)]" : "bg-[#e0e0e0] text-[#168d99] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"}`}>
+                {preview ? <img src={preview} alt="Driver preview" className="h-full w-full object-cover" /> : <><span>{(form.firstName[0] || "") + (form.lastName[0] || "") || "DR"}</span><Camera className={`absolute bottom-1 right-1 h-4 w-4 rounded-full p-0.5 ${carrierProfile ? "bg-[var(--ff-backoffice-panel)] text-[var(--ff-backoffice-cyan)]" : "bg-[#e0e0e0] text-[#168d99]"}`} /></>}
                 <input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => event.target.files?.[0] && choosePendingPhoto(event.target.files[0])} />
               </label>
               <div><p className="text-xs font-semibold">Driver photo</p><p className="text-[10px] text-muted-foreground">Click the avatar to choose a JPEG or PNG, up to 5MB.</p></div>

@@ -9,6 +9,17 @@ Use the shared Windows 95 content shell, controls, tables, and filter chips for 
 
 **How to apply:** Preserve the shared header actions and existing data, routes, and permissions. Use the remaining Win95 surfaces as references for pages not explicitly approved for migration; Audit Trail is now approved for neumorphism.
 
+Carrier Profile theme repairs belong in shared profile components and layout
+containers, not individual page or carrier-ID overrides. Use existing theme
+tokens and keep reused components' other consumers unchanged.
+
+**Why:** The user explicitly required the persistent white-strip problem to be
+fixed at its shared source rather than patched one profile at a time.
+
+**How to apply:** Use the shared profile theme context and opt-in presentation
+hooks; do not add global color-remapping rules or modify unrelated authentication
+and notification behavior.
+
 Neumorphic migrations must override the shell's legacy normalization locally, including portaled controls. Using a neumorphic component alone does not establish its rendered appearance.
 
 **Why:** The global Win95 rules use important declarations and high-specificity selectors; they can silently restore square cards and beveled inputs despite correct component imports.

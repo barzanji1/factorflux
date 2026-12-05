@@ -8,6 +8,7 @@ import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import { apiRequest } from "@/lib/queryClient";
+import { useCarrierProfileTheme } from "@/components/carriers/carrier-profile-section";
 import { insertInvoiceSchema, type Invoice, type Client, type Document } from "@shared/schema";
 import {
   Dialog,
@@ -245,6 +246,7 @@ const invoiceFormSchema = insertInvoiceSchema.omit({ invoiceNumber: true }).exte
 });
 
 export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, onCreated }: InvoiceModalProps) {
+  const carrierProfile = useCarrierProfileTheme();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -570,7 +572,7 @@ export default function InvoiceModal({ isOpen, onClose, invoice, initialClient, 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[92vh] w-[95vw] max-w-6xl flex-col p-0 shadow-none">
+      <DialogContent className={cn("flex max-h-[92vh] w-[95vw] max-w-6xl flex-col p-0 shadow-none", carrierProfile && "carrier-profile-dialog !border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] !text-[var(--ff-backoffice-ink)] !shadow-none")}>
         <DialogHeader className="shrink-0 border-b border-[var(--ff-backoffice-line)] px-8 pb-6 pt-8">
           <div className="mb-4 flex items-center gap-3">
             <div>

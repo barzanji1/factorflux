@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { ChatAvatar } from "@/components/team-chat/ChatAvatar";
 import { NeuButton } from "@/styles/neu/components";
 import { StaffName } from "@/components/staff/AgentPresence";
+import { useCarrierProfileTheme } from "@/components/carriers/carrier-profile-section";
 
 type ChatMessage = {
   id: string | number;
@@ -97,6 +98,7 @@ export default function CarrierChatThread({
   className,
   neu = false,
 }: CarrierChatThreadProps) {
+  const carrierProfile = useCarrierProfileTheme();
   const queryClient = useQueryClient();
   const numericCarrierId = Number(carrierId);
   const queryKey = carrierMessagesKey(numericCarrierId);
@@ -222,17 +224,17 @@ export default function CarrierChatThread({
   }
 
   return (
-    <section className={cn("flex min-h-0 flex-1 flex-col", neu ? "bg-[#e0e0e0] text-[#333]" : "bg-white dark:bg-slate-900", className)}>
-      <header className={cn("shrink-0 px-5 py-4", neu ? "border-b border-[#c9c9c9]" : "border-b border-slate-200 dark:border-slate-700")}>
+    <section className={cn("flex min-h-0 flex-1 flex-col", neu ? carrierProfile ? "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] text-[var(--ff-backoffice-ink)]" : "bg-[#e0e0e0] text-[#333]" : "bg-white dark:bg-slate-900", className)}>
+      <header className={cn("shrink-0 px-5 py-4", neu ? carrierProfile ? "border-b border-[var(--ff-backoffice-line)]" : "border-b border-[#c9c9c9]" : "border-b border-slate-200 dark:border-slate-700")}>
         <div className="flex min-w-0 items-center gap-3">
-          {neu && <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d5e8e8] text-sm font-semibold text-[#267b82]">{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>}
+          {neu && <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${carrierProfile ? "bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-cyan)]" : "bg-[#d5e8e8] text-[#267b82]"}`}>{name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</div>}
           <div className="min-w-0">
-            <h2 className={cn("truncate font-semibold", neu ? "text-[#333]" : "text-slate-900 dark:text-white")}>{name}</h2>
+            <h2 className={cn("truncate font-semibold", neu ? carrierProfile ? "text-[var(--ff-backoffice-ink)]" : "text-[#333]" : "text-slate-900 dark:text-white")}>{name}</h2>
             <p className="text-xs text-slate-500">{mc ? `MC ${mc}` : "Carrier conversation"}</p>
           </div>
         </div>
       </header>
-      <div className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto p-5", neu ? "bg-[#e0e0e0]" : "bg-slate-50/70 dark:bg-slate-950/30")}>
+      <div className={cn("min-h-0 flex-1 space-y-3 overflow-y-auto p-5", neu ? carrierProfile ? "bg-[var(--ff-backoffice-bg)]" : "bg-[#e0e0e0]" : "bg-slate-50/70 dark:bg-slate-950/30")}>
         {threadQuery.isLoading && <p className="text-center text-sm text-slate-500">Loading messages…</p>}
         {!threadQuery.isLoading && messages.length === 0 && (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">Start a conversation with this carrier.</div>
@@ -243,24 +245,24 @@ export default function CarrierChatThread({
             <div key={message.id} className={cn("flex", neu && "gap-2", agent ? "justify-end" : "justify-start")}>
               {neu && <ChatAvatar name={message.senderName} className={cn("h-7 w-7 shrink-0 text-[10px]", agent && "order-2")} />}
               <div className={cn("max-w-[min(75%,38rem)] px-1 py-2", neu
-                ? agent ? "rounded-xl bg-[#27aab8]/[0.06] text-[#333]" : "text-[#444]"
+                ? carrierProfile ? agent ? "rounded-xl bg-[var(--ff-backoffice-cyan-soft)] text-[var(--ff-backoffice-copy)]" : "text-[var(--ff-backoffice-copy)]" : agent ? "rounded-xl bg-[#27aab8]/[0.06] text-[#333]" : "text-[#444]"
                 : cn("rounded-2xl px-4 py-3 shadow-sm", agent ? "rounded-br-sm bg-[#098b9f] text-white" : "rounded-bl-sm bg-white text-slate-800 dark:bg-slate-800 dark:text-slate-100"))}>
-                <p className={cn("mb-1 text-[11px] font-semibold", neu ? "text-[#444]" : agent ? "text-cyan-50" : "text-slate-500")}>{agent ? <StaffName userId={message.senderId} showPresenceLabel={false}>{message.senderName}</StaffName> : message.senderName}</p>
+                <p className={cn("mb-1 text-[11px] font-semibold", neu ? carrierProfile ? "text-[var(--ff-backoffice-copy)]" : "text-[#444]" : agent ? "text-cyan-50" : "text-slate-500")}>{agent ? <StaffName userId={message.senderId} showPresenceLabel={false}>{message.senderName}</StaffName> : message.senderName}</p>
                 {message.message && <p className="whitespace-pre-wrap break-words text-sm">{message.message}</p>}
                 {message.attachmentUrl && (
-                  <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className={cn("mt-2 flex items-center gap-2 break-all text-xs underline", neu ? "text-[#087d8d]" : agent ? "text-white" : "text-[#087d8d]")}>
+                  <a href={message.attachmentUrl} target="_blank" rel="noreferrer" className={cn("mt-2 flex items-center gap-2 break-all text-xs underline", neu ? carrierProfile ? "text-[var(--ff-backoffice-cyan)]" : "text-[#087d8d]" : agent ? "text-white" : "text-[#087d8d]")}>
                     {message.attachmentName?.match(/\.(png|jpe?g)$/i) ? <ImageIcon className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
                     {message.attachmentName || "View attachment"}
                   </a>
                 )}
-                <p className={cn("mt-1 text-right text-[10px]", neu ? "text-[#888]" : agent ? "text-cyan-100" : "text-slate-400")}>{formatTime(message.createdAt)}</p>
+                <p className={cn("mt-1 text-right text-[10px]", neu ? carrierProfile ? "text-[var(--ff-backoffice-muted)]" : "text-[#888]" : agent ? "text-cyan-100" : "text-slate-400")}>{formatTime(message.createdAt)}</p>
               </div>
             </div>
           );
         })}
         <div ref={messagesEndRef} />
       </div>
-      <div className={cn("shrink-0 border-t p-4", neu ? "border-[#c9c9c9] bg-[#e0e0e0]" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900")}>
+      <div className={cn("shrink-0 border-t p-4", neu ? carrierProfile ? "border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)]" : "border-[#c9c9c9] bg-[#e0e0e0]" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900")}>
         <div className="mb-3 flex flex-wrap gap-2">
           {QUICK_REPLIES.map((reply) => (
             neu
@@ -286,7 +288,7 @@ export default function CarrierChatThread({
             }}
             placeholder="Write a message…"
             rows={2}
-            className={cn("min-h-0 resize-none", neu && "[&&]:!rounded-xl [&&]:!border-0 [&&]:!bg-[#e0e0e0] [&&]:!text-[#333] [&&]:!shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#ffffff]")}
+            className={cn("min-h-0 resize-none", neu && (carrierProfile ? "[&&]:!rounded-xl [&&]:!border [&&]:!border-[var(--ff-backoffice-line)] [&&]:!bg-[var(--ff-backoffice-panel-raised)] [&&]:!text-[var(--ff-backoffice-ink)] [&&]:!shadow-none" : "[&&]:!rounded-xl [&&]:!border-0 [&&]:!bg-[#e0e0e0] [&&]:!text-[#333] [&&]:!shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#ffffff]"))}
           />
           <input
             ref={fileInputRef}
