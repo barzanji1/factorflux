@@ -512,3 +512,17 @@ mtime_ms = 1796424676045
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/8eb51aab-fa6a-49a8-874d-cf004629c993/03eebf96-fb78-4e53-97d6-7a03f5c8e85a"
 storage_version_token = "1796424721495375"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "fEAba4-mQcgqxMZjb5egA"
+uri = "file://docs/earl-agentic-architecture-assessment.html"
+type = "html"
+title = "Earl — Architecture Audit & Agentic Roadmap"
+description = "Complete ten-part assessment with current/proposed/hybrid diagrams, capability matrix, prioritized risks, cost scenarios, measurable acceptance gates, and phased roadmap. Audit only; no application changes or deployment."
+logical_id = "d6486698-628b-4de7-a5a6-7dea5c4e997e"
+content_hash = "sha256:d20f4730c7dc41decd3793d6981cd36d11bd67e91fc12126b5bdba2068b667d4"
+size = 67110
+mtime_ms = 1796441100869
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d6486698-628b-4de7-a5a6-7dea5c4e997e/f9aa95f4-8be6-4865-8460-37b7e4551343"
+storage_version_token = "1796441151054483"
+content_type = "text/html"

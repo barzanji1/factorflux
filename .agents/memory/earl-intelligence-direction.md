@@ -15,8 +15,8 @@ The user expects future access to an NVIDIA DGX Spark with 128GB unified memory.
 
 **How to apply:** Do not assume hardware is connected, deployed, or benchmarked. Plan provider-neutral routing, secure connectivity, sensitive-data isolation, fallback, and measured workload suitability.
 
-The initial new intelligence phase is read-only: no autonomous funding, payments, chargebacks, database modifications, or external communications. Models must never receive unrestricted database access or directly execute financial transactions.
+Preserve all existing Earl capabilities, including confirmation-gated writes and communications. Read-only restrictions apply to newly introduced agentic capabilities during their initial phase, not existing functionality. Models must never receive unrestricted database access or directly execute financial transactions.
 
-**Why:** The user explicitly required financial safety, existing authorization, deterministic validation, complete audit trails, and human approval for consequential actions.
+**Why:** The user explicitly clarified the distinction when approving the architecture audit and required financial safety, existing authorization, deterministic validation, complete audit trails, and human approval for consequential actions.
 
-**How to apply:** Distinguish future read-only features from existing approved-action behavior without silently disabling or broadening current functionality. Keep inference off rendering/navigation paths, add no background polling, and preserve normal operations when AI is unavailable.
+**How to apply:** Extend existing infrastructure before introducing new components. Distinguish future read-only features from existing approved-action behavior without silently disabling or broadening current functionality. Keep inference off rendering/navigation paths, add no background polling, and preserve normal operations when AI is unavailable.
