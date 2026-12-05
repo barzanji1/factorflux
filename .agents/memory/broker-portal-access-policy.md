@@ -3,11 +3,11 @@ name: Broker Portal access policy
 description: User-approved matching and scope boundaries for broker self-registration.
 ---
 
-Broker self-registration grants invoice access only after verifying an email that uniquely matches an existing broker's contact email. A company name is not authorization. Unmatched and ambiguous email matches must not expose invoices.
+The unified-authentication brief supersedes broker public self-registration: new broker accounts must originate from authorized staff invitations linked to an existing broker, supporting multiple authorized representatives. Preserve existing accounts and company links.
 
-**Why:** The user explicitly chose “Verified existing contact email” when asked how registrations should link to an existing broker.
+**Why:** The user supplied a later invite-only registration requirement, replacing the earlier verified-contact signup policy.
 
-**How to apply:** Preserve verified-contact matching when extending onboarding. Supporting additional broker contacts or manual matching requires an explicit authorized workflow, not a looser company-name lookup.
+**How to apply:** Use staff-authorized, server-owned invitation bindings rather than claimed company names. Do not remove current binding checks until the replacement policy is implemented and tested; the user requested plan review before implementation.
 
 Keep the broker-facing portal separate from internal staff access. Phase 1 deliberately excluded new internal dashboard views. The user has now authorized Phase 2 internal management, while explicitly requiring that Phase 1 pages/routes and the existing email confirmation flow remain unchanged.
 

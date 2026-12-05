@@ -3,11 +3,11 @@ name: Client carrier access and funding
 description: User-approved carrier verification and the boundary between tracking and actual payment.
 ---
 
-Carrier access requires verified ownership of an existing carrier contact email. A unique matching email activates automatically; no match or an ambiguous match requires admin approval. A claimed company name or public MC number never authorizes another carrier's data.
+The current unified-authentication brief supersedes public carrier self-registration: new external accounts must originate from authorized staff invitations bound to an existing company. Preserve existing accounts and company associations; do not assume there are no accounts without checking.
 
-**Why:** The user explicitly chose verified contact-email activation and admin approval for unmatched registrations.
+**Why:** The user supplied an invite-only registration requirement after the earlier verified-contact self-registration policy.
 
-**How to apply:** Keep client credentials separate from staff and broker authentication, and preserve carrier ownership boundaries when accounts are reviewed or reassigned.
+**How to apply:** Reuse existing carrier credentials behind unified login without turning carriers into staff. Permit multiple invited company representatives through explicit server-owned bindings; never authorize access using claimed company names or public MC numbers. Implementation requires the requested plan approval.
 
 “Mark Funded” reflects funding already verified/completed in the existing financial workflow. It must not initiate payment. Reverting a tracking step must not reverse the financial transaction.
 
