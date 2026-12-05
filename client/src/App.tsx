@@ -15,6 +15,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { PermissionWatcher } from "@/components/PermissionWatcher";
 import { useTheme } from "@/hooks/useTheme";
+import { useAccentThemeSync } from "@/hooks/useAccentTheme";
 import { StartupSplash } from "@/components/loading/StartupSplash";
 import { NavigationPending } from "@/components/loading/NavigationPending";
 import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
@@ -92,6 +93,7 @@ function Router() {
   useTheme(); // Initialize theme
   const [location, navigate] = useLocation();
   const { user, permissionsLoaded, isLoading } = useAuth();
+  useAccentThemeSync(user?.id);
   useEffect(() => {
     if (location !== "/login") document.documentElement.removeAttribute("data-login-entry");
   }, [location]);

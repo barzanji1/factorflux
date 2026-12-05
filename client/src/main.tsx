@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/react";
 import { sentryDataCollection, scrubSentryBreadcrumb, scrubSentryEvent } from "@shared/sentry-privacy";
 import "./index.css";
 import "./styles/loading-continuity.css";
+import "./styles/accent-themes.css";
 import { initialStaffPath } from "./lib/staff-entry";
 import { Capacitor } from "@capacitor/core";
 import { initializeNativePlatform } from "./lib/native-platform";

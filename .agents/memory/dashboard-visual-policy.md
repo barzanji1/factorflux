@@ -33,6 +33,12 @@ For the Arctic Glass dashboard, prioritize rendering speed without reverting to 
 
 **How to apply:** Keep the navy dimensional material dashboard-scoped, retain operational interactions, and compare scrolling, carousel, chart hover and navigation against the original under controlled production-build conditions. Do not claim parity from median frame time alone.
 
+Personal staff accents may recolor navigation, controls, chart accents and decorative reflections without changing Arctic Glass materials. Financial/workflow statuses, errors, warnings and success indicators must retain their semantic colors.
+
+**Why:** The user requested per-user personalization while preserving the existing visual identity and financial meaning.
+
+**How to apply:** Treat accent and status palettes separately; use contrast-safe text tints where necessary, retain the selected base accent for decorative paint, and never share one user's cached preference with another identity.
+
 The staff migration must cover shared controls and body-level overlays, not just route containers. Keep printable documents unchanged.
 
 **Why:** The user rejected the incomplete migration because Create/Edit Invoice, forms, buttons, and modal windows retained legacy surfaces.

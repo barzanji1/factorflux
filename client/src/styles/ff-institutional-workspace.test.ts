@@ -25,7 +25,9 @@ test("authenticated staff palette is owned by the single midnight material", () 
   });
   assert.equal(tokens.get("--ff-backoffice-bg"), "#081a2b");
   assert.equal(tokens.get("--ff-backoffice-panel"), "#10243a");
-  assert.equal(tokens.get("--ff-backoffice-cyan"), "#54d3d2");
+  assert.equal(tokens.get("--ff-backoffice-cyan"), "var(--ff-user-accent-text, #54d3d2)");
+  const accents = postcss.parse(readFileSync(new URL("./accent-themes.css", import.meta.url), "utf8"));
+  assert.equal(customProperties(accents, ":root").get("--ff-user-accent"), "#54D3D2");
   assert.equal(tokens.get("--ff-institutional-workspace"), "var(--ff-backoffice-bg)");
   assert.equal(tokens.get("--ff-institutional-surface"), "var(--ff-backoffice-panel)");
   assert.equal(tokens.get("--ff-institutional-ink"), "var(--ff-backoffice-ink)");

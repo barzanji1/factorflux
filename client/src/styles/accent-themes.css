@@ -1,0 +1,96 @@
+/* Personal staff accents: paint tokens only. Semantic state colors stay separate. */
+:root {
+  --ff-user-accent: #54D3D2;
+  --ff-user-accent-rgb: 84, 211, 210;
+  --ff-user-accent-hsl: 180 59% 58%;
+  --ff-user-accent-foreground: #081a2b;
+  --ff-user-accent-text: #54D3D2;
+  --ff-user-accent-text-hsl: 180 59% 58%;
+  --ff-user-accent-chart: #54D3D2;
+  --ff-user-accent-foreground-hsl: 211 69% 10%;
+  --ff-status-info-accent: #54D3D2;
+  --ff-status-info-hsl: 180 59% 58%;
+}
+
+:root[data-accent-theme="arctic-teal"],
+.ff-accent-option[data-accent-theme="arctic-teal"] {
+  --ff-user-accent: #54D3D2;
+  --ff-user-accent-rgb: 84, 211, 210;
+  --ff-user-accent-hsl: 180 59% 58%;
+  --ff-user-accent-foreground: #081a2b;
+  --ff-user-accent-text: #54D3D2;
+  --ff-user-accent-text-hsl: 180 59% 58%;
+  --ff-user-accent-chart: #54D3D2;
+  --ff-user-accent-foreground-hsl: 211 69% 10%;
+}
+:root[data-accent-theme="rose-pink"],
+.ff-accent-option[data-accent-theme="rose-pink"] {
+  --ff-user-accent: #EC4899;
+  --ff-user-accent-rgb: 236, 72, 153;
+  --ff-user-accent-hsl: 330 81% 60%;
+  --ff-user-accent-foreground: #081a2b;
+  --ff-user-accent-text: #F78AC0;
+  --ff-user-accent-text-hsl: 330 87% 75%;
+  --ff-user-accent-chart: #EC4899;
+  --ff-user-accent-foreground-hsl: 211 69% 10%;
+}
+:root[data-accent-theme="ember-orange"],
+.ff-accent-option[data-accent-theme="ember-orange"] {
+  --ff-user-accent: #F4773B;
+  --ff-user-accent-rgb: 244, 119, 59;
+  --ff-user-accent-hsl: 19 89% 59%;
+  --ff-user-accent-foreground: #081a2b;
+  --ff-user-accent-text: #FFAD80;
+  --ff-user-accent-text-hsl: 21 100% 75%;
+  --ff-user-accent-chart: #F4773B;
+  --ff-user-accent-foreground-hsl: 211 69% 10%;
+}
+:root[data-accent-theme="crimson-red"],
+.ff-accent-option[data-accent-theme="crimson-red"] {
+  --ff-user-accent: #DC2626;
+  --ff-user-accent-rgb: 220, 38, 38;
+  --ff-user-accent-hsl: 0 72% 51%;
+  --ff-user-accent-foreground: #ffffff;
+  --ff-user-accent-text: #ff8585;
+  --ff-user-accent-text-hsl: 0 100% 76%;
+  --ff-user-accent-chart: #DC2626;
+  --ff-user-accent-foreground-hsl: 0 0% 100%;
+}
+
+/* Aliases affect staff workspace and portalled staff controls, never portals. */
+:root:has(.ff-neu-sidebar) {
+  --ff-backoffice-cyan: var(--ff-user-accent-text);
+  --ff-backoffice-cyan-soft: rgba(var(--ff-user-accent-rgb), .1);
+  --ff-institutional-teal: var(--ff-user-accent-text);
+  --ff-shell-teal: var(--ff-user-accent-text);
+  --ff-shell-teal-light: rgba(var(--ff-user-accent-rgb), .1);
+  --primary: var(--ff-user-accent-hsl);
+  --primary-foreground: var(--ff-user-accent-foreground-hsl);
+  --ring: var(--ff-user-accent-text-hsl);
+  --ff-chart-cylinder-edge: color-mix(in srgb, var(--ff-user-accent) 55%, var(--ff-backoffice-panel));
+  --ff-chart-cylinder-top: color-mix(in srgb, var(--ff-user-accent) 70%, var(--ff-backoffice-ink));
+}
+:root:has(.ff-financial-dashboard-shell) .ff-financial-dashboard-shell {
+  --ff-backoffice-cyan: var(--ff-user-accent-text);
+  --ff-backoffice-cyan-soft: rgba(var(--ff-user-accent-rgb), .1);
+  --ff-institutional-teal: var(--ff-user-accent-text);
+  --ff-shell-teal: var(--ff-user-accent-text);
+  --ff-shell-teal-light: rgba(var(--ff-user-accent-rgb), .1);
+  --primary: var(--ff-user-accent-hsl);
+  --primary-foreground: var(--ff-user-accent-foreground-hsl);
+  --ring: var(--ff-user-accent-text-hsl);
+  --ff-chart-cylinder-edge: color-mix(in srgb, var(--ff-user-accent) 55%, var(--ff-backoffice-panel));
+  --ff-chart-cylinder-top: color-mix(in srgb, var(--ff-user-accent) 70%, var(--ff-backoffice-ink));
+}
+
+/* Badges communicate workflow meaning, not a personal accent preference. */
+:root:has(.ff-neu-sidebar) :is([data-ff-surface="badge"], [data-ff-semantic-status]) {
+  --ff-user-accent: var(--ff-status-info-accent);
+  --ff-user-accent-text: var(--ff-status-info-accent);
+  --ff-user-accent-rgb: 84, 211, 210;
+  --ff-user-accent-hsl: var(--ff-status-info-hsl);
+  --ff-backoffice-cyan: var(--ff-status-info-accent);
+  --ff-backoffice-cyan-soft: rgba(84, 211, 210, .1);
+  --primary: var(--ff-status-info-hsl);
+  --primary-foreground: 211 69% 10%;
+}

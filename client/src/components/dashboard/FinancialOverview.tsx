@@ -43,12 +43,12 @@ export function CylinderBar(props: { x?: number; y?: number; width?: number; hei
       <defs>
         <linearGradient id={`${gradientId}-body`} x1="0" x2="1" y1="0" y2="0">
           <stop offset="0%" stopColor="var(--ff-chart-cylinder-edge)" />
-          <stop offset="42%" stopColor="var(--ff-backoffice-cyan)" />
+          <stop offset="42%" stopColor="var(--ff-user-accent-chart, var(--ff-backoffice-cyan))" />
           <stop offset="100%" stopColor="var(--ff-chart-cylinder-edge)" />
         </linearGradient>
         <linearGradient id={`${gradientId}-cap`} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="var(--ff-chart-cylinder-top)" />
-          <stop offset="100%" stopColor="var(--ff-backoffice-cyan)" />
+          <stop offset="100%" stopColor="var(--ff-user-accent-chart, var(--ff-backoffice-cyan))" />
         </linearGradient>
       </defs>
       <rect x={x} y={y + radius} width={width} height={Math.max(0, height - radius)} fill={`url(#${gradientId}-body)`} />

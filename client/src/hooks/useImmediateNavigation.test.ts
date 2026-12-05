@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postcss, { type Rule } from "postcss";
+import { accentThemes } from "../../../shared/accent-theme";
 
 test("shell navigation commits Wouter's update without timers or changing history semantics", () => {
   const hook = readFileSync("client/src/hooks/useImmediateNavigation.ts", "utf8");
@@ -29,7 +30,8 @@ test("clock actions have explicit semantic states and high-contrast scoped color
     return match.value;
   };
   const token = (name: string) => {
-    const value = rule(":root:has(.ff-neu-sidebar)", name);
+    const raw = rule(":root:has(.ff-neu-sidebar)", name);
+    const value = raw.startsWith("var(--ff-user-accent-text,") ? accentThemes[0].text : raw;
     assert.match(value, /^#[0-9a-f]{6}$/i);
     return [1, 3, 5].map(offset => parseInt(value.slice(offset, offset + 2), 16) / 255);
   };
@@ -40,13 +42,14 @@ test("clock actions have explicit semantic states and high-contrast scoped color
     return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
   };
   const cyan = token("--ff-backoffice-cyan"), panel = token("--ff-backoffice-panel");
-  const accentBackground = (property: string) => {
+  const accentBackground = (property: string, theme: typeof accentThemes[number] = accentThemes[0]) => {
     const value = rule('[data-ff-neu-variant="accent"]', property);
-    const mix = /^color-mix\(in srgb, var\(--ff-backoffice-cyan\) ([\d.]+)%, var\(--ff-backoffice-panel\)\)$/.exec(value);
-    assert(mix, "Accent states must use the shared cyan/panel mix");
+    const mix = /^color-mix\(in srgb, var\(--ff-user-accent\) ([\d.]+)%, var\(--ff-backoffice-panel\)\)$/.exec(value);
+    assert(mix, "Accent states must use the centralized personal accent/panel mix");
     const weight = Number(mix[1]) / 100;
     assert(weight > 0 && weight < 1);
-    return cyan.map((channel, index) => channel * weight + panel[index] * (1 - weight));
+    return [1, 3, 5].map(offset => parseInt(theme.hex.slice(offset, offset + 2), 16) / 255)
+      .map((channel, index) => channel * weight + panel[index] * (1 - weight));
   };
   assert.match(source, /data-clock-action=\{isClockedIn \? "clock-out" : "clock-in"\}/);
   assert.match(source, /disabled=\{!userId \|\| isLoading \|\| isError \|\| isSubmitting\}/);
@@ -59,6 +62,11 @@ test("clock actions have explicit semantic states and high-contrast scoped color
   assert.equal(rule('[data-ff-neu-variant="accent"]', "--ff-button-ink"), "var(--ff-backoffice-cyan)");
   assert(contrast(cyan, accentBackground("--ff-button-bg")) >= 4.5, "Clock In text contrast");
   assert(contrast(cyan, accentBackground("--ff-button-hover")) >= 4.5, "Clock In hover contrast");
+  for (const theme of accentThemes) {
+    const text = [1, 3, 5].map(offset => parseInt(theme.text.slice(offset, offset + 2), 16) / 255);
+    for (const property of ["--ff-button-bg", "--ff-button-hover"])
+      assert(contrast(text, accentBackground(property, theme)) >= 4.5, `${theme.id} clock contrast`);
+  }
   assert.equal(rule('[data-ff-control="button"]', "background"), "var(--ff-button-bg, var(--ff-backoffice-panel-raised))");
   assert.equal(rule('[data-ff-control="button"]', "color"), "var(--ff-button-ink, var(--ff-backoffice-copy))");
   assert(contrast(token("--ff-backoffice-copy"), token("--ff-backoffice-panel-raised")) >= 4.5, "Clock Out text contrast");

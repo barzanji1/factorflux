@@ -68,6 +68,7 @@ export const users = pgTable("users", {
   workDays: varchar("work_days").default("monday,tuesday,wednesday,thursday,friday"),
   // Theme preferences
   theme: varchar("theme", { enum: ["light", "dark", "system"] }).default("system"),
+  accentTheme: varchar("accent_theme", { enum: ["arctic-teal", "rose-pink", "ember-orange", "crimson-red"] }).default("arctic-teal").notNull(),
   dateFormat: varchar("date_format").default("MM/dd/yyyy"),
   timeFormat: varchar("time_format", { enum: ["12h", "24h"] }).default("12h"),
   // Verification status

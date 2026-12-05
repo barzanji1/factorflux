@@ -1,0 +1,160 @@
+.ff-accent-setting {
+  margin: 0 0 1.5rem;
+  color: var(--ff-backoffice-ink, #e5edf6);
+}
+.ff-accent-setting__heading {
+  display: flex;
+  min-height: 44px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.ff-accent-setting__heading h3 {
+  margin: 0;
+  color: var(--ff-backoffice-ink, #e5edf6);
+  font-size: 13px;
+  font-weight: 700;
+}
+.ff-accent-setting__heading p {
+  margin: 4px 0 0;
+  color: var(--ff-backoffice-muted, #91a5b9);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ff-accent-setting__feedback {
+  display: flex;
+  min-width: 108px;
+  min-height: 24px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--ff-backoffice-muted, #91a5b9);
+  font-size: 10px;
+  text-align: right;
+}
+.ff-accent-setting__feedback svg { width: 12px; height: 12px; }
+.ff-accent-setting__feedback:has(svg[data-lucide="circle-alert"]) { color: var(--ff-backoffice-danger, #f08b91); }
+.ff-accent-setting__feedback svg[data-lucide="loader-circle"] { color: var(--ff-user-accent-text); }
+.ff-accent-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ff-accent-option {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ff-backoffice-line, rgba(133, 168, 195, .2));
+  border-radius: 6px;
+  background: var(--ff-backoffice-panel, #10243a);
+  color: var(--ff-backoffice-ink, #e5edf6);
+  text-align: left;
+  cursor: pointer;
+}
+.ff-accent-option[aria-checked="true"] {
+  border-color: var(--ff-user-accent);
+  box-shadow: inset 0 0 0 1px var(--ff-user-accent);
+}
+.ff-accent-option:focus-visible {
+  outline: 2px solid var(--ff-user-accent-text);
+  outline-offset: 3px;
+}
+.ff-accent-option__preview {
+  position: relative;
+  display: flex;
+  height: 78px;
+  overflow: hidden;
+  background: var(--ff-backoffice-bg);
+}
+.ff-accent-option__rail {
+  display: block;
+  width: 18%;
+  border-right: 1px solid var(--ff-backoffice-line);
+  background: var(--ff-backoffice-rail);
+}
+.ff-accent-option__rail i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 10px auto;
+  border-radius: 50%;
+  background: var(--ff-user-accent);
+}
+.ff-accent-option__canvas { display: block; flex: 1; padding: 11px 9px; }
+.ff-accent-option__topline {
+  display: block;
+  width: 45%;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ff-backoffice-copy) 45%, transparent);
+}
+.ff-accent-option__metric {
+  display: flex;
+  gap: 4px;
+  margin-top: 9px;
+}
+.ff-accent-option__metric i {
+  display: block;
+  width: 25%;
+  height: 14px;
+  border: 1px solid var(--ff-backoffice-line);
+  border-radius: 2px;
+  background: var(--ff-backoffice-panel);
+}
+.ff-accent-option__metric i:first-child::after {
+  display: block;
+  width: 45%;
+  height: 3px;
+  margin: 5px 0 0 4px;
+  background: var(--ff-user-accent);
+  content: "";
+}
+.ff-accent-option__chart {
+  display: flex;
+  height: 19px;
+  align-items: flex-end;
+  gap: 3px;
+  margin-top: 7px;
+}
+.ff-accent-option__chart i {
+  display: block;
+  flex: 1;
+  height: 40%;
+  background: color-mix(in srgb, var(--ff-user-accent) 62%, var(--ff-backoffice-panel));
+}
+.ff-accent-option__chart i:nth-child(2) { height: 77%; }
+.ff-accent-option__chart i:nth-child(3) { height: 53%; }
+.ff-accent-option__chart i:nth-child(4) { height: 100%; }
+.ff-accent-option__swatch {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ff-user-accent);
+}
+.ff-accent-option__label {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 650;
+}
+.ff-accent-option__selection {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ff-user-accent-text);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ff-accent-option__selection svg { width: 11px; height: 11px; }
+@media (max-width: 640px) {
+  .ff-accent-options { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}

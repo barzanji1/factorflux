@@ -31,6 +31,20 @@
         document.documentElement.dataset.theme = theme;
         document.documentElement.classList.toggle("dark", theme === "dark");
         document.documentElement.style.colorScheme = theme;
+        // Identity-scoped appearance hint only; this never authenticates a user.
+        var accent = "arctic-teal";
+        var accents = ["arctic-teal", "rose-pink", "ember-orange", "crimson-red"];
+        try {
+          if (localStorage.getItem("isAuthenticated") === "true") {
+            var user = JSON.parse(localStorage.getItem("user") || "null");
+            if (user && typeof user.id === "string") {
+              var saved = localStorage.getItem("factorflux:accent:" + encodeURIComponent(user.id));
+              if (accents.indexOf(saved) >= 0) accent = saved;
+              else if (accents.indexOf(user.accentTheme) >= 0) accent = user.accentTheme;
+            }
+          }
+        } catch (_) {}
+        document.documentElement.dataset.accentTheme = accent;
       })();
     </script>
     <style>

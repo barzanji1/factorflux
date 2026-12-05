@@ -6,6 +6,7 @@ import { toast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { prefetchDashboardEntry } from "@/lib/dashboard-entry";
 import { staffEntryGate } from "@/lib/staff-entry-readiness";
+import { bindAccentUser, clearAccentUser } from "@/lib/accent-theme";
 
 interface User {
   id: string;
@@ -17,6 +18,7 @@ interface User {
   lastName?: string;
   verified?: boolean;
   profileImageUrl?: string;
+  accentTheme?: string;
 }
 
 interface AuthContextType {
@@ -70,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const sessionGeneration = useRef(0);
 
   const clearSession = useCallback(() => {
+    clearAccentUser();
     ++sessionGeneration.current;
     staffEntryGate.reset();
     refresh.current.invalidate();
@@ -136,6 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const response = await fetch("/api/auth/verify", { credentials: "include" });
         if (generation !== sessionGeneration.current) return;
         if (!response.ok) {
+          clearAccentUser();
           console.log("Server verification failed, clearing auth state");
           localStorage.removeItem("isAuthenticated");
           localStorage.removeItem("user");
@@ -148,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (!verifyData.user?.id || !verifyData.user?.role) throw new Error("Invalid verified session.");
           const perms = await permissionsFromSession(verifyData);
           if (generation !== sessionGeneration.current) return;
+          bindAccentUser(verifyData.user.id, verifyData.user.accentTheme);
           setUser(verifyData.user);
           setIsAuthenticated(true);
           localStorage.setItem("user", JSON.stringify(verifyData.user));
@@ -157,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } else {
         console.log("No valid auth data in localStorage");
+        clearAccentUser();
         setUser(null);
         setIsAuthenticated(false);
         setPermissions([]);
@@ -165,6 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (generation !== sessionGeneration.current) return;
       console.error("Auth check failed:", error);
+      clearAccentUser();
       setUser(null);
       setIsAuthenticated(false);
       setPermissions([]);
@@ -194,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (response.ok) {
         const result = await response.json();
         if (result.identity?.role === "carrier" || result.identity?.role === "broker") {
+          clearAccentUser();
           const allowed = result.identity.role === "carrier" ? ["/portal", "/portal/dashboard?legacy=1"] : ["/broker/activity"];
           if (!allowed.includes(result.landingPage)) throw new Error("Invalid customer destination.");
           queryClient.clear();
@@ -217,6 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh.current.invalidate();
         refreshWarningShown.current = false;
         lastPermissionPath.current = "/";
+        bindAccentUser(result.user.id, result.user.accentTheme);
         localStorage.setItem("isAuthenticated", "true");
         localStorage.setItem("user", JSON.stringify(result.user));
         // A code cache is session-independent; financial/API data is not.

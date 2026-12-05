@@ -17,8 +17,8 @@
   --ff-backoffice-muted: #91a5b9;
   --ff-backoffice-line: rgba(133, 168, 195, .2);
   --ff-backoffice-line-strong: rgba(133, 168, 195, .32);
-  --ff-backoffice-cyan: #54d3d2;
-  --ff-backoffice-cyan-soft: rgba(84, 211, 210, .1);
+  --ff-backoffice-cyan: var(--ff-user-accent-text, #54d3d2);
+  --ff-backoffice-cyan-soft: rgba(var(--ff-user-accent-rgb, 84, 211, 210), .1);
   --ff-backoffice-success: #68d2ae;
   --ff-backoffice-warning: #e9bd70;
   --ff-backoffice-danger: #f08b91;
@@ -66,13 +66,13 @@
   --muted-foreground: 211 22% 65%;
   --border: 211 28% 26%;
   --input: 211 28% 26%;
-  --primary: 180 58% 58%;
-  --primary-foreground: 211 55% 10%;
+  --primary: var(--ff-user-accent-hsl, 180 58% 58%);
+  --primary-foreground: var(--ff-user-accent-foreground-hsl, 211 69% 10%);
   --secondary: 210 37% 18%;
   --secondary-foreground: 213 34% 93%;
   --accent: 184 34% 22%;
-  --accent-foreground: 180 58% 68%;
-  --ring: 180 58% 58%;
+  --accent-foreground: var(--ff-user-accent-text-hsl, 180 58% 68%);
+  --ring: var(--ff-user-accent-text-hsl, 180 59% 58%);
 
   --ff-chart-grid: rgba(153, 180, 202, .18);
   --ff-chart-muted: #93a9be;
@@ -154,7 +154,7 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
   border-radius: 5px !important;
   background: var(--ff-backoffice-cyan-soft) !important;
   color: var(--ff-backoffice-ink) !important;
-  box-shadow: inset 2px 0 var(--ff-backoffice-cyan) !important;
+  box-shadow: inset 2px 0 var(--ff-user-accent, #54d3d2) !important;
 }
 .ff-financial-dashboard-shell .ff-neu-sidebar-button svg {
   color: currentColor;
@@ -164,8 +164,8 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
 }
 .ff-financial-dashboard-shell .ff-neu-sidebar-button[aria-current="page"]::before { display: none; }
 .ff-financial-dashboard-shell .ff-neu-sidebar-initials {
-  background: var(--ff-backoffice-cyan) !important;
-  color: var(--ff-backoffice-rail) !important;
+  background: var(--ff-user-accent, #54d3d2) !important;
+  color: var(--ff-user-accent-foreground, #081a2b) !important;
   box-shadow: none !important;
 }
 .ff-financial-dashboard-shell .ff-neu-sidebar-badge {
@@ -203,8 +203,8 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
   color: var(--ff-backoffice-cyan) !important;
 }
 .ff-financial-dashboard-shell .ff-neu-top-nav .ff-neu-notification-count {
-  background: var(--ff-backoffice-cyan) !important;
-  color: var(--ff-backoffice-rail) !important;
+  background: var(--ff-user-accent, #54d3d2) !important;
+  color: var(--ff-user-accent-foreground, #081a2b) !important;
 }
 .ff-financial-dashboard-shell .ff-neu-top-search {
   border: 1px solid var(--ff-backoffice-line-strong) !important;
@@ -294,7 +294,7 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
 .ff-financial-dashboard-shell .ff-neu-chart-card .ff-neu-card-kicker { font-size: 12px; }
 .ff-financial-dashboard-shell .ff-neu-chart-mark,
 .ff-financial-dashboard-shell :is(.ff-neu-bottom-icon, .ff-neu-carousel-arrow, .ff-neu-kpi-arrow) {
-  border: 1px solid rgba(84, 211, 210, .18);
+  border: 1px solid rgba(var(--ff-user-accent-rgb, 84, 211, 210), .18);
   border-radius: 5px !important;
   background: var(--ff-backoffice-cyan-soft) !important;
   box-shadow: none !important;
@@ -304,7 +304,7 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
   stroke: var(--ff-chart-grid) !important;
 }
 .ff-financial-dashboard-shell .recharts-tooltip-cursor {
-  fill: var(--ff-backoffice-cyan) !important;
+  fill: var(--ff-user-accent, #54d3d2) !important;
   fill-opacity: .1 !important;
   stroke: none !important;
 }
@@ -354,13 +354,13 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
 }
 .ff-financial-dashboard-shell .ff-action-count,
 .ff-financial-dashboard-shell .ff-action-badge {
-  background: rgba(84, 211, 210, .12) !important;
+  background: rgba(var(--ff-user-accent-rgb, 84, 211, 210), .12) !important;
   color: var(--ff-backoffice-cyan) !important;
 }
 .ff-financial-dashboard-shell .ff-action-count.has-count { color: var(--ff-backoffice-cyan) !important; }
 .ff-financial-dashboard-shell .ff-action-count:not(.has-count) { color: var(--ff-backoffice-copy) !important; }
 .ff-financial-dashboard-shell .ff-action-badge {
-  border-color: rgba(84, 211, 210, .22);
+  border-color: rgba(var(--ff-user-accent-rgb, 84, 211, 210), .22);
   font-size: 9px;
 }
 .ff-financial-dashboard-shell .ff-earl-mini input {
@@ -486,8 +486,8 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
   background: var(--ff-backoffice-panel-hover);
 }
 .ff-financial-dashboard-shell .ff-report-month-bar-column {
-  border: 1px solid rgba(113, 216, 213, .28);
-  background: var(--ff-backoffice-cyan);
+  border: 1px solid rgba(var(--ff-user-accent-rgb, 84, 211, 210), .28);
+  background: var(--ff-user-accent, #54d3d2);
   transition: opacity 160ms ease, filter 160ms ease;
 }
 .ff-financial-dashboard-shell .ff-report-month-bar-column.is-current {
@@ -531,7 +531,7 @@ body:has(.ff-financial-dashboard-shell) .ff-neu-sidebar {
 .ff-financial-dashboard-shell .ff-report-ar-gauge circle { fill: none; stroke-width: 8; }
 .ff-financial-dashboard-shell .ff-report-ar-gauge-track { stroke: rgba(135, 161, 185, .2); }
 .ff-financial-dashboard-shell .ff-report-ar-gauge-value {
-  stroke: var(--ff-backoffice-cyan);
+  stroke: var(--ff-user-accent-chart, var(--ff-user-accent, #54d3d2));
   stroke-linecap: round;
   filter: none;
 }

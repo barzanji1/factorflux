@@ -31,7 +31,7 @@ export async function credentialRealms(address: string, tx: Queryable = pool, fo
   // identity round trip without bypassing bcrypt, ambiguity or status checks.
   const staffSnapshot = forLogin ? `jsonb_build_object('id',id,'email',email,'password',password,
     'firstName',first_name,'lastName',last_name,'role',role,'status',status,
-    'verified',verified,'profileImageUrl',profile_image_url)` : "NULL::jsonb";
+    'verified',verified,'profileImageUrl',profile_image_url,'accentTheme',accent_theme)` : "NULL::jsonb";
   return (await tx.query(`SELECT 'staff' AS role,id::text,${staffSnapshot} AS staff_user FROM users WHERE lower(btrim(email))=$1
     UNION ALL SELECT 'carrier',id::text,NULL::jsonb FROM carrier_portal_users WHERE lower(btrim(email))=$1
     UNION ALL SELECT 'broker',id::text,NULL::jsonb FROM broker_portal_users WHERE lower(btrim(email))=$1`, [address])).rows;

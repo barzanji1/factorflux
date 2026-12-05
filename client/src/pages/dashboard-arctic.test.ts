@@ -61,7 +61,9 @@ test("glass surfaces do not reintroduce blurred shadows or idle floating", () =>
   sheet.walkDecls("box-shadow", decl => {
     for (const shadow of postcss.list.comma(decl.value)) {
       // All nonzero lengths in this material are edge offsets, not blur radii.
-      const lengths = shadow.replace(/rgba?\([^)]*\)/g, "").match(/-?(?:\d*\.)?\d+(?:px)?\b/g) ?? [];
+      // Resolve only the RGB paint token; never mask variable shadow lengths.
+      const resolvedPaint = shadow.replace(/var\(--ff-user-accent-rgb,\s*[\d.,\s]+\)/g, "84, 211, 210");
+      const lengths = resolvedPaint.replace(/rgba?\([^)]*\)/g, "").match(/-?(?:\d*\.)?\d+(?:px)?\b/g) ?? [];
       if (lengths.length >= 3) assert.equal(Number.parseFloat(lengths[2]), 0, shadow);
     }
   });

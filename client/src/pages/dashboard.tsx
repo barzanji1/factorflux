@@ -259,7 +259,7 @@ export default function Dashboard() {
                 <thead><tr><th>Follow-up</th><th>Carrier</th><th>Status</th><th>Priority</th><th>Due date</th><th>Source</th></tr></thead>
                 <tbody>{orderedFollowups.length ? orderedFollowups.map(task => (
                   <tr key={`${task.source}-${task.id}`} data-testid="followup-row">
-                    <td className="font-semibold"><a href={task.href} onClick={event => { event.preventDefault(); go(task.href); }} className="text-[#168f99] underline-offset-2 hover:underline">{task.title}</a></td>
+                    <td className="font-semibold"><a href={task.href} onClick={event => { event.preventDefault(); go(task.href); }} className="text-[var(--ff-user-accent-text)] underline-offset-2 hover:underline">{task.title}</a></td>
                     <td>{task.carrierName ?? "—"}</td><td><NeuBadge tone="warning">{task.status.replace(/_/g, " ")}</NeuBadge></td>
                     <td>{task.priority}</td>
                     <td className="whitespace-nowrap font-mono text-xs">{task.dueDate ? displayDate(task.dueDate) : "No due date"}</td>
@@ -298,7 +298,7 @@ export default function Dashboard() {
             ) : alertsData ? <>
               <div className="grid grid-cols-2 gap-px px-4 pt-3">
                 {countKinds.map(([kind, label]) => <div key={kind} className="ff-neu-alert-count">
-                  <p className="font-mono text-lg font-bold text-[#168f99]">{alertsData.alertCounts[kind]}</p><p className="text-[11px] text-[#77817e]">{label}</p>
+                  <p className="font-mono text-lg font-bold text-[var(--ff-user-accent-text)]">{alertsData.alertCounts[kind]}</p><p className="text-[11px] text-[#77817e]">{label}</p>
                 </div>)}
               </div>
               <NeuTable className="ff-neu-table w-full min-w-[680px]" data-testid="alerts-table">

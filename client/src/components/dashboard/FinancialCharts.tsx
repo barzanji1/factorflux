@@ -67,7 +67,7 @@ export default function FinancialCharts({ months }: { months: FinancialDashboard
                   <YAxis tickFormatter={value => compactCurrency.format(Number(value))} tickLine={false} axisLine={false} width={54} tick={{ fill: "var(--ff-chart-muted)", fontSize: 10 }} />
                   <Tooltip formatter={(value, name) => [currency.format(Number(value)), name === "invoiced" ? "Invoiced" : "Collected"]} />
                   <Area type="monotone" dataKey="invoiced" stroke="var(--ff-backoffice-muted)" strokeWidth={2.25} fill="none" isAnimationActive={false} />
-                  <Area type="monotone" dataKey="collected" stroke="var(--ff-backoffice-cyan)" strokeWidth={2.5} fill="none" isAnimationActive={false} />
+                  <Area type="monotone" dataKey="collected" stroke="var(--ff-user-accent-chart, var(--ff-backoffice-cyan))" strokeWidth={2.5} fill="none" isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -93,7 +93,7 @@ export default function FinancialCharts({ months }: { months: FinancialDashboard
                     { name: "Invoiced activity (invoice date)", value: totals.invoiced },
                     { name: "Collected activity (payment date)", value: totals.collected },
                   ]} dataKey="value" nameKey="name" innerRadius="69%" outerRadius="88%" paddingAngle={2} stroke="none" isAnimationActive={false}>
-                    <Cell fill="var(--ff-backoffice-cyan)" />
+                    <Cell fill="var(--ff-user-accent-chart, var(--ff-backoffice-cyan))" />
                     <Cell fill="var(--ff-backoffice-muted)" />
                   </Pie>
                   <Tooltip formatter={(value, name) => [currency.format(Number(value)), name]} />

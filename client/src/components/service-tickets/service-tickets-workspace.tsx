@@ -47,11 +47,11 @@ async function request<T>(role: Role, path: string, init: RequestInit = {}): Pro
 }
 
 function StatusPill({ status }: { status: string }) {
-  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone[status] || "border-border bg-muted text-foreground"}`}>{statusLabels[status] || status.replaceAll("_", " ")}</span>;
+  return <span data-ff-semantic-status className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusTone[status] || "border-border bg-muted text-foreground"}`}>{statusLabels[status] || status.replaceAll("_", " ")}</span>;
 }
 
 function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
-  return <div role={error ? "alert" : "status"} className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${error ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/10 text-foreground"}`}>
+  return <div data-ff-semantic-status role={error ? "alert" : "status"} className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${error ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-primary/30 bg-primary/10 text-foreground"}`}>
     {error ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}{children}
   </div>;
 }

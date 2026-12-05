@@ -34,6 +34,8 @@ import {
 } from "lucide-react";
 import "@/components/admin-neu/admin-neu-page.css";
 import { BrokerNotificationSettings } from "@/pages/broker-activity/notification-settings";
+import { AccentThemeSelector } from "@/components/settings/AccentThemeSelector";
+import "@/components/settings/accent-theme-selector.css";
 
 // Validation schemas
 const personalSettingsSchema = z.object({
@@ -286,7 +288,7 @@ export default function Settings() {
         <AdminPageShell className="flex-1 overflow-y-auto !min-h-0 p-6">
           <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex items-center space-x-2">
-              <SettingsIcon className="h-6 w-6 text-[#168d99]" />
+              <SettingsIcon className="h-6 w-6 text-[var(--ff-backoffice-cyan)]" />
               <h1 className="text-2xl font-bold text-[#333]">Settings</h1>
             </div>
 
@@ -652,6 +654,7 @@ export default function Settings() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
+                    <AccentThemeSelector />
                     <Form {...appearanceForm}>
                       <form onSubmit={appearanceForm.handleSubmit(onAppearanceSubmit)} className="space-y-6">
                         <FormField

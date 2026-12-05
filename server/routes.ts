@@ -4,6 +4,7 @@ import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
 import { saveSession } from "./services/accessSession";
 import { registerLegacyCustomerSmsPreferences } from "./routes/customerSmsConsent";
+import { registerUserAccentThemeRoutes } from "./routes/userAccentTheme";
 import { registerEntityNoteRoutes } from "./routes/entityNotes";
 import { registerAnnouncementRoutes } from "./routes/announcements";
 import { registerContractorPayrollRoutes } from "./routes/contractorPayroll";
@@ -1008,6 +1009,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerEmailTemplateRoutes(app, { requireAuth, requireEmailPermission: requireModulePermission("client_email") });
   registerCarrierLegalRoutes(app, { requireAuth, requireCarriers: requireModulePermission("carriers"), privileged: isPrivilegedUser });
   registerSmsRoutes(app, requireAuth);
+  registerUserAccentThemeRoutes(app, requireAuth, storage);
   registerAgentDashboardRoutes(app, requireAuth);
   registerContractorPayrollRoutes(app, requireAuth);
   registerInvoiceBranchRoutes(app, requireAuth, canAccessBroker);
@@ -1085,6 +1087,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName: dbUser.lastName || "",
         verified: dbUser.verified ?? false,
         profileImageUrl: dbUser.profileImageUrl || "",
+        accentTheme: dbUser.accentTheme,
       };
       const permissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
       (req.session as any).user = sessionUser;
@@ -1110,6 +1113,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const dbUser = await storage.getUser(sessionUser.id);
       if (dbUser) {
         sessionUser.profileImageUrl = dbUser.profileImageUrl || "";
+        sessionUser.accentTheme = dbUser.accentTheme;
         (req.session as any).user = sessionUser;
       }
     } catch {}

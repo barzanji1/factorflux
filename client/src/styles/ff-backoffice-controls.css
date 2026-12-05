@@ -14,14 +14,14 @@
     --ff-backoffice-muted: #91a5b9;
     --ff-backoffice-line: rgba(133, 168, 195, .2);
     --ff-backoffice-line-strong: rgba(133, 168, 195, .32);
-    --ff-backoffice-cyan: #54d3d2;
-    --ff-backoffice-cyan-soft: rgba(84, 211, 210, .1);
+    --ff-backoffice-cyan: var(--ff-user-accent-text, #54d3d2);
+    --ff-backoffice-cyan-soft: rgba(var(--ff-user-accent-rgb, 84, 211, 210), .1);
     --ff-backoffice-success: #68d2ae;
     --ff-backoffice-warning: #e9bd70;
     --ff-backoffice-danger: #f08b91;
     --ff-backoffice-violet: #c4b5fd;
-    --ff-chart-cylinder-edge: color-mix(in srgb, var(--ff-backoffice-cyan) 55%, var(--ff-backoffice-panel));
-    --ff-chart-cylinder-top: color-mix(in srgb, var(--ff-backoffice-cyan) 70%, var(--ff-backoffice-ink));
+    --ff-chart-cylinder-edge: color-mix(in srgb, var(--ff-user-accent, #54d3d2) 55%, var(--ff-backoffice-panel));
+    --ff-chart-cylinder-top: color-mix(in srgb, var(--ff-user-accent, #54d3d2) 70%, var(--ff-backoffice-ink));
     --ff-control-field: var(--ff-backoffice-panel-raised);
     --ff-control-shadow: none;
     --ff-backoffice-shadow: 0 8px 22px rgba(0, 7, 18, .22);
@@ -30,7 +30,7 @@
     --ff-institutional-surface: var(--ff-backoffice-panel);
     --ff-institutional-subtle: var(--ff-backoffice-panel-raised);
     --ff-institutional-tint: var(--ff-backoffice-cyan-soft);
-    --ff-institutional-teal: var(--ff-backoffice-cyan);
+    --ff-institutional-teal: var(--ff-user-accent-text, var(--ff-backoffice-cyan));
     --ff-institutional-ink: var(--ff-backoffice-ink);
     --ff-institutional-muted: var(--ff-backoffice-muted);
     --ff-institutional-border: var(--ff-backoffice-line);
@@ -45,13 +45,13 @@
     --muted-foreground: 211 22% 65%;
     --border: 211 28% 26%;
     --input: 211 28% 26%;
-    --primary: 180 58% 58%;
-    --primary-foreground: 211 55% 10%;
+    --primary: var(--ff-user-accent-hsl, 180 58% 58%);
+    --primary-foreground: var(--ff-user-accent-foreground-hsl, 211 69% 10%);
     --secondary: 210 37% 18%;
     --secondary-foreground: 213 34% 93%;
     --accent: 184 34% 22%;
-    --accent-foreground: 180 58% 68%;
-    --ring: 180 58% 58%;
+    --accent-foreground: var(--ff-user-accent-text-hsl, 180 58% 68%);
+    --ring: var(--ff-user-accent-text-hsl, 180 59% 58%);
   }
   :is(.ff-neu-sidebar, body:has(.ff-neu-sidebar) [role="dialog"],
       body:has(.ff-neu-sidebar) [data-radix-popper-content-wrapper]) {
@@ -478,7 +478,7 @@
     box-shadow: none !important;
   }
   body:has(.ff-neu-sidebar) :is(.ff-badge-pending, .ff-badge-partial) { --ff-state-ink: var(--ff-backoffice-warning); }
-  body:has(.ff-neu-sidebar) :is(.ff-badge-submitted, .ff-badge-approved) { --ff-state-ink: var(--ff-backoffice-cyan); }
+  body:has(.ff-neu-sidebar) :is(.ff-badge-submitted, .ff-badge-approved) { --ff-state-ink: #54d3d2; }
   body:has(.ff-neu-sidebar) .ff-badge-funded { --ff-state-ink: var(--ff-backoffice-success); }
   body:has(.ff-neu-sidebar) :is(.ff-badge-rejected, .ff-badge-overdue) { --ff-state-ink: var(--ff-backoffice-danger); }
   body:has(.ff-neu-sidebar) :is(.ff-badge-hold, .ff-badge-processing) { --ff-state-ink: var(--ff-backoffice-violet); }
@@ -489,9 +489,9 @@
     box-shadow: none;
   }
   body:has(.ff-neu-sidebar) [data-ff-surface="step"]:is([data-ff-state="active"], [data-ff-state="done"]) {
-    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 35%, transparent);
-    background: var(--ff-backoffice-cyan-soft);
-    color: var(--ff-backoffice-cyan);
+    border-color: color-mix(in srgb, #54d3d2 35%, transparent);
+    background: rgba(84, 211, 210, .1);
+    color: #54d3d2;
   }
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"] {
     border: 1px solid var(--ff-backoffice-line) !important;
@@ -502,8 +502,8 @@
     color: var(--ff-backoffice-muted) !important;
   }
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="accent"] {
-    border-color: color-mix(in srgb, var(--ff-backoffice-cyan) 34%, transparent) !important;
-    background: color-mix(in srgb, var(--ff-backoffice-cyan) 12%, var(--ff-backoffice-panel)) !important;
+    border-color: color-mix(in srgb, var(--ff-user-accent) 34%, transparent) !important;
+    background: color-mix(in srgb, var(--ff-user-accent) 12%, var(--ff-backoffice-panel)) !important;
     color: var(--ff-backoffice-cyan) !important;
   }
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell)) [data-ff-surface="badge"][data-ff-neu-tone="success"] {
@@ -737,8 +737,8 @@
     [data-ff-control="check"][data-state="checked"],
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
     [data-ff-control="switch"][data-state="checked"] {
-    background: var(--ff-backoffice-cyan) !important;
-    color: var(--ff-backoffice-rail) !important;
+    background: var(--ff-user-accent, #54d3d2) !important;
+    color: var(--ff-user-accent-foreground, #081a2b) !important;
   }
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
     [data-ff-control="check"]:disabled {
@@ -771,10 +771,10 @@
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
     :is([data-button-variant="default"], [data-ff-neu-variant="default"],
         [data-ff-neu-variant="accent"], .ff-btn-primary, .qc-button-primary) {
-    --ff-button-border: color-mix(in srgb, var(--ff-backoffice-cyan) 38%, transparent);
-    --ff-button-bg: color-mix(in srgb, var(--ff-backoffice-cyan) 13%, var(--ff-backoffice-panel));
+    --ff-button-border: color-mix(in srgb, var(--ff-user-accent) 38%, transparent);
+    --ff-button-bg: color-mix(in srgb, var(--ff-user-accent) 13%, var(--ff-backoffice-panel));
     --ff-button-ink: var(--ff-backoffice-cyan);
-    --ff-button-hover: color-mix(in srgb, var(--ff-backoffice-cyan) 20%, var(--ff-backoffice-panel));
+    --ff-button-hover: color-mix(in srgb, var(--ff-user-accent) 20%, var(--ff-backoffice-panel));
   }
   :is(.ff-financial-dashboard-shell, body:has(.ff-financial-dashboard-shell))
     :is([data-button-variant="destructive"], [data-ff-neu-variant="destructive"], .ff-btn-danger,
