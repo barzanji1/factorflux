@@ -10,12 +10,19 @@ export const smsConsents = pgTable("sms_consents", {
   phone: text("phone").notNull(),
   contactName: text("contact_name").notNull(),
   state: text("state").notNull(),
+  userId: text("user_id"),
+  userRole: text("user_role"),
+  consentedAt: timestamp("consented_at", { withTimezone: true }),
+  withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+  source: text("source"),
+  disclosureVersion: text("disclosure_version"),
   evidence: jsonb("evidence").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [uniqueIndex("sms_consent_binding").on(t.environment, t.entityType, t.entityId, t.contactKey, t.phone), index("sms_consent_phone").on(t.environment, t.phone)]);
 export const smsSuppressions = pgTable("sms_suppressions", {
   id: text("id").primaryKey(), environment: text("environment").notNull(),
   phone: text("phone").notNull(), state: text("state").notNull(),
+  reason: text("reason").notNull().default("legacy"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [uniqueIndex("sms_suppression_phone").on(t.environment, t.phone)]);
 export const smsMessages = pgTable("sms_messages", {

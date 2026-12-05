@@ -1,3 +1,5 @@
+import { customerSmsInput } from "../../shared/sms-consent";
+import { writeCustomerSmsConsent } from "./customerSmsConsent";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -106,9 +108,9 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     return { email: row.email, role: row.role, companyName: row.company_name, expiresAt: row.expires_at };
   }
   async function activate(input: unknown) {
-    const value = z.object({ token: accessToken, displayName: z.string().trim().min(1).max(150), password: accessPassword }).strict().parse(input);
+    const value = z.object({ token: accessToken, displayName: z.string().trim().min(1).max(150), password: accessPassword, sms: customerSmsInput.optional() }).strict().parse(input);
     const hash = await bcrypt.hash(value.password, 12);
-    await clientTransaction(async tx => {
+    const sms = await clientTransaction(async tx => {
       const row = (await tx.query("SELECT * FROM external_access_invitations WHERE token_hash=$1 FOR UPDATE", [tokenHash(value.token)])).rows[0];
       if (!row || row.revoked_at || row.redeemed_at || +row.expires_at <= Date.now()) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
       await lockEmail(tx, row.email);
@@ -136,8 +138,14 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
           VALUES($1,$2,$3,$4,$5,'',now(),now()) RETURNING id`, [row.email, hash, companyId, company.name, value.displayName]);
       await tx.query(`UPDATE external_access_invitations SET redeemed_at=now(),${row.role === "carrier" ? "carrier_user_id" : "broker_user_id"}=$2 WHERE id=$1`, [row.id, account.rows[0].id]);
       await audit(tx, "invitation_redeemed", row.role, companyId, null, row.id, account.rows[0].id);
+      try {
+        return await writeCustomerSmsConsent(tx, { id: account.rows[0].id, role: row.role, companyId }, value.sms || { phone: "", consent: false }, "invitation_activation");
+      } catch (error: any) {
+        if ([400, 403, 409].includes(error.status)) throw new AccessError(error.status, error.message);
+        throw error;
+      }
     });
-    return { success: true, message: "Account activated. Sign in with your invited email and password." };
+    return { success: true, message: "Account activated. Sign in with your invited email and password.", sms };
   }
   async function change(id: number, action: "resend" | "revoke", staffId: string, authorize: (role: AccessRole, companyId: number) => Promise<void>) {
     const token = newToken();

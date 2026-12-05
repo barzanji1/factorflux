@@ -5,6 +5,8 @@ import { fmtDate, logout, type NotificationItem } from "./api";
 import { useMarkRead, useNotifications, useProfile } from "./hooks";
 import { useNativePush } from "./useNativePush";
 import { EmptyState, ErrorBox, LoadingRows, ProfileField, Topline, cx } from "./shared";
+import { CustomerSmsPreferences } from "../sms-public/CustomerSmsPreferences";
+import { apiUrl } from "@/lib/native-platform";
 
 export function NotificationsPage({push}:{push:ReturnType<typeof useNativePush>}) {
   const [page,setPage]=useState(1);const query=useNotifications(page);const mark=useMarkRead();
@@ -30,6 +32,7 @@ export function ProfilePage({onLogout}:{onLogout:()=>void}) {
   async function exit(){setBusy(true);setError("");try{await logout();onLogout();navigate("/portal/sign-in");}catch(e){setError(e instanceof Error?e.message:"Could not safely sign out from push notifications. Try again.");}finally{setBusy(false);}}
   return <><Topline eyebrow="Account" title="Carrier profile" subtitle="Your client account details and secure access."/>
     {profile.isLoading?<LoadingRows count={2}/>:profile.isError?<ErrorBox error={profile.error} retry={()=>void profile.refetch()}/>:profile.data?<><div className="cp-profile-head"><div className="cp-company-initial">{profile.data.companyName.slice(0,1).toUpperCase()}</div><div><h2>{profile.data.companyName}</h2><p>Carrier account · MC {profile.data.mcNumber||"—"}</p></div></div><section className="cp-card cp-profile-fields"><ProfileField label="Company" value={profile.data.companyName}/><ProfileField label="Contact" value={profile.data.contactName}/><ProfileField label="Email" value={profile.data.email}/><ProfileField label="Phone" value={profile.data.phone}/><ProfileField label="MC number" value={profile.data.mcNumber}/><ProfileField label="Carrier account" value={`TPF-${profile.data.carrierId}`}/></section></>:null}
+    <div style={{marginTop:14}}><CustomerSmsPreferences endpoint="/api/client/sms-preferences" resolveUrl={apiUrl}/></div>
     <section className="cp-card cp-panel" style={{marginTop:14}}><div className="cp-inline" style={{justifyContent:"space-between"}}><div><strong style={{color:"var(--cp-navy)"}}>FactorFlux for carriers</strong><p className="cp-help" style={{margin:"5px 0 0"}}>Version 1.0.0 · Trucking Pros Financial</p></div><button className="cp-btn outline" disabled={busy} onClick={()=>void exit()}><LogOut size={15}/>{busy?"Signing out…":"Sign out"}</button></div>{error&&<div className="cp-error">{error}</div>}</section>
     <p className="cp-help" style={{marginTop:18}}>Signing out removes this carrier session from the device. For help, contact Trucking Pros Financial.</p>
   </>;

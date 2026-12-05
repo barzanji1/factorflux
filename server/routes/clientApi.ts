@@ -14,6 +14,7 @@ import { LOAD_TYPES } from "../../shared/load-types";
 import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
 import { accessCors, accessOrigin, establishExternal } from "../services/accessSession";
 import { tokenHash } from "../services/externalAccess";
+import { customerSmsPreferenceHandlers } from "./customerSmsConsent";
 
 type Dependencies = ClientIntakeChecks & {
   requireAuth: RequestHandler;
@@ -112,6 +113,9 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     else res.json(result);
   }));
   router.use(requireClientJwt);
+  const smsPreferences = customerSmsPreferenceHandlers(req => ({ id: req.clientUser.id, role: "carrier", companyId: req.clientUser.carrierId }));
+  router.get("/sms-preferences", smsPreferences.get);
+  router.post("/sms-preferences", accessOrigin, smsPreferences.post);
   router.post("/logout", accessOrigin, wrap(async (req, res) => {
     const bearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
     if (bearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(bearer)]);

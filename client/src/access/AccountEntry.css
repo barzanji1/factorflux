@@ -69,6 +69,7 @@
 .ff-entry__notice--error { border-color: #90665a; background: #382f32; }
 .ff-entry__notice--error .ff-entry__notice-icon { color: #f2b69b; }
 .ff-entry__success { align-items: flex-start; color: #8ce4d0; border-color: #477e78; background: #183d41; }
+.ff-entry__sms-confirmation { margin-top: 9px !important; padding-top: 9px; border-top: 1px solid rgba(140,228,208,.24); }
 .ff-entry__message { margin: 0; font-size: 12px; line-height: 1.5; }
 .ff-entry__message--error { color: #ffb5aa; }
 .ff-entry__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 23px; padding-top: 16px; border-top: 1px solid var(--entry-line); color: var(--entry-slate); font-size: 10px; }

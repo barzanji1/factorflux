@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import "./AccountEntry.css";
 import { consumeAccessToken } from "./access-link";
+import { SMS_DISCLOSURE_VERSION } from "../../../shared/sms-consent";
+import { normalizeSmsPhone, SmsConsentControls } from "../sms-public/SmsConsentControls";
 
 type EntryMode = "activate" | "forgot-password" | "reset-password" | "register";
 type InviteDetails = { email: string; role: string; companyName: string; expiresAt: string };
@@ -51,6 +53,9 @@ export default function AccountEntry() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [mobilePhone, setMobilePhone] = useState("");
+  const [smsConsent, setSmsConsent] = useState(false);
+  const [activationSms, setActivationSms] = useState<{ consent: boolean; phone: string | null; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -94,6 +99,7 @@ export default function AccountEntry() {
     event.preventDefault();
     setError("");
     setSuccess("");
+    setActivationSms(null);
     if (mode === "activate" || mode === "reset-password") {
       if (password.length < 12 || utf8Bytes(password) > 72) {
         setError("Use a password of at least 12 characters and no more than 72 bytes.");
@@ -110,10 +116,21 @@ export default function AccountEntry() {
         const result = await sendJson<{ message: string }>("/api/auth/recovery", { email: email.trim() });
         setSuccess(result.message || "If an account matches that email, recovery instructions are on their way.");
       } else if (mode === "activate") {
-        const result = await sendJson<{ success: true; landingPage: string; message: string }>("/api/auth/activate", {
+        const normalizedPhone = mobilePhone.trim() ? normalizeSmsPhone(mobilePhone) : "";
+        if (mobilePhone.trim() && !normalizedPhone) {
+          setError("Enter a valid mobile number, including a country code if outside the U.S.");
+          return;
+        }
+        if (smsConsent && !normalizedPhone) {
+          setError("Enter a valid mobile number to opt in to text messages.");
+          return;
+        }
+        const result = await sendJson<{ success: true; landingPage: string; message: string; sms: { consent: boolean; phone: string | null; message: string } }>("/api/auth/activate", {
           token, displayName: displayName.trim(), password,
+          sms: { phone: normalizedPhone, consent: smsConsent, disclosureVersion: SMS_DISCLOSURE_VERSION },
         });
         setSuccess(result.message || "Your account is ready. Sign in to continue.");
+        setActivationSms(result.sms);
         setPassword("");
         setConfirmPassword("");
       } else if (mode === "reset-password") {
@@ -171,6 +188,7 @@ export default function AccountEntry() {
         {(mode === "forgot-password" || (mode === "activate" && lookupState === "ready" && invite) || (mode === "reset-password" && lookupState === "ready")) && !success && <form className="ff-entry__form" onSubmit={submit}>
           {mode === "forgot-password" && <label className="ff-entry__field"><span>Work email</span><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="name@company.com" /></label>}
           {mode === "activate" && <label className="ff-entry__field"><span>Your name</span><input autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required maxLength={120} placeholder="Full name" /></label>}
+          {mode === "activate" && <SmsConsentControls phone={mobilePhone} consent={smsConsent} onPhoneChange={value => { setMobilePhone(value); setSmsConsent(false); }} onConsentChange={setSmsConsent} idPrefix="activation-sms" />}
           {needsPassword && <>
             <label className="ff-entry__field"><span>New password</span><input type="password" autoComplete={mode === "activate" ? "new-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} maxLength={72} placeholder="At least 12 characters" /><small>12 or more characters · maximum 72 bytes</small></label>
             <label className="ff-entry__field"><span>Confirm password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required minLength={12} maxLength={72} placeholder="Enter it again" /></label>
@@ -178,7 +196,7 @@ export default function AccountEntry() {
           {error && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
           <button className="ff-entry__submit" type="submit" disabled={!canSubmit}>{busy ? "Working…" : mode === "activate" ? "Activate account" : mode === "forgot-password" ? "Send recovery link" : "Update password"}<ArrowRight size={16} /></button>
         </form>}
-        {success && <div className="ff-entry__success" role="status"><Check size={17} /><div><strong>Request complete</strong><p>{success}</p></div></div>}
+        {success && <div className="ff-entry__success" role="status"><Check size={17} /><div><strong>{mode === "activate" ? "Account activated" : "Request complete"}</strong><p>{success}</p>{mode === "activate" && activationSms && <p className="ff-entry__sms-confirmation">{activationSms.consent ? `Text-message opt-in: on${activationSms.phone ? ` for ${activationSms.phone}` : ""}.` : "Text-message opt-in: off."} {activationSms.message} No text message was sent as part of account activation.</p>}</div></div>}
         {mode === "forgot-password" && error && !success && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
         {mode === "activate" && error && !success && lookupState === "ready" && !invite && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
         <footer className="ff-entry__footer">

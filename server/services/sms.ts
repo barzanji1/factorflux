@@ -54,6 +54,13 @@ export async function smsContacts(q: Q, type: SmsEntity, id: number, row: any) {
     const branches = await q.query("SELECT id,branch_name,contact_name,phone FROM broker_branches WHERE broker_id=$1 AND status='active' ORDER BY id", [id]);
     for (const b of branches.rows) add(`branch:${b.id}`, b.contact_name || b.branch_name, b.phone);
   }
+  if (row.status === "active") {
+    const carrier = type === "carrier";
+    const representatives = await q.query(`SELECT id,phone,${carrier ? "client_contact_name" : "contact_name"} AS name
+      FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1
+      AND ${carrier ? "status='active'" : "NOT disabled AND verified_at IS NOT NULL"} ORDER BY id`, [id]);
+    for (const representative of representatives.rows) add(`portal:${representative.id}`, representative.name || "Customer representative", representative.phone);
+  }
   return contacts;
 }
 async function audit(q: Q, config: SmsConfig, actorId: string | null, action: string, messageId: string | null, data: unknown) {
@@ -64,7 +71,9 @@ async function phoneLock(q: Q, config: SmsConfig, phone: string) {
 }
 async function allowed(q: Q, config: SmsConfig, type: SmsEntity, id: number, contact: { key: string; phone: string; name: string }) {
   const result = await q.query(`SELECT 1 FROM sms_consents c WHERE environment=$1 AND entity_type=$2 AND entity_id=$3 AND contact_key=$4 AND phone=$5 AND state='granted'
-    AND contact_name=$6 AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`, [config.environment, type, id, contact.key, contact.phone, contact.name]);
+    AND contact_name=$6 AND consented_at IS NOT NULL AND user_id IS NOT NULL AND btrim(source)<>''
+    AND btrim(disclosure_version)<>'' AND (contact_key NOT LIKE 'portal:%' OR (user_role=entity_type AND user_id=split_part(contact_key,':',2)))
+    AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`, [config.environment, type, id, contact.key, contact.phone, contact.name]);
   if (!result.rowCount) fail(409, "Documented SMS consent is required and the recipient must not be opted out");
 }
 async function completedPayout(q: Q, type: SmsEntity, id: number, payoutId?: number | null) {
@@ -99,6 +108,7 @@ export async function saveSmsConsent(type: SmsEntity, id: number, actor: SmsActo
   return smsTransaction(async q => {
     const row = await smsRecord(q, type, id, actor);
     const contact = (await smsContacts(q, type, id, row)).find(c => c.key === input.contactKey) || fail(400, "Select an active registered contact");
+    if (contact.key.startsWith("portal:") && input.state === "granted") fail(409, "This representative must manage their own SMS consent in their customer account");
     await phoneLock(q, config, contact.phone);
     // A staff checkbox cannot override a brand-wide STOP. A START from the
     // recipient removes suppression, but still requires fresh documented consent.
@@ -106,13 +116,16 @@ export async function saveSmsConsent(type: SmsEntity, id: number, actor: SmsActo
       const stopped = await q.query("SELECT 1 FROM sms_suppressions WHERE environment=$1 AND phone=$2 AND state='suppressed'", [config.environment, contact.phone]);
       if (stopped.rowCount) fail(409, "Recipient opted out. Staff cannot override STOP; recipient must first opt in through the approved sender");
     } else {
-      await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state) VALUES($1,$2,$3,'suppressed')
-        ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',updated_at=now()`, [randomUUID(), config.environment, contact.phone]);
-      await q.query("UPDATE sms_consents SET state='revoked',updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, contact.phone]);
+      await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state,reason) VALUES($1,$2,$3,'suppressed','manual_revocation')
+        ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='manual_revocation',updated_at=now()`, [randomUUID(), config.environment, contact.phone]);
+      await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, contact.phone]);
     }
-    await q.query(`INSERT INTO sms_consents(id,environment,entity_type,entity_id,contact_key,phone,contact_name,state,evidence) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-      ON CONFLICT(environment,entity_type,entity_id,contact_key,phone) DO UPDATE SET state=excluded.state,evidence=excluded.evidence,contact_name=excluded.contact_name,updated_at=now()`,
-    [randomUUID(), config.environment, type, id, contact.key, contact.phone, contact.name, input.state, JSON.stringify({ ...input, actorId: actor.id, scope: "TPF operational SMS", recordedAt: new Date().toISOString() })]);
+    await q.query(`INSERT INTO sms_consents(id,environment,entity_type,entity_id,contact_key,phone,contact_name,state,evidence,user_id,user_role,source,disclosure_version,consented_at,withdrawn_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'staff',$11,$12,CASE WHEN $8='granted' THEN now() END,CASE WHEN $8='revoked' THEN now() END)
+      ON CONFLICT(environment,entity_type,entity_id,contact_key,phone) DO UPDATE SET state=excluded.state,evidence=excluded.evidence,contact_name=excluded.contact_name,
+      user_id=excluded.user_id,user_role=excluded.user_role,source=excluded.source,disclosure_version=excluded.disclosure_version,
+      consented_at=CASE WHEN $8='granted' THEN now() ELSE sms_consents.consented_at END,withdrawn_at=excluded.withdrawn_at,updated_at=now()`,
+    [randomUUID(), config.environment, type, id, contact.key, contact.phone, contact.name, input.state, JSON.stringify({ ...input, actorId: actor.id, scope: "TPF operational SMS", recordedAt: new Date().toISOString() }), actor.id, input.source, input.disclosureVersion]);
     await audit(q, config, actor.id, `consent_${input.state}`, null, { entityType: type, entityId: id, phone: contact.phone, ...input });
     return { saved: true };
   });
@@ -240,13 +253,17 @@ export async function inboundSms(fields: Record<string, string>, config = smsCon
     const keyword = smsKeyword(fields.Body || "");
     const optOut = fields.OptOutType?.toUpperCase();
     if (keyword === "stop" || optOut === "STOP") {
-      await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state) VALUES($1,$2,$3,'suppressed')
-        ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',updated_at=now()`, [randomUUID(), config.environment, phone]);
-      await q.query("UPDATE sms_consents SET state='revoked',updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
+      await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state,reason) VALUES($1,$2,$3,'suppressed','provider_stop')
+        ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='provider_stop',updated_at=now()`, [randomUUID(), config.environment, phone]);
+      await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
       await audit(q, config, null, "recipient_stop", null, { phone, providerSid: fields.MessageSid });
     } else if (keyword === "start" || optOut === "START") {
       await q.query("UPDATE sms_suppressions SET state='released',updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
       await audit(q, config, null, "recipient_start_requires_fresh_consent", null, { phone, providerSid: fields.MessageSid });
+    } else if (keyword === "help" || optOut === "HELP") {
+      // Advanced Opt-Out provides the approved HELP reply at Twilio. Do not
+      // create a duplicate billable reply or turn HELP into consent.
+      await audit(q, config, null, "recipient_help_requested", null, { phone, providerSid: fields.MessageSid, support: "support@truckingprosfinancial.com", acknowledgement: "twilio_advanced_opt_out" });
     }
     // Only approved bindings can route automatically. A shared number is never
     // disambiguated using whichever company sent most recently.

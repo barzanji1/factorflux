@@ -12,6 +12,7 @@ import {
 import { ConfirmationError } from "../services/brokerConfirmationService";
 import { registerServiceTicketRoutes } from "./serviceTickets";
 import { accessCors, isTrustedAccessOrigin } from "../services/accessSession";
+import { customerSmsPreferenceHandlers } from "./customerSmsConsent";
 
 const COOKIE = "tpf_broker_session";
 type BrokerRequest = Request & { broker: BrokerIdentity };
@@ -115,6 +116,9 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     } catch { res.redirect(303, "/broker/login?error=invalid-link"); }
   });
   app.get("/api/broker/me", auth, wrap(async (req, res) => res.json(sessionResult(req.broker, readToken(req)))));
+  const smsPreferences = customerSmsPreferenceHandlers(req => ({ id: req.broker.id, role: "broker", companyId: req.broker.brokerId }));
+  app.get("/api/broker/sms-preferences", auth, smsPreferences.get);
+  app.post("/api/broker/sms-preferences", auth, smsPreferences.post);
   app.post("/api/broker/logout", auth, wrap(async (req, res) => {
     await revokeBrokerSession(readToken(req));
     await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));

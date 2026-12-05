@@ -30,6 +30,19 @@ approval for live delivery and deployment.
 checkpoint before implementation; seek explicit approval before live provider
 activation or messages.
 
+Customer SMS consent must be optional and initially unchecked during
+invitation-based onboarding. Declining or withdrawing must not prevent account
+services. Existing customers need their own preferences, including legacy
+carrier accounts; do not weaken modern verification to support legacy access.
+
+**Why:** The user required A2P consent infrastructure while preserving
+invitation-only registration, existing authentication and role permissions.
+
+**How to apply:** Use the user's exact operational disclosure and public policy
+links, retain affirmative evidence and withdrawal history, and treat web
+consent as self-reported rather than independently verified phone ownership.
+Policy drafts and working consent controls are not legal or carrier approval.
+
 Do not assume a connected Twilio handle supports message creation. The available
 handle documented read-only message access and a JSON-only proxy incompatible
 with Twilio's form-encoded create endpoint. Webhook signature validation also

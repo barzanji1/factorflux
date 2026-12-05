@@ -1,3 +1,4 @@
+import { CustomerSmsPreferences } from "../../sms-public/CustomerSmsPreferences";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -181,6 +182,7 @@ export default function PortalProfile() {
             </div>
           ))}
         </section>
+        <CustomerSmsPreferences endpoint="/api/portal/sms-preferences" />
       </div>
     </PortalLayout>
   );

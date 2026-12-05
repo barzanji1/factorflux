@@ -3,6 +3,7 @@ import { registerChargebackResolutionRoutes } from "./routes/chargebackResolutio
 import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
 import { saveSession } from "./services/accessSession";
+import { registerLegacyCustomerSmsPreferences } from "./routes/customerSmsConsent";
 import { registerEntityNoteRoutes } from "./routes/entityNotes";
 import { registerAnnouncementRoutes } from "./routes/announcements";
 import { registerContractorPayrollRoutes } from "./routes/contractorPayroll";
@@ -11934,6 +11935,7 @@ RESPOND:
     req.session.destroy((error: unknown) => res.status(error ? 503 : 200).json({ message: error ? "Unable to end the session." : "Logged out" }));
   });
 
+  registerLegacyCustomerSmsPreferences(app, requirePortalAuth);
   app.get("/api/portal/me", requirePortalAuth, async (req: any, res) => {
     try {
       const [user] = await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);

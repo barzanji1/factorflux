@@ -9,6 +9,7 @@ import type { BrokerInvoiceStatus, BrokerPortalAccount, BrokerPortalDocument, Br
 import { brokerJson, brokerKeys, brokerRequest, BrokerPortalError, useBrokerDocuments, useBrokerInvoice, useBrokerInvoices, useBrokerNotes, useBrokerSession } from "./useBrokerPortal";
 import "./broker-portal.css";
 import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
+import { CustomerSmsPreferences } from "@/sms-public/CustomerSmsPreferences";
 
 type Navigate = (path: string, replace?: boolean) => void;
 type StatusTab = "all" | BrokerInvoiceStatus;
@@ -49,6 +50,7 @@ function PortalHeader({ account, onLogout, loggingOut }: { account?: BrokerPorta
 function PortalFrame({ children, account, onLogout, loggingOut }: { children: ReactNode; account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean }) {
   return <div className="broker-portal"><div className="bp-shell">
     <PortalHeader account={account} onLogout={onLogout} loggingOut={loggingOut} />
+    {account && <nav aria-label="Broker portal navigation" className="bp-portal-nav"><a href="/broker/dashboard">Invoices</a><a href="/broker/tickets">Service tickets</a><a href="/broker/preferences" aria-current={window.location.pathname === "/broker/preferences" ? "page" : undefined}>Preferences</a></nav>}
     {children}
     <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5 text-[10px] text-muted-foreground">
       <span>Private broker access · Trucking Pros Financial</span>
@@ -434,6 +436,7 @@ function AuthenticatedPortal({ path, navigate, account, session }: { path: strin
   const match = path.match(/^\/broker\/invoices\/([^/]+)\/?$/);
   if (match) return <InvoiceDetail id={decodeURIComponent(match[1])} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut} />;
   if (path === "/broker/tickets") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main></PortalFrame>;
+  if (path === "/broker/preferences") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose whether TPF may send optional account-related text messages.</p></div></div><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main></PortalFrame>;
   if (path === "/broker/login" || path === "/broker/register" || path === "/broker/verify") {
     navigate("/broker/dashboard", true);
     return <PortalFrame account={account}><div className="bp-page"><LoadingBlock /></div></PortalFrame>;

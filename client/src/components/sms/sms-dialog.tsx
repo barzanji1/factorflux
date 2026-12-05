@@ -246,7 +246,7 @@ export function SmsDialog({ open, onOpenChange, entityType, entityId }: SmsDialo
             </div>}
             {selectedContact && selectedContact.consent !== "granted" && <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--ff-backoffice-warning)] p-3 text-xs text-[var(--ff-backoffice-warning)]">
               <span>{selectedContact.consent === "revoked" ? "Consent is revoked. Do not contact this person." : "Consent has not been recorded for this contact."}</span>
-              {canManageConsent && <Button variant="outline" size="sm" onClick={() => { setConsentState("granted"); setConsentOpen(true); }}>Record consent</Button>}
+              {selectedContact?.key.startsWith("portal:") ? <p className={muted}>This representative manages SMS consent in their customer portal.</p> : canManageConsent && <Button variant="outline" size="sm" onClick={() => { setConsentState("granted"); setConsentOpen(true); }}>Record consent</Button>}
             </div>}
             {selectedContact?.consent === "granted" && canManageConsent && <Button variant="outline" size="sm" onClick={() => { setConsentState("revoked"); setConsentOpen(true); }}>Record revocation</Button>}
             <p className="border border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_10%,var(--ff-backoffice-panel))] p-2.5 text-[11px] leading-relaxed text-[var(--ff-backoffice-warning)]">

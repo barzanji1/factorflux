@@ -8,11 +8,12 @@ import { Capacitor } from "@capacitor/core";
 import { initializeNativePlatform } from "./lib/native-platform";
 import { captureAccessLink } from "./access/access-link";
 captureAccessLink();
+const publicSmsPaths = new Set(["/sms-consent", "/privacy", "/sms-terms"]);
 
 // Only select the anonymous entry page here. Server authentication and route
 // permission checks remain the authority for all protected content.
 try {
-  const entry = initialStaffPath(location.pathname, localStorage.getItem("isAuthenticated"), localStorage.getItem("user"));
+  const entry = publicSmsPaths.has(location.pathname.replace(/\/+$/, "")) ? location.pathname : initialStaffPath(location.pathname, localStorage.getItem("isAuthenticated"), localStorage.getItem("user"));
   if (entry !== location.pathname) history.replaceState(history.state, "", entry);
 } catch {
   // Storage can be unavailable in private/restricted browsers.
@@ -22,7 +23,7 @@ try {
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   enabled: Boolean(import.meta.env.VITE_SENTRY_DSN) &&
-    !["/activate", "/reset-password", "/forgot-password", "/register"].includes(location.pathname),
+    !["/activate", "/reset-password", "/forgot-password", "/register", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")),
   environment: import.meta.env.MODE,
   dataCollection: sentryDataCollection,
   tracePropagationTargets: [],
@@ -39,6 +40,10 @@ Sentry.init({
 // Broker entry never imports/mounts staff authentication, permissions, cache,
 // navigation, or the staff-only fetch interceptor.
 async function loadEntry() {
+  if (publicSmsPaths.has(location.pathname.replace(/\/+$/, ""))) {
+    document.documentElement.removeAttribute("data-login-entry");
+    return import("./sms-public/Entry");
+  }
   await initializeNativePlatform();
   if (["/activate", "/forgot-password", "/reset-password", "/register"].includes(location.pathname)) {
     document.documentElement.removeAttribute("data-login-entry");
