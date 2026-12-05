@@ -1,0 +1,22 @@
+---
+name: Earl intelligence evolution boundaries
+description: User-defined unified Earl direction, planning-only approval boundary, and future private inference scope.
+---
+
+Earl is the existing Claude-powered unified intelligence interface. Extend and reuse it; do not replace it, create another assistant, or duplicate AI infrastructure.
+
+**Why:** The user explicitly set this product direction in the FactorFlux Agentic UI & Intelligence Evolution brief.
+
+**How to apply:** Treat domain-specific capabilities as extensions of Earl. Preserve existing functionality and require explicit implementation approval after the requested architecture assessment.
+
+The user expects future access to an NVIDIA DGX Spark with 128GB unified memory. Hybrid Claude/local inference belongs in the architectural roadmap, not immediate implementation; Claude should remain available for complex reasoning.
+
+**Why:** The user described future private computing infrastructure and explicitly prohibited implementing local inference yet.
+
+**How to apply:** Do not assume hardware is connected, deployed, or benchmarked. Plan provider-neutral routing, secure connectivity, sensitive-data isolation, fallback, and measured workload suitability.
+
+The initial new intelligence phase is read-only: no autonomous funding, payments, chargebacks, database modifications, or external communications. Models must never receive unrestricted database access or directly execute financial transactions.
+
+**Why:** The user explicitly required financial safety, existing authorization, deterministic validation, complete audit trails, and human approval for consequential actions.
+
+**How to apply:** Distinguish future read-only features from existing approved-action behavior without silently disabling or broadening current functionality. Keep inference off rendering/navigation paths, add no background polling, and preserve normal operations when AI is unavailable.

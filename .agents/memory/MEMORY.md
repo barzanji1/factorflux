@@ -1,4 +1,5 @@
 - [Safe schema pushes](safe-schema-pushes.md) — drizzle push may propose unrelated destructive ID conversions; never approve truncation and apply additive changes explicitly.
+- [Earl intelligence direction](earl-intelligence-direction.md) — reuse unified Earl; planning before implementation, read-only initial evolution, and future hybrid Claude/DGX inference only.
 - [Portable npm lockfiles](portable-npm-lockfiles.md) — Railway cannot use Replit-internal tarball URLs; isolate lockfile generation and retain install security checks.
 - [Pilot fixture isolation](pilot-fixture-isolation.md) — borrowed real MCs are intentional; create through the API and never mutate real directory brokers or attach test chargebacks to real carriers.
 - [TypeScript target semantics](typescript-target-semantics.md) — target changes can affect Vite class-field output even with noEmit; audit defaults rather than assuming a type-only fix.
