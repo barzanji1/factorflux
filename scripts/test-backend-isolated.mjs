@@ -53,6 +53,7 @@ try {
   // This normalization is confined to disposable test setup.
   await client.query(exported.slice(offset)
     .replace(/CREATE (UNIQUE )?INDEX "/g, "CREATE $1INDEX IF NOT EXISTS \""));
+  await client.query(await readFile(resolve(source, "migrations/0085_external_access.sql"), "utf8"));
   // Exercise the actual pending production migration against fresh empty
   // tables, not just Drizzle's tables-only approximation of its constraints.
   await client.query("DROP TABLE service_ticket_email_outbox,service_ticket_status_history,service_tickets,service_ticket_assignments CASCADE");

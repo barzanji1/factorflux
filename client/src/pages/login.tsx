@@ -75,6 +75,7 @@ export default function LoginPage() {
       const destination = Promise.all([loadPage("/"), loadStaffRoute()])
         .then(() => ({ error: null }), error => ({ error }));
       const success = await login(data.username, data.password);
+      if (success === "external") { handingOff = true; return; }
       performance.mark("staff-login:authentication-finished");
       if (!mounted.current) performance.mark("staff-login:abandoned");
       if (!mounted.current) return;

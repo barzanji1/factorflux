@@ -78,12 +78,12 @@ export function createEmailLogRecorder({
       const at = now();
       const meta = params.emailLog;
       const actor = meta?.sentByUserId === undefined ? currentEmailActor() : meta.sentByUserId;
-      const encryptedPayload = encryptPayload({ ...params, idempotencyKey: key, originalFrom: body.from, originalReplyTo: body.reply_to });
+      const encryptedPayload = meta?.sensitive ? null : encryptPayload({ ...params, idempotencyKey: key, originalFrom: body.from, originalReplyTo: body.reply_to });
       const id = await store.transaction(async tx => {
         const [row] = await tx.insert(emailLog).values({
           fromAddress: String(body.from).match(/<([^>]+)>/)?.[1] ?? String(body.from),
           toAddresses: body.to, ccAddresses: body.cc ?? [], subject: params.subject,
-          bodyPreview: emailPreview(params), templateName: meta?.templateName ?? null,
+          bodyPreview: meta?.sensitive ? "Private account access message. Request a new link to resend." : emailPreview(params), templateName: meta?.templateName ?? null,
           entityType: meta?.entityType ?? null, entityId: meta?.entityId == null ? null : String(meta.entityId),
           sentByUserId: actor,
           status: "failed", error: "Delivery is in progress; provider acceptance is not yet confirmed.",

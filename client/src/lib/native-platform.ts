@@ -16,6 +16,8 @@ export function apiUrl(path: string): string {
 
 export async function initializeNativePlatform() {
   if (!Capacitor.isNativePlatform()) return;
+  const { initializeAccessLinks } = await import("./access-deep-links");
+  await initializeAccessLinks();
   // Validate the build configuration before any credential-bearing request.
   apiUrl("/api/client/profile");
   const nativeFetch = window.fetch.bind(window);

@@ -13,6 +13,7 @@ export interface ResendEmailParams {
   html?: string;
   idempotencyKey?: string;
   emailLog?: {
+    sensitive?: boolean;
     sentByUserId?: string | null;
     templateName?: string;
     entityType?: "invoice" | "carrier" | "broker" | "chargeback" | "followup";

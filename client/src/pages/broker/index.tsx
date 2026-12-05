@@ -230,7 +230,7 @@ function Dashboard({ account, navigate, onLogout, loggingOut }: { account: Broke
   return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}>
     <main className="bp-page">
       <div className="bp-heading-row">
-        <div><div className="bp-eyebrow">Broker workspace</div><h1 className="bp-title">Good to see you, {account.contactName.split(" ")[0]}.</h1><p className="bp-lede">Your invoices and the documents attached to them, all in one private place.</p></div>
+        <div><div className="bp-eyebrow">Broker workspace</div><h1 className="bp-title">Broker Activity</h1><p className="bp-lede">Your company’s invoices, responses and documents in one private workspace.</p></div>
         <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/45 px-3 py-2 text-[11px] text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> Verified broker access</div>
       </div>
       <button type="button" onClick={() => navigate("/broker/tickets")} className="mb-5 flex w-full items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-left transition-colors hover:bg-primary/10">
@@ -427,7 +427,7 @@ function AuthenticatedPortal({ path, navigate, account, session }: { path: strin
   const queryClient = useQueryClient();
   const logout = useMutation({
     mutationFn: () => brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken)),
-    onSettled: () => { queryClient.clear(); navigate("/broker/login", true); },
+    onSettled: () => { queryClient.clear(); localStorage.removeItem("ff-access-role"); window.location.replace("/login"); },
   });
   const loggingOut = logout.isPending;
   const onLogout = () => logout.mutate();
@@ -463,7 +463,9 @@ function PortalApp() {
   }, [queryClient]);
 
   if (isMagicCallback) return <MagicLinkCallback navigate={navigate} />;
-  if (isPublic) return <AuthPage key={path} mode={path.endsWith("/register") ? "register" : path.endsWith("/verify") ? "verify" : "login"} navigate={navigate} />;
+  if (path === "/broker/login") { window.location.replace("/login"); return null; }
+  if (path === "/broker/register") { window.location.replace("/register"); return null; }
+  if (isPublic) return <AuthPage key={path} mode="verify" navigate={navigate} />;
   if (sessionQuery.isLoading) return <PortalFrame><main className="bp-page"><div className="bp-card"><LoadingBlock rows={5} /></div></main></PortalFrame>;
   if (sessionQuery.isError || !account || !session) {
     const status = sessionQuery.error instanceof BrokerPortalError ? sessionQuery.error.status : 0;

@@ -12,6 +12,7 @@ import { ProcessorAssignment } from "@/components/assignments/processor-assignme
 import BrokerEditDialog from "@/components/brokers/broker-edit-dialog";
 import DumpStatementTimeline from "@/components/brokers/dump-statement-timeline";
 import EntityNotes from "@/components/shared/EntityNotes";
+import AccessManager from "@/access/AccessManager";
 import { BrokerFinancialOverview } from "@/components/brokers/broker-financial-overview";
 import { NeuBadge, NeuButton, NeuCard, NeuInput, NeuPageShell, NeuSelect, NeuTab, NeuTabList, NeuTabPanel, NeuTabs, NeuTable, NeuTableBody, NeuTableCell, NeuTableHead, NeuTableHeader, NeuTableRow } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
@@ -405,6 +406,7 @@ export default function BrokerDetail() {
                 </NeuCard>
 
                 <BrokerFinancialOverview brokerId={brokerId} />
+                <AccessManager role="broker" companyId={brokerId} companyName={broker.name} />
 
                 <NeuTabs value={profileTab} onValueChange={setProfileTab} className="space-y-4">
                   <NeuTabList className="w-full">

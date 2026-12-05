@@ -15,6 +15,9 @@ test("staff source has no native literal record links or document-assignment nav
         continue;
       }
       if (!file.endsWith(".tsx") || file.endsWith(".test.tsx") || file.endsWith("neu-preview.tsx")) continue;
+      // This is an independent public entry root, like broker/client-portal.
+      // Crossing into another entry root must perform a full document navigation.
+      if (file === "client/src/access/AccountEntry.tsx") continue;
       const text = readFileSync(file, "utf8");
       const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
       function visit(node: ts.Node) {

@@ -47,9 +47,22 @@
         font-size: 17px; font-weight: 700; letter-spacing: 0.08em;
       }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" />
+    <script>
+      // Token-bearing entry pages make no third-party font or telemetry calls.
+      if (!["/activate", "/reset-password", "/forgot-password", "/register"].includes(location.pathname)) {
+        for (const [rel, href, crossOrigin] of [
+          ["preconnect", "https://fonts.googleapis.com", false],
+          ["preconnect", "https://fonts.gstatic.com", true],
+          ["stylesheet", "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap", false],
+        ]) {
+          const link = document.createElement("link");
+          link.rel = rel;
+          link.href = href;
+          if (crossOrigin) link.crossOrigin = "";
+          document.head.appendChild(link);
+        }
+      }
+    </script>
     <link rel="icon" type="image/png" href="/images/tpf-logo.png" />
   </head>
   <body>

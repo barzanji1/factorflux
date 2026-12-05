@@ -1,5 +1,8 @@
 import type { Express } from "express";
 import { registerChargebackResolutionRoutes } from "./routes/chargebackResolutions";
+import { registerUnifiedAuth } from "./routes/unifiedAuth";
+import { registerExternalAccessRoutes } from "./routes/externalAccess";
+import { saveSession } from "./services/accessSession";
 import { registerEntityNoteRoutes } from "./routes/entityNotes";
 import { registerAnnouncementRoutes } from "./routes/announcements";
 import { registerContractorPayrollRoutes } from "./routes/contractorPayroll";
@@ -484,6 +487,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   const requireAuth = authenticateCurrentUser;
+  registerUnifiedAuth(app, requireAuth);
+  registerExternalAccessRoutes(app, requireAuth);
   // This authenticated, staff-only router owns a read-only session guard.
   // Register before the general guard, which refreshes stored identity data.
   registerStaffPresenceRoutes(app);
@@ -1040,7 +1045,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/auth/login", async (req, res) => {
     try {
       const { username, password } = staffLoginSchema.parse(req.body);
-      const dbUser = await storage.getUserByEmail(username);
+      const dbUser = res.locals.staffLoginUser ?? await storage.getUserByEmail(username);
       if (!dbUser) {
         console.warn(`[login] No user found for email: ${username}`);
         return res.status(401).json({ message: "No account found with that email address." });
@@ -1076,6 +1081,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const permissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
       (req.session as any).user = sessionUser;
       markStaffSessionOnline(req.session);
+      await saveSession(req);
       res.setHeader("Cache-Control", "no-store");
       return res.json({ success: true, user: sessionUser, permissions });
     } catch (error) {
@@ -11750,11 +11756,14 @@ RESPOND:
         delete (req.session as any).portalUser;
         return res.status(403).json({ message: portalUser?.status === "pending" ? "Your account is pending approval." : "An active carrier portal account is required." });
       }
+      if (Number(portalUser.authVersion ?? 0) !== Number(sessionUser.authVersion ?? 0))
+        return res.status(401).json({ message: "Sign in again to the customer portal." });
       const safeUser = {
         id: portalUser.id,
         email: portalUser.email,
         companyName: portalUser.companyName,
         status: portalUser.status,
+        authVersion: portalUser.authVersion ?? 0,
       };
       (req.session as any).portalUser = safeUser;
       req.portalUser = safeUser;
@@ -11904,7 +11913,7 @@ RESPOND:
       if (user.status === "rejected") return res.status(403).json({ message: "Your registration was rejected. Please contact TPF." });
       if (user.status === "suspended") return res.status(403).json({ message: "Your account has been suspended. Please contact TPF." });
       await db.update(carrierPortalUsers).set({ lastLoginAt: new Date() }).where(eq(carrierPortalUsers.id, user.id));
-      (req.session as any).portalUser = { id: user.id, email: user.email, companyName: user.companyName, status: user.status };
+      (req.session as any).portalUser = { id: user.id, email: user.email, companyName: user.companyName, status: user.status, authVersion: user.authVersion ?? 0 };
       res.json({ id: user.id, email: user.email, companyName: user.companyName, status: user.status });
     } catch (error) {
       console.error("Portal login error:", error);
@@ -11914,7 +11923,8 @@ RESPOND:
 
   app.post("/api/portal/logout", (req: any, res) => {
     delete (req.session as any).portalUser;
-    res.json({ message: "Logged out" });
+    delete (req.session as any).externalUser;
+    req.session.destroy((error: unknown) => res.status(error ? 503 : 200).json({ message: error ? "Unable to end the session." : "Logged out" }));
   });
 
   app.get("/api/portal/me", requirePortalAuth, async (req: any, res) => {

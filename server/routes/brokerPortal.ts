@@ -11,6 +11,7 @@ import {
 } from "../services/brokerPortalInvoices";
 import { ConfirmationError } from "../services/brokerConfirmationService";
 import { registerServiceTicketRoutes } from "./serviceTickets";
+import { accessCors, isTrustedAccessOrigin } from "../services/accessSession";
 
 const COOKIE = "tpf_broker_session";
 type BrokerRequest = Request & { broker: BrokerIdentity };
@@ -24,6 +25,7 @@ function sessionResult(actor: BrokerIdentity, token: string) {
 }
 const cookieOptions = () => ({ path: "/api/broker", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const });
 function sameOrigin(req: Request) {
+  if (isTrustedAccessOrigin(req)) return;
   const origin = req.get("origin");
   if (req.get("sec-fetch-site") === "cross-site") throw new BrokerPortalError(403, "Cross-site requests are not allowed.");
   if (origin) {
@@ -57,6 +59,7 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
   app.use("/api/broker", (_req, res, next) => {
     res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" }); next();
   });
+  app.use("/api/broker", accessCors);
   const auth: RequestHandler = async (req, res, next) => {
     try {
       (req as BrokerRequest).broker = await brokerIdentity(readToken(req));
@@ -113,7 +116,9 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
   });
   app.get("/api/broker/me", auth, wrap(async (req, res) => res.json(sessionResult(req.broker, readToken(req)))));
   app.post("/api/broker/logout", auth, wrap(async (req, res) => {
-    await revokeBrokerSession(readToken(req)); res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });
+    await revokeBrokerSession(readToken(req));
+    await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+    res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });
   }));
   app.get("/api/broker/invoices", auth, wrap(async (req, res) => res.json(await listBrokerInvoices(req.broker, req.query))));
   app.get("/api/broker/invoices/:id", auth, wrap(async (req, res) => res.json(await getBrokerInvoice(req.broker, portalId.parse(req.params.id)))));

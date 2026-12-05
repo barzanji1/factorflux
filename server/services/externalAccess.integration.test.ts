@@ -1,0 +1,186 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import express from "express";
+import session from "express-session";
+import { pool } from "../db";
+import { createExternalAccess, deactivateExternal, tokenHash, credentialRealms } from "./externalAccess";
+import { registerUnifiedAuth } from "../routes/unifiedAuth";
+import { requireClientJwt } from "./clientApiAuth";
+import { brokerIdentity } from "./brokerPortalAuth";
+import { currentExternal } from "./accessSession";
+import type { RequestHandler } from "express";
+
+after(() => pool.end());
+const password = "Fictional-access-test-291!";
+const name = `access-${randomUUID().slice(0, 10)}`;
+const mail: Array<{ to: string; token: string; kind: string }> = [];
+const access = createExternalAccess(async data => { mail.push(data); return true; });
+let admin: string, carrier: number, otherCarrier: number, broker: number;
+const accounts: number[] = [], invitations: number[] = [];
+async function invite(role: "carrier" | "broker", companyId: number, address: string) {
+  const result = await access.issue(role, companyId, `${address}-${name}@example.invalid`, admin);
+  invitations.push(result.invitation.id);
+  return { ...result, token: mail.at(-1)!.token };
+}
+async function activate(role: "carrier" | "broker", companyId: number, address: string) {
+  const item = await invite(role, companyId, address);
+  await access.activate({ token: item.token, displayName: "Fictional Representative", password });
+  const realm = (await credentialRealms(item.invitation.email))[0];
+  if (role === "carrier") accounts.push(Number(realm.id));
+  return { ...item, id: Number(realm.id) };
+}
+
+test("invitation-only external access: real PostgreSQL isolation, lifecycle and authorization", { timeout: 120000 }, async t => {
+  // This test must never operate on the application's configured real database.
+  const where = (await pool.query("SELECT current_database() AS db,current_user AS actor")).rows[0];
+  assert.equal(where.db, "postgres");
+  assert.equal(where.actor, "incident_test");
+  admin = `${name}-staff`;
+  await pool.query("INSERT INTO users(id,email,role,status) VALUES($1,$2,'admin','active')", [admin, `${name}@example.invalid`]);
+  carrier = (await pool.query("INSERT INTO clients(name,status) VALUES($1,'active') RETURNING id", [name])).rows[0].id;
+  otherCarrier = (await pool.query("INSERT INTO clients(name,status) VALUES($1,'active') RETURNING id", [`other-${name}`])).rows[0].id;
+  broker = (await pool.query("INSERT INTO brokers(name,contact_person,email,phone,status) VALUES($1,'Fictional Contact',$2,'5550101111','active') RETURNING id", [name, `${name}-broker-company@example.invalid`])).rows[0].id;
+  const staffSnapshot = (await credentialRealms(`${name}@example.invalid`, pool, true))[0];
+  assert.equal(staffSnapshot.staff_user.id, admin);
+  assert.equal(staffSnapshot.staff_user.role, "admin");
+  assert.equal((await credentialRealms(`${name}@example.invalid`))[0].staff_user, null);
+  let first: Awaited<ReturnType<typeof activate>>, second: Awaited<ReturnType<typeof activate>>, brokerAccount: Awaited<ReturnType<typeof activate>>;
+
+  await t.test("48-hour hash-only invitation inspection does not consume a token", async () => {
+    const item = await invite("carrier", carrier, "inspect");
+    assert.equal(item.deliverySent, true);
+    const row = (await pool.query("SELECT * FROM external_access_invitations WHERE id=$1", [item.invitation.id])).rows[0];
+    assert.equal(row.token_hash, tokenHash(item.token));
+    assert.notEqual(row.token_hash, item.token);
+    assert.equal(+row.expires_at - +row.created_at, 48 * 3600000);
+    assert.equal((await access.inspect(item.token)).email, item.invitation.email);
+    await access.inspect(item.token);
+    assert.equal((await pool.query("SELECT redeemed_at FROM external_access_invitations WHERE id=$1", [row.id])).rows[0].redeemed_at, null);
+    await access.change(row.id, "revoke", admin, async () => {});
+    await assert.rejects(access.inspect(item.token));
+  });
+  await t.test("multiple invited representatives share one existing company without duplicate companies", async () => {
+    const before = (await pool.query("SELECT count(*) FROM clients")).rows[0].count;
+    first = await activate("carrier", carrier, "carrier-one");
+    second = await activate("carrier", carrier, "carrier-two");
+    brokerAccount = await activate("broker", broker, "broker-one");
+    const rows = (await pool.query("SELECT id,carrier_id FROM carrier_portal_users WHERE id=ANY($1::int[])", [[first.id, second.id]])).rows;
+    assert.equal(rows.length, 2);
+    assert(rows.every(row => row.carrier_id === carrier));
+    assert.equal((await pool.query("SELECT count(*) FROM clients")).rows[0].count, before);
+    await assert.rejects(access.activate({ token: first.token, displayName: "Replay", password }));
+    await assert.rejects(invite("broker", broker, "carrier-one"), /account already/i);
+  });
+  await t.test("resend rotates tokens; expiry, overrides and unauthorized management fail", async () => {
+    const item = await invite("broker", broker, "rotate");
+    await assert.rejects(access.change(item.invitation.id, "revoke", admin, async () => { throw new Error("denied"); }), /denied/);
+    await access.inspect(item.token);
+    await access.change(item.invitation.id, "resend", admin, async () => {});
+    const fresh = mail.at(-1)!.token;
+    assert.notEqual(fresh, item.token);
+    await assert.rejects(access.inspect(item.token));
+    await access.inspect(fresh);
+    await assert.rejects(access.activate({ token: fresh, displayName: "Fake", password, role: "admin", carrierId: otherCarrier }));
+    await pool.query("UPDATE external_access_invitations SET created_at=now()-interval '50 hours',expires_at=now()-interval '2 hours' WHERE id=$1", [item.invitation.id]);
+    await assert.rejects(access.activate({ token: fresh, displayName: "Fake", password }));
+    const renewed = await access.change(item.invitation.id, "resend", admin, async () => {});
+    assert.equal(renewed.invitation.status, "pending");
+    assert(+new Date(renewed.invitation.expiresAt) - Date.now() > 47.9 * 3600000);
+    await assert.rejects(access.inspect(fresh));
+    await access.inspect(mail.at(-1)!.token);
+  });
+  await t.test("concurrent redemption creates exactly one account and complete audit", async () => {
+    const item = await invite("carrier", carrier, "concurrent");
+    const result = await Promise.allSettled([1, 2, 3].map(() => access.activate({ token: item.token, displayName: "Concurrent Test", password })));
+    assert.equal(result.filter(r => r.status === "fulfilled").length, 1);
+    const rows = (await credentialRealms(item.invitation.email));
+    assert.equal(rows.length, 1);
+    accounts.push(Number(rows[0].id));
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM external_access_audit WHERE invitation_id=$1 AND event='invitation_redeemed'", [item.invitation.id])).rows[0].n, 1);
+  });
+  await t.test("transaction failure leaves no partially created account or redeemed invitation", async () => {
+    const item = await invite("carrier", carrier, "rollback");
+    // Force an audit failure using a transaction-local test constraint, then remove it.
+    await pool.query(`ALTER TABLE external_access_audit ADD CONSTRAINT isolated_access_audit_failure
+      CHECK (NOT (event='invitation_redeemed' AND invitation_id=${Number(item.invitation.id)})) NOT VALID`);
+    try {
+      await assert.rejects(access.activate({ token: item.token, displayName: "Rollback Test", password }));
+      assert.equal((await credentialRealms(item.invitation.email)).length, 0);
+      assert.equal((await pool.query("SELECT redeemed_at FROM external_access_invitations WHERE id=$1", [item.invitation.id])).rows[0].redeemed_at, null);
+    } finally { await pool.query("ALTER TABLE external_access_audit DROP CONSTRAINT isolated_access_audit_failure"); }
+  });
+  await t.test("redemption rechecks the issuer's current assignment and explicit permission overrides", async () => {
+    const item = await invite("carrier", carrier, "issuer-access");
+    try {
+      await pool.query("UPDATE users SET role='employee' WHERE id=$1", [admin]);
+      await assert.rejects(access.activate({ token: item.token, displayName: "Fictional Representative", password }), /no longer available/);
+      await pool.query("UPDATE clients SET assigned_processor=$1 WHERE id=$2", [admin, carrier]);
+      await pool.query("INSERT INTO user_permissions(user_id,permission) VALUES($1,'dashboard')", [admin]);
+      await assert.rejects(access.activate({ token: item.token, displayName: "Fictional Representative", password }), /no longer available/);
+      await pool.query("DELETE FROM user_permissions WHERE user_id=$1", [admin]);
+      await access.activate({ token: item.token, displayName: "Fictional Representative", password });
+      assert.equal((await credentialRealms(item.invitation.email)).length, 1);
+    } finally {
+      await pool.query("DELETE FROM user_permissions WHERE user_id=$1", [admin]);
+      await pool.query("UPDATE users SET role='admin' WHERE id=$1", [admin]);
+    }
+  });
+
+  await t.test("unified HTTP login routes roles, persists cookies, closes registration and denies realm escalation", async () => {
+    const app = express();
+    app.set("trust proxy", 1);
+    app.use(express.json());
+    app.use(session({ secret: "fictional-test-session", resave: false, saveUninitialized: false }));
+    const staff: RequestHandler = (req, res, next) => (req.session as any).user ? next() : void res.status(401).json({});
+    registerUnifiedAuth(app, staff);
+    app.get("/api/client/profile", requireClientJwt, (req: any, res) => res.json(req.clientUser));
+    app.get("/api/staff/financial", staff, (_req, res) => res.json({ secret: true }));
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${(server.address() as any).port}`;
+    const request = (path: string, body?: unknown, cookie?: string, headers?: Record<string, string>) => fetch(`${base}${path}`, {
+      method: body ? "POST" : "GET", headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    try {
+      const response = await request("/api/auth/login", { username: first.invitation.email.toUpperCase(), password });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).landingPage, "/portal");
+      const cookie = response.headers.getSetCookie().find(value => value.startsWith("connect.sid="))!.split(";")[0];
+      assert.equal((await (await request("/api/auth/session", undefined, cookie)).json()).role, "carrier");
+      assert.equal((await (await request("/api/client/profile", undefined, cookie)).json()).carrierId, carrier);
+      assert.equal((await request("/api/staff/financial", undefined, cookie)).status, 401);
+      assert.equal((await request("/api/auth/login", { username: first.invitation.email, password, role: "admin" }, undefined, { Origin: "https://evil.invalid", "Sec-Fetch-Site": "cross-site" })).status, 403);
+      for (const path of ["/api/client/register", "/api/broker/register", "/api/portal/register", "/api/carrier/register", "/api/carrier-registration"]) {
+        assert.equal((await request(path, { email: `${name}@example.invalid` })).status, 403);
+      }
+      const brokerResponse = await request("/api/auth/login", { username: brokerAccount.invitation.email, password });
+      assert.equal(brokerResponse.status, 200);
+      assert.equal((await brokerResponse.json()).landingPage, "/broker/activity");
+      const brokerCookie = brokerResponse.headers.get("set-cookie")!;
+      const brokerToken = /tpf_broker_session=([^;]+)/.exec(brokerCookie)![1];
+      assert.equal((await brokerIdentity(brokerToken)).brokerId, broker);
+      // A same email in another realm must not choose either role.
+      await pool.query("INSERT INTO users(id,email,role) VALUES($1,$2,'employee')", [`${name}-conflict`, first.invitation.email]);
+      assert.equal((await request("/api/auth/login", { username: first.invitation.email, password })).status, 409);
+      await pool.query("DELETE FROM users WHERE id=$1", [`${name}-conflict`]);
+      await deactivateExternal("carrier", first.id, admin, async () => {});
+      assert.equal((await request("/api/client/profile", undefined, cookie)).status, 401);
+      assert.equal((await request("/api/auth/login", { username: first.invitation.email, password })).status, 403);
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+  });
+  await t.test("password recovery is generic, reset single-use and all prior sessions are invalid", async () => {
+    const generic = await access.recovery("nobody@example.invalid");
+    const eligible = await access.recovery(second.invitation.email);
+    assert.deepEqual(eligible, generic);
+    const reset = mail.at(-1)!.token;
+    await pool.query("INSERT INTO sessions(sid,sess,expire) VALUES($1,$2,now()+interval '1 hour')", [`${name}-cookie`,
+      JSON.stringify({ externalUser: { role: "carrier", id: second.id, companyId: carrier, version: 0 }, portalUser: { id: second.id } })]);
+    await access.reset({ token: reset, password: `${password}-new` });
+    await assert.rejects(access.reset({ token: reset, password }));
+    assert.equal((await pool.query("SELECT 1 FROM sessions WHERE sid=$1", [`${name}-cookie`])).rowCount, 0);
+    await assert.rejects(currentExternal({ session: { externalUser: { role: "carrier", id: second.id, companyId: carrier, version: 0 } } } as any));
+    assert.equal((await pool.query("SELECT auth_version FROM carrier_portal_users WHERE id=$1", [second.id])).rows[0].auth_version, 1);
+  });
+});

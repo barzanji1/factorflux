@@ -7,6 +7,7 @@ import {
   jsonb,
   index,
   serial,
+  bigserial,
   decimal,
   boolean,
   integer,
@@ -143,6 +144,8 @@ export const brokerPortalUsers = pgTable("broker_portal_users", {
   passwordHash: text("password_hash"),
   verifiedAt: timestamp("verified_at", { withTimezone: true }),
   disabled: boolean("disabled").notNull().default(false),
+  accessInvitedAt: timestamp("access_invited_at", { withTimezone: true }),
+  authVersion: integer("auth_version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 export const brokerPortalTokens = pgTable("broker_portal_tokens", {
@@ -164,6 +167,57 @@ export const brokerPortalRateLimits = pgTable("broker_portal_rate_limits", {
   bucket: varchar("bucket", { length: 64 }).notNull(),
   requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [index("broker_portal_rate_window_idx").on(table.bucket, table.requestedAt)]);
+
+// External access remains separate from staff roles and financial controls.
+export const externalAccessInvitations = pgTable("external_access_invitations", {
+  id: serial("id").primaryKey(),
+  role: varchar("role", { length: 10 }).notNull(),
+  carrierId: integer("carrier_id").references(() => clients.id),
+  brokerId: integer("broker_id").references(() => brokers.id),
+  email: varchar("email", { length: 254 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  createdBy: varchar("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  generation: integer("generation").notNull().default(1),
+  carrierUserId: integer("carrier_user_id").references(() => carrierPortalUsers.id),
+  brokerUserId: integer("broker_user_id").references(() => brokerPortalUsers.id),
+  deliveryStatus: varchar("delivery_status", { length: 20 }).notNull().default("pending"),
+}, t => [
+  uniqueIndex("external_access_open_email_idx").on(t.email).where(sql`${t.redeemedAt} IS NULL AND ${t.revokedAt} IS NULL`),
+  index("external_access_company_idx").on(t.role, t.carrierId, t.brokerId, t.id),
+  check("external_access_target_check", sql`(${t.role}='carrier' AND ${t.carrierId} IS NOT NULL AND ${t.brokerId} IS NULL AND ${t.brokerUserId} IS NULL) OR (${t.role}='broker' AND ${t.brokerId} IS NOT NULL AND ${t.carrierId} IS NULL AND ${t.carrierUserId} IS NULL)`),
+  check("external_access_email_check", sql`${t.email}=lower(btrim(${t.email}))`),
+  check("external_access_expiry_check", sql`${t.expiresAt}>${t.createdAt}`),
+  check("external_access_delivery_check", sql`${t.deliveryStatus} IN ('pending','sent','failed','disabled')`),
+]);
+export const externalPasswordResets = pgTable("external_password_resets", {
+  tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+  role: varchar("role", { length: 10 }).notNull(),
+  accountId: integer("account_id").notNull(),
+  credentialVersion: integer("credential_version").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+}, t => [index("external_password_resets_account_idx").on(t.role, t.accountId),
+  check("external_password_resets_role_check", sql`${t.role} IN ('carrier','broker')`)]);
+export const clientRevokedTokens = pgTable("client_revoked_tokens", {
+  tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+export const externalAccessAudit = pgTable("external_access_audit", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  event: varchar("event", { length: 60 }).notNull(),
+  staffId: varchar("staff_id").references(() => users.id, { onDelete: "set null" }),
+  role: varchar("role", { length: 10 }).notNull(),
+  companyId: integer("company_id").notNull(),
+  accountId: integer("account_id"),
+  invitationId: integer("invitation_id").references(() => externalAccessInvitations.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [index("external_access_audit_company_idx").on(t.role, t.companyId, t.createdAt),
+  check("external_access_audit_role_check", sql`${t.role} IN ('carrier','broker')`)]);
 export const brokerPortalNotes = pgTable("broker_portal_notes", {
   id: serial("id").primaryKey(),
   invoiceId: integer("invoice_id").notNull().references(() => invoices.id, { onDelete: "cascade" }),
@@ -2626,6 +2680,8 @@ export const carrierPortalUsers = pgTable("carrier_portal_users", {
   id: serial("id").primaryKey(),
   email: varchar("email").notNull().unique(),
   passwordHash: varchar("password_hash").notNull(),
+  accessInvitedAt: timestamp("access_invited_at", { withTimezone: true }),
+  authVersion: integer("auth_version").notNull().default(0),
   carrierId: integer("carrier_id").references(() => clients.id),
   mcNumber: varchar("mc_number"),
   dotNumber: varchar("dot_number"),

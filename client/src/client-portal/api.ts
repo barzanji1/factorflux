@@ -27,27 +27,47 @@ let accountKey = "";
 function nativeRuntime() { return typeof window !== "undefined" && !!(window as any).Capacitor?.isNativePlatform?.(); }
 async function readStored(): Promise<Session | null> {
   if (memorySession) return memorySession;
+  let legacy: Session | null = null;
   try {
     if (nativeRuntime()) {
       const { Preferences } = await import("@capacitor/preferences");
       const result = await Preferences.get({ key: SESSION_KEY });
-      if (result.value) memorySession = JSON.parse(result.value) as Session;
+      if (result.value) {
+        try { legacy = JSON.parse(result.value) as Session; }
+        catch { await Preferences.remove({ key: SESSION_KEY }); }
+      }
     } else {
       const raw = localStorage.getItem(SESSION_KEY);
-      if (raw) memorySession = JSON.parse(raw) as Session;
+      if (raw) {
+        try { legacy = JSON.parse(raw) as Session; }
+        catch { localStorage.removeItem(SESSION_KEY); }
+      }
     }
-  } catch { memorySession = null; }
-  if (memorySession) {
-    try {
-      const { token, client } = memorySession;
-      const claims = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-      // This is only an expiry/corruption hint. The API verifies signatures,
-      // current account status, binding, audience and issuer on every request.
-      if (!Number.isInteger(client?.id) || !Number.isInteger(client?.carrierId) ||
-          !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) {
-        await clearSession();
-      } else accountKey = `${client.id}:${client.carrierId}`;
-    } catch { await clearSession(); }
+    const headers: Record<string, string> = {};
+    if (typeof legacy?.token !== "string") legacy = null;
+    if (legacy?.token) headers.Authorization = `Bearer ${legacy.token}`;
+    // Upgrade an existing bearer once; all new persistence is HTTP-only cookies.
+    const response = await fetch(apiUrl(legacy?.token ? "/api/client/session" : "/api/client/profile"), {
+      method: legacy?.token ? "POST" : "GET", headers, credentials: "include", cache: "no-store",
+    });
+    if (!response.ok) {
+      if (response.status !== 401 && response.status !== 403) throw new ApiError("Unable to verify your customer session.", response.status);
+      await clearSession();
+      return null;
+    }
+    const data = await response.json();
+    const client = data.client ?? { id: data.id, carrierId: data.carrierId, companyName: data.companyName };
+    if (!Number.isInteger(client.id) || !Number.isInteger(client.carrierId)) throw new Error("Invalid customer session.");
+    await setSession({ token: "", client });
+    if (nativeRuntime()) {
+      const { Preferences } = await import("@capacitor/preferences");
+      await Preferences.remove({ key: SESSION_KEY });
+    }
+    localStorage.removeItem(SESSION_KEY);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    memorySession = null;
+    throw new ApiError("Unable to verify your customer session. Please retry.");
   }
   return memorySession;
 }
@@ -57,10 +77,8 @@ export async function setSession(session: Session) {
   if (accountKey && next !== accountKey) portalQueryClientClear?.();
   accountKey = next;
   memorySession = session;
-  if (nativeRuntime()) {
-    const { Preferences } = await import("@capacitor/preferences");
-    await Preferences.set({ key: SESSION_KEY, value: JSON.stringify(session) });
-  } else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  // Credentials are never written to localStorage or native Preferences.
+  localStorage.setItem("ff-access-role", "carrier");
   localStorage.setItem(PORTAL_FLAG, "1");
 }
 let portalQueryClientClear: (() => void) | undefined;
@@ -73,6 +91,7 @@ export async function clearSession() {
     await Preferences.remove({ key: SESSION_KEY });
   } else localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(PORTAL_FLAG);
+  localStorage.removeItem("ff-access-role");
   if (typeof window !== "undefined") window.dispatchEvent(new Event("client:session-cleared"));
 }
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -82,7 +101,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (session?.token) headers.set("Authorization",`Bearer ${session.token}`);
   let response: Response;
   const endpoint = path.startsWith("/api/") ? path : `/api/client${path.startsWith("/") ? path : `/${path}`}`;
-  try { response = await fetch(apiUrl(endpoint), { ...init, headers, credentials:"omit" }); }
+  try { response = await fetch(apiUrl(endpoint), { ...init, headers, credentials:"include" }); }
   catch { throw new ApiError("Unable to connect. Check your connection and try again."); }
   const text = await response.text();
   let body: any = null;
@@ -102,6 +121,7 @@ export async function login(email: string,password: string) {
 }
 export async function logout() {
   try {
+    await request("/api/client/logout", { method: "POST" });
     if (nativeRuntime()) {
       const { unregisterNativePush } = await import("@/lib/client-native");
       await unregisterNativePush(request);
@@ -109,6 +129,7 @@ export async function logout() {
   } finally {
     // Local access must always end, including when the device is offline.
     await clearSession();
+    window.location.replace("/login");
   }
 }
 export const fmtMoney = (value?: string | number | null) => value == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(Number(value));

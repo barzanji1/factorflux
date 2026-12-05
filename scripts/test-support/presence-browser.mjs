@@ -59,6 +59,7 @@ export async function presenceBrowser({ origin } = {}) {
     return value.result.value;
   };
   return {
+    command: send,
     evaluate,
     exceptions,
     setViewport: (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),

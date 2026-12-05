@@ -37,6 +37,7 @@ import BrokerConfirmationSettings from "@/components/broker-confirmation/setting
 import { ALL_PERMISSIONS } from "@shared/schema";
 import { getPermissionCatalog, getRolePresetPermissions } from "@/lib/adminPermissions";
 import { StaffName } from "@/components/staff/AgentPresence";
+import AccessManager from "@/access/AccessManager";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface UserRecord {
@@ -709,6 +710,7 @@ export default function Admin() {
             {/* TAB: USERS                                                     */}
             {/* ══════════════════════════════════════════════════════════════ */}
             {activeTab === "users" && (
+              <div className="space-y-4">
               <Card className="ff-admin-surface border border-[hsl(var(--border))]">
                 <CardHeader className="border-b border-slate-100 dark:border-slate-800">
                   <div className="flex items-center justify-between">
@@ -819,6 +821,8 @@ export default function Admin() {
                   )}
                 </CardContent>
               </Card>
+              <AccessManager />
+              </div>
             )}
 
             {/* ══════════════════════════════════════════════════════════════ */}

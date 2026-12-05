@@ -8,6 +8,8 @@ import { sendEmail } from "../emailService";
 import { escapeEmailHtml, wrapEmail } from "../emailTemplate.js";
 import { PRODUCTION_APP_URL } from "../../shared/production-urls.js";
 import { ClientApiError, clientTransaction } from "./clientApiCommon";
+import { currentExternal, isTrustedAccessOrigin } from "./accessSession";
+import { AccessError } from "./externalAccess";
 
 const email = z.string().trim().toLowerCase().email().max(254);
 export const clientCredentials = z.object({ email, password: z.string().min(1).max(256) }).strict();
@@ -26,7 +28,8 @@ function key() {
 const fingerprint = (hash: string) => createHmac("sha256", key()).update(`credentials:${hash}`).digest("hex");
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 export interface ClientIdentity { id: number; carrierId: number; email: string; companyName: string; contactName: string | null }
-async function authorizedBinding(user: any, tx: Pick<typeof pool, "query"> = pool) {
+export async function authorizedBinding(user: any, tx: Pick<typeof pool, "query"> = pool) {
+  if (user.access_invited_at) return Boolean(user.carrier_id);
   const result = await tx.query(`SELECT (
     EXISTS(SELECT 1 FROM users WHERE id=$3 AND role='admin') OR (
       (SELECT count(*) FROM clients WHERE lower(btrim(email))=$2)=1
@@ -128,7 +131,7 @@ export function createClientAuth(sendVerification: VerificationSender = verifica
     if (!user || !valid) throw new ClientApiError(401, "Invalid email or password.");
     if (!user.client_email_verified_at) throw new ClientApiError(403, "Verify your carrier contact email before signing in.", { requiresVerification: true });
     if (user.status !== "active" || !user.carrier_id || !await authorizedBinding(user)) throw new ClientApiError(403, "Your account is pending admin approval or access is disabled.");
-    const token = await new SignJWT({ carrierId: user.carrier_id, credentialVersion: fingerprint(user.password_hash) })
+    const token = await new SignJWT({ carrierId: user.carrier_id, credentialVersion: fingerprint(user.password_hash), authVersion: user.auth_version ?? 0 })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" }).setSubject(String(user.id)).setIssuer(ISSUER).setAudience(AUDIENCE)
       .setIssuedAt().setExpirationTime("1h").setJti(randomUUID()).sign(key());
     await pool.query("UPDATE carrier_portal_users SET last_login_at=now() WHERE id=$1", [user.id]);
@@ -139,18 +142,28 @@ export function createClientAuth(sendVerification: VerificationSender = verifica
 
 export const requireClientJwt: RequestHandler = async (req: any, res, next) => {
   try {
+    if (req.session?.externalUser?.role === "carrier" && !req.get("authorization")) {
+      if (!["GET", "HEAD"].includes(req.method) && !isTrustedAccessOrigin(req)) throw new ClientApiError(401, "Cross-site update rejected.");
+      const user = await currentExternal(req, "carrier");
+      if (!user.client_email_verified_at || !await authorizedBinding(user)) throw new ClientApiError(401, "Carrier verification required.");
+      req.clientUser = { id: user.id, carrierId: user.carrier_id, email: user.email, companyName: user.company_name, contactName: user.client_contact_name } satisfies ClientIdentity;
+      return next();
+    }
     const match = /^Bearer ([A-Za-z0-9_.-]{1,4096})$/.exec(req.get("authorization") || "");
     if (!match) throw new ClientApiError(401, "Client bearer token required.");
     const { payload, protectedHeader } = await jwtVerify(match[1], key(), { algorithms: ["HS256"], issuer: ISSUER, audience: AUDIENCE, maxTokenAge: "1h" });
     if (protectedHeader.typ !== "JWT" || !/^[1-9]\d{0,9}$/.test(payload.sub || "")) throw new ClientApiError(401, "Invalid client token.");
     const user = (await pool.query("SELECT * FROM carrier_portal_users WHERE id=$1", [Number(payload.sub)])).rows[0];
     if (!user || user.status !== "active" || !user.client_email_verified_at || !user.carrier_id ||
-      user.carrier_id !== payload.carrierId || fingerprint(user.password_hash) !== payload.credentialVersion || !await authorizedBinding(user))
+      user.carrier_id !== payload.carrierId || Number(user.auth_version ?? 0) !== Number(payload.authVersion ?? 0) ||
+      fingerprint(user.password_hash) !== payload.credentialVersion || !await authorizedBinding(user))
+      throw new ClientApiError(401, "Client access expired or revoked.");
+    if ((await pool.query("SELECT 1 FROM client_revoked_tokens WHERE token_hash=$1 AND expires_at>now()", [hashToken(match[1])])).rowCount)
       throw new ClientApiError(401, "Client access expired or revoked.");
     req.clientUser = { id: user.id, carrierId: user.carrier_id, email: user.email, companyName: user.company_name, contactName: user.client_contact_name } satisfies ClientIdentity;
     next();
   } catch (error) {
-    const unavailable = !(error instanceof joseErrors.JOSEError) && !(error instanceof ClientApiError && error.status === 401);
+    const unavailable = !(error instanceof joseErrors.JOSEError) && !((error instanceof ClientApiError || error instanceof AccessError) && error.status === 401);
     res.status(unavailable ? 503 : 401).json({ message: unavailable ? "Client authentication is not configured." : "A valid client bearer token is required." });
   }
 };

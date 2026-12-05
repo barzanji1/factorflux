@@ -1,0 +1,90 @@
+import { Router, type Express, type RequestHandler } from "express";
+import { z } from "zod";
+import rateLimit from "express-rate-limit";
+import { pool } from "../db";
+import { storage } from "../storage";
+import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
+import { accessOrigin, accessCors } from "../services/accessSession";
+import { AccessError, accessRole, accessEmail, accessToken, externalAccess, invitationSelect, safeInvitation, companyFor, deactivateExternal, type AccessRole } from "../services/externalAccess";
+
+const idValue = z.coerce.number().int().positive().max(2147483647);
+const pageValue = z.coerce.number().int().min(1).max(100000).default(1);
+const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler => async (req, res) => {
+  try { await work(req, res); }
+  catch (error: any) {
+    const status = error instanceof z.ZodError ? 400 : error instanceof AccessError ? error.status : error?.code === "23505" ? 409 : 503;
+    res.status(status).json({ message: status === 400 ? "Check the form fields and password requirements."
+      : error instanceof AccessError ? error.message : status === 409 ? "An account or invitation already exists." : "Customer access setup is unavailable. Please contact your administrator." });
+  }
+};
+export function registerExternalAccessRoutes(app: Express, authenticate: RequestHandler) {
+  const auth = Router();
+  auth.use(accessCors, (_req, res, next) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }); next(); });
+  const limit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
+  const recoveryLimit = rateLimit({ windowMs: 60 * 60000, limit: 5, standardHeaders: true, legacyHeaders: false });
+  auth.get("/invitation", limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.query.token)))));
+  auth.post("/invitation", accessOrigin, limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.body?.token)))));
+  auth.post("/activate", accessOrigin, limit, wrap(async (req, res) => res.status(201).json(await externalAccess.activate(req.body))));
+  auth.post("/recovery", accessOrigin, recoveryLimit, wrap(async (req, res) => res.json(await externalAccess.recovery(accessEmail.parse(req.body?.email)))));
+  auth.post("/reset", accessOrigin, limit, wrap(async (req, res) => res.json(await externalAccess.reset(req.body))));
+  app.use("/api/auth", (req, res, next) => /^\/(?:invitation|activate|recovery|reset)\/?$/.test(req.path) ? auth(req, res, next) : next());
+
+  const staff = Router();
+  staff.use(authenticate, (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
+  const managementLimit = rateLimit({ windowMs: 15 * 60000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  staff.use(managementLimit);
+  async function authorize(req: any, role: AccessRole, companyId: number) {
+    const company = await companyFor(role, companyId);
+    if (req.user.role === "admin") return company;
+    const saved = await storage.getUserPermissions(req.user.id);
+    const permissions = saved.length ? saved : ROLE_DEFAULT_PERMISSIONS[req.user.role] ?? [];
+    const module = role === "carrier" ? "carriers" : "brokers";
+    if (!permissions.includes(module)) throw new AccessError(403, "You do not have permission to manage this company's access.");
+    if (req.user.role !== "manager") {
+      const row = (await pool.query(`SELECT assigned_processor FROM ${role === "carrier" ? "clients" : "brokers"} WHERE id=$1`, [companyId])).rows[0];
+      if (!row || row.assigned_processor !== req.user.id) throw new AccessError(404, "Company not found.");
+    }
+    return company;
+  }
+  staff.get("/companies", wrap(async (req, res) => {
+    const role = accessRole.parse(req.query.role), page = pageValue.parse(req.query.page);
+    const saved = await storage.getUserPermissions(req.user.id);
+    const permissions = saved.length ? saved : ROLE_DEFAULT_PERMISSIONS[req.user.role] ?? [];
+    if (req.user.role !== "admin" && !permissions.includes(role === "carrier" ? "carriers" : "brokers")) throw new AccessError(403, "Company access required.");
+    const search = z.string().max(100).default("").parse(req.query.search).replace(/[\\%_]/g, "\\$&");
+    const rows = await pool.query(`SELECT id,name,count(*) OVER()::int AS total FROM ${role === "carrier" ? "clients" : "brokers"}
+      WHERE status<>'inactive' AND name ILIKE $1 ESCAPE '\\' AND ($2::boolean OR assigned_processor=$3)
+      ORDER BY name,id LIMIT 15 OFFSET $4`, [`%${search}%`, ["admin", "manager"].includes(req.user.role), req.user.id, (page - 1) * 15]);
+    res.json({ items: rows.rows.map(({ total, ...row }) => row), total: rows.rows[0]?.total ?? 0, page, pageSize: 15 });
+  }));
+  staff.get("/invitations", wrap(async (req, res) => {
+    const role = accessRole.parse(req.query.role), companyId = idValue.parse(req.query.companyId), page = pageValue.parse(req.query.page);
+    await authorize(req, role, companyId);
+    const result = await pool.query(`${invitationSelect} WHERE i.role=$1 AND coalesce(i.carrier_id,i.broker_id)=$2 ORDER BY i.id DESC LIMIT 15 OFFSET $3`, [role, companyId, (page - 1) * 15]);
+    const total = await pool.query("SELECT count(*)::int AS n FROM external_access_invitations WHERE role=$1 AND coalesce(carrier_id,broker_id)=$2", [role, companyId]);
+    res.json({ items: result.rows.map(safeInvitation), total: total.rows[0].n, page, pageSize: 15 });
+  }));
+  staff.post("/invitations", accessOrigin, wrap(async (req, res) => {
+    const value = z.object({ role: accessRole, companyId: idValue, email: accessEmail }).strict().parse(req.body);
+    await authorize(req, value.role, value.companyId);
+    res.status(201).json(await externalAccess.issue(value.role, value.companyId, value.email, req.user.id));
+  }));
+  for (const action of ["resend", "revoke"] as const) staff.post(`/invitations/:id/${action}`, accessOrigin, wrap(async (req, res) =>
+    res.json(await externalAccess.change(idValue.parse(req.params.id), action, req.user.id, (role, id) => authorize(req, role, id).then(() => undefined)))));
+  staff.get("/accounts", wrap(async (req, res) => {
+    const role = accessRole.parse(req.query.role), companyId = idValue.parse(req.query.companyId), page = pageValue.parse(req.query.page);
+    await authorize(req, role, companyId);
+    const carrier = role === "carrier";
+    const result = await pool.query(`SELECT id,email,${carrier ? "client_contact_name" : "contact_name"} AS "displayName",
+      company_name AS "companyName",${carrier ? "status='active'" : "NOT disabled"} AS enabled,count(*) OVER()::int AS total
+      FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1
+      ORDER BY id DESC LIMIT 15 OFFSET $2`, [companyId, (page - 1) * 15]);
+    res.json({ items: result.rows.map(({ total, ...row }) => ({ ...row, role })), total: result.rows[0]?.total ?? 0, page, pageSize: 15 });
+  }));
+  staff.post("/accounts/:role/:id/deactivate", accessOrigin, wrap(async (req, res) => {
+    await deactivateExternal(accessRole.parse(req.params.role), idValue.parse(req.params.id), req.user.id, (role, id) => authorize(req, role, id).then(() => undefined));
+    res.json({ success: true });
+  }));
+  staff.use((_req, res) => { res.status(404).json({ message: "Access management endpoint not found." }); });
+  app.use("/api/access", staff);
+}

@@ -20,6 +20,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1087.0",
     "@capacitor-firebase/messaging": "^7.5.0",
     "@capacitor/android": "^7.6.10",
+    "@capacitor/app": "^7.1.2",
     "@capacitor/camera": "^7.0.5",
     "@capacitor/cli": "^7.6.10",
     "@capacitor/core": "^7.6.10",

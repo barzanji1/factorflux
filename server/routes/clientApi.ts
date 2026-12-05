@@ -12,6 +12,8 @@ import { registerClientPushToken, unregisterClientPushToken } from "../services/
 import { escapeEmailHtml } from "../emailTemplate.js";
 import { LOAD_TYPES } from "../../shared/load-types";
 import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
+import { accessCors, accessOrigin, establishExternal } from "../services/accessSession";
+import { tokenHash } from "../services/externalAccess";
 
 type Dependencies = ClientIntakeChecks & {
   requireAuth: RequestHandler;
@@ -63,6 +65,7 @@ function intakeBody(req: any) {
 }
 export function registerClientApiRoutes(app: Express, deps: Dependencies, auth = createClientAuth()) {
   const router = Router();
+  router.use(accessCors);
   // Native WebViews carry bearer credentials, never staff cookies. Restrict
   // CORS to the bundled Capacitor origins rather than enabling it globally.
   router.use((req, res, next) => {
@@ -85,6 +88,13 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     res.status(201).json(await auth.register(req.body));
   }));
   router.post("/login", loginLimit, wrap(async (req, res) => res.json(await auth.login(req.body))));
+  router.post("/session", accessOrigin, requireClientJwt, wrap(async (req, res) => {
+    const row = (await pool.query("SELECT * FROM carrier_portal_users WHERE id=$1", [req.clientUser.id])).rows[0];
+    await establishExternal(req, res, "carrier", row);
+    const legacyBearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
+    if (legacyBearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(legacyBearer)]);
+    res.json({ client: { id: row.id, carrierId: row.carrier_id, companyName: row.company_name } });
+  }));
   router.post("/request-verification", verificationLimit, wrap(async (req, res) => res.json(await auth.resend(req.body))));
   // A mail scanner's GET does not consume the verification link.
   router.get("/verify-email", verificationLimit, (req, res) => {
@@ -102,6 +112,12 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     else res.json(result);
   }));
   router.use(requireClientJwt);
+  router.post("/logout", accessOrigin, wrap(async (req, res) => {
+    const bearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
+    if (bearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(bearer)]);
+    await new Promise<void>((resolve, reject) => req.session.destroy((error: unknown) => error ? reject(error) : resolve()));
+    res.json({ success: true });
+  }));
   router.get("/profile", wrap(async (req, res) => res.json(await clientProfile(req.clientUser))));
   router.get("/notifications", wrap(async (req, res) => res.json(await clientNotificationPage(req.clientUser, req.query.page))));
   router.patch("/notifications/:id/read", wrap(async (req, res) =>

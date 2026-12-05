@@ -73,3 +73,15 @@ Crash Reports settings under the workspace's tracked `.config` directory.
 **How to apply:** Set `XDG_CONFIG_HOME` to a throwaway directory for browser
 checks, alongside the ephemeral profile. Do not treat generated browser settings
 as intentional application changes.
+
+Keep remote font `@import` rules out of lazy entry stylesheets.
+
+**Why:** With third-party requests blocked, Chromium rejected Vite's CSS preload
+and the entire login destination failed to open, even though the stylesheet was
+present and importing the JavaScript directly succeeded. A font-provider outage
+must not become an authentication outage.
+
+**How to apply:** Reuse local/system fallbacks; load optional portal fonts through
+a separate noncritical link. Token-bearing entry pages should request neither
+third-party fonts nor telemetry. Include a provider-blocked production-build
+browser check when changing entry CSS.

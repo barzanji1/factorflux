@@ -28,6 +28,7 @@ const SESSION_MS = 8 * 60 * 60 * 1000;
 type PortalRow = {
   id: number; broker_id: number; company_name: string; contact_name: string;
   email: string; password_hash: string | null; verified_at: Date | null; disabled: boolean;
+  access_invited_at?: Date | null;
 };
 export type BrokerIdentity = BrokerPortalAccount & { brokerId: number };
 const secret = () => {
@@ -147,14 +148,16 @@ export function createBrokerPortalAuth({ send = sendEmail, now = () => new Date(
   }
   async function login(input: unknown) {
     const value = loginInput.parse(input);
-    const found = await pool.query<PortalRow>("SELECT * FROM broker_portal_users WHERE email=$1", [value.email]);
-    const row = found.rows[0];
+    const found = await pool.query<PortalRow>("SELECT * FROM broker_portal_users WHERE lower(btrim(email))=$1 LIMIT 2", [value.email]);
+    const row = found.rows.length === 1 ? found.rows[0] : undefined;
     // Compare against a real-cost dummy hash for unknown emails too.
     const hash = row?.password_hash ?? "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxIv.UHrROG7PSUrD8W90mkH1ru";
     const correct = await bcrypt.compare(value.password, hash);
     if (!row || !correct || !row.verified_at || row.disabled) throw new BrokerPortalError(401, "Invalid credentials or email not yet verified.");
     return brokerPortalTransaction(async client => {
-      const broker = await eligibleBroker(client, row.email);
+      const broker = row.access_invited_at
+        ? (await client.query("SELECT id FROM brokers WHERE id=$1 AND status='active'", [row.broker_id])).rows[0]
+        : await eligibleBroker(client, row.email);
       if (!broker || broker.id !== row.broker_id) throw new BrokerPortalError(401, "Your broker contact must be verified by Trucking Pros Financial.");
       return issueSession(client, row.id, now());
     });
@@ -167,8 +170,8 @@ export async function brokerIdentity(token: string): Promise<BrokerIdentity> {
   const result = await pool.query(`SELECT u.id,u.broker_id AS "brokerId",u.company_name AS "companyName",u.contact_name AS "contactName",
     u.email,b.name AS "brokerName" FROM broker_portal_sessions s JOIN broker_portal_users u ON u.id=s.portal_user_id
     JOIN brokers b ON b.id=u.broker_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.verified_at IS NOT NULL AND NOT u.disabled
-    AND b.status='active' AND lower(btrim(b.email))=u.email
-    AND (SELECT count(*) FROM brokers b2 WHERE lower(btrim(b2.email))=u.email)=1`, [tokenHash(token)]);
+    AND b.status='active' AND (u.access_invited_at IS NOT NULL OR (lower(btrim(b.email))=u.email
+    AND (SELECT count(*) FROM brokers b2 WHERE lower(btrim(b2.email))=u.email)=1))`, [tokenHash(token)]);
   if (!result.rows[0]) throw new BrokerPortalError(401, "Please sign in to the Broker Portal.");
   return result.rows[0];
 }

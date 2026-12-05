@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
   // FirebaseMessaging supplies FCM tokens on both platforms. Do not load the
   // competing PushNotifications iOS delegate; its APNs token is not an FCM token.
   includePlugins: [
+    "@capacitor/app",
     "@capacitor/preferences", "@capacitor/camera", "@capacitor/filesystem",
     "@capacitor/haptics", "@capacitor/status-bar", "@capacitor/splash-screen",
     "@capacitor-firebase/messaging",

@@ -30,7 +30,7 @@ interface AuthContextType {
   permissionsError: string | null;
   refreshPermissions: () => Promise<void>;
   hasPermission: (key: string) => boolean;
-  login: (username: string, password: string) => Promise<boolean>;
+  login: (username: string, password: string) => Promise<boolean | "external">;
   logout: () => void;
   checkAuth: () => Promise<void>;
 }
@@ -179,7 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const login = useCallback(async (username: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (username: string, password: string): Promise<boolean | "external"> => {
     if (loginPending.current) return false;
     loginPending.current = true;
     const generation = sessionGeneration.current;
@@ -193,6 +193,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (response.ok) {
         const result = await response.json();
+        if (result.identity?.role === "carrier" || result.identity?.role === "broker") {
+          const allowed = result.identity.role === "carrier" ? ["/portal", "/portal/dashboard?legacy=1"] : ["/broker/activity"];
+          if (!allowed.includes(result.landingPage)) throw new Error("Invalid customer destination.");
+          queryClient.clear();
+          localStorage.removeItem("isAuthenticated");
+          localStorage.removeItem("user");
+          localStorage.removeItem("ff-client-session");
+          localStorage.setItem("ff-access-role", result.identity.role);
+          if (result.identity.role === "carrier") localStorage.setItem("ff-client-portal", "1");
+          else localStorage.removeItem("ff-client-portal");
+          window.location.replace(result.landingPage);
+          return "external";
+        }
+        localStorage.removeItem("ff-access-role");
+        localStorage.removeItem("ff-client-portal");
+        localStorage.removeItem("ff-client-session");
         // Reuse the fresh server snapshot; fall back safely during a rolling
         // release against an older server, never to locally cached permissions.
         const perms = await permissionsFromSession(result);

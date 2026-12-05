@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/reac
 import { useLocation } from "wouter";
 import type { Session } from "./api";
 import { getSession, registerPortalQueryClear } from "./api";
-import { SignInPage, RegisterPage } from "./AuthScreens";
 import { NotificationsPage, ProfilePage } from "./AccountScreens";
 import { DashboardPage, DetailPage, TrackerPage } from "./OverviewScreens";
 import { SubmitPage } from "./SubmitScreen";
@@ -17,11 +16,12 @@ function PortalRouter() {
   const [path,navigate]=useLocation();
   const [session,setSession]=useState<Session|null>(null);
   const [ready,setReady]=useState(false);
+  const [sessionError,setSessionError]=useState("");
   const qc=useQueryClient();
   const push=useNativePush(!!session,(to)=>navigate(to));
 
   useEffect(()=>{registerPortalQueryClear(()=>queryClient.clear());},[]);
-  useEffect(()=>{let mounted=true;getSession().then(value=>{if(mounted){setSession(value);setReady(true);}});return()=>{mounted=false;};},[]);
+  useEffect(()=>{let mounted=true;getSession().then(value=>{if(mounted){setSession(value);setReady(true);}}).catch(()=>{if(mounted){setSessionError("Your session could not be checked. Please retry.");setReady(true);}});return()=>{mounted=false;};},[]);
   useEffect(()=>{
     const changed=()=>{setSession(null);};
     const notified=()=>{void qc.invalidateQueries({queryKey:["client-portal"]});};
@@ -36,14 +36,14 @@ function PortalRouter() {
   useEffect(()=>{
     if(!ready)return;
     if(session&&(isLogin||isRegister)){navigate("/portal");return;}
-    if(!session&&isPortalPath&&!isLogin&&!isRegister){navigate("/portal/sign-in");return;}
+    if(!session&&!sessionError&&isPortalPath&&!isLogin&&!isRegister){window.location.replace("/login");return;}
     if(!isPortalPath&&!isRegister&&!isLogin)navigate("/portal");
-  },[ready,session,path,navigate,isLogin,isRegister,isPortalPath]);
+  },[ready,session,path,navigate,isLogin,isRegister,isPortalPath,sessionError]);
 
   if(!ready)return <div className="client-portal"><div className="cp-auth-wrap"><div className="cp-card cp-auth-card"><div className="cp-skeleton"/></div></div></div>;
-  if(isLogin)return <div className="client-portal"><SignInPage onSignIn={setSession}/></div>;
-  if(isRegister)return <div className="client-portal"><RegisterPage/></div>;
-  if(!session)return <div className="client-portal"><SignInPage onSignIn={setSession}/></div>;
+  if(sessionError)return <div className="client-portal"><div className="cp-auth-wrap"><section className="cp-card cp-auth-card"><p role="alert">{sessionError}</p><button className="cp-btn" onClick={()=>window.location.reload()}>Retry</button></section></div></div>;
+  if(isRegister){window.location.replace("/register");return null;}
+  if(isLogin||!session){window.location.replace("/login");return null;}
 
   let screen:React.ReactNode;
   if(path==="/portal"||path==="/portal/")screen=<DashboardPage companyName={session.client.companyName}/>;
@@ -57,6 +57,15 @@ function PortalRouter() {
 }
 
 function Entry() {
+  useEffect(() => {
+    // Optional typography must never reject the lazy entry's critical CSS load.
+    if (document.querySelector("link[data-client-portal-fonts]")) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap";
+    link.dataset.clientPortalFonts = "true";
+    document.head.appendChild(link);
+  }, []);
   return <QueryClientProvider client={queryClient}><PortalRouter/></QueryClientProvider>;
 }
 export default Entry;
