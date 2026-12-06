@@ -7,6 +7,7 @@ import { NeuNotice } from "@/components/shared/NeuNotice";
 import { CylinderBar } from "@/components/dashboard/FinancialOverview";
 import type { CarrierFinancialSummary } from "@shared/carrier-financial";
 import { useCarrierProfileTheme } from "./carrier-profile-section";
+import { CarrierAgingSnapshot } from "./carrier-aging-snapshot";
 
 const colors = ["#27aab8", "#73d0d4", "#468e99", "#9aa7ab"];
 const agingColors = ["#48a787", "#8da65b", "#d3b04d", "#d18a49", "#c56a65"];
@@ -103,22 +104,8 @@ export function CarrierFinancialOverview({ carrierId }: { carrierId: number }) {
         </> : <EmptyChart carrierProfile={carrierProfile}>No funded invoices yet.</EmptyChart>}
       </ChartCard>
       <ChartCard carrierProfile={carrierProfile} title="Aging Snapshot" report={report("aging")} note="Open funded receivables · Denver calendar days since funding">
-        {arTotal > 0 ? <div className="flex min-h-52 flex-col justify-center gap-6">
-          <div className="px-1 [perspective:700px]">
-            <div className="flex h-10 rounded-lg shadow-[0_5px_0_#b5b5b5,0_8px_12px_#b8b8b8] [transform:rotateX(8deg)]" role="img"
-              aria-label={data.aging.map(row => `${row.bucket}: ${dollars(row.amount)}`).join("; ")}>
-              {data.aging.filter(row => row.amount > 0).map(row => <div key={row.bucket} title={`${row.bucket}: ${dollars(row.amount)}`}
-                className="first:rounded-l-lg last:rounded-r-lg shadow-[inset_0_2px_2px_#ffffff55,inset_0_-3px_4px_#00000022]"
-                style={{ width: `${row.amount / arTotal * 100}%`, background: agingColors[data.aging.indexOf(row)] }} />)}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-            {data.aging.map((row, index) => <span key={row.bucket} className={`flex items-center gap-1.5 ${carrierProfile ? "text-[var(--ff-backoffice-copy)]" : "text-[#666]"}`}>
-              <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: agingColors[index] }} />
-              {row.bucket}: {dollars(row.amount)}
-            </span>)}
-          </div>
-        </div> : <EmptyChart carrierProfile={carrierProfile}>No open funded receivables.</EmptyChart>}
+        {arTotal > 0 ? <CarrierAgingSnapshot aging={data.aging} total={arTotal} colors={agingColors} carrierProfile={carrierProfile} /> :
+          <EmptyChart carrierProfile={carrierProfile}>No open funded receivables.</EmptyChart>}
       </ChartCard>
       <ChartCard carrierProfile={carrierProfile} title="Payment Performance" report={report("global")} note="Average days from funding to full cash payment · by payment month">
         {hasPayments ? <div className="h-52 min-w-0" role="img"

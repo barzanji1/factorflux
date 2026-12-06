@@ -1,0 +1,213 @@
+.carrier-aging-snapshot {
+  --aging-copy: #5d6870;
+  --aging-muted: #7b858c;
+  --aging-rule: #d8dfe1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+}
+
+.carrier-aging-snapshot.is-profile {
+  --aging-copy: var(--ff-backoffice-copy);
+  --aging-muted: var(--ff-backoffice-muted);
+  --aging-rule: var(--ff-backoffice-line);
+}
+
+.carrier-aging-total {
+  color: var(--ff-backoffice-ink, #243642);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.carrier-aging-bar-wrap {
+  margin: 14px 2px 0;
+}
+
+.carrier-aging-bar {
+  display: flex;
+  width: 100%;
+  height: 42px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--aging-rule) 78%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--aging-rule) 26%, transparent);
+}
+
+.carrier-aging-segment {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-grow: 0;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 26%) 0%, rgb(255 255 255 / 8%) 18%, rgb(0 0 0 / 8%) 50%, rgb(0 0 0 / 35%) 100%);
+  color: #fffdf9;
+  cursor: help;
+  outline-offset: -3px;
+  transition: none;
+}
+
+.carrier-aging-segment:not(.is-last)::after {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+  background: color-mix(in srgb, #fff 30%, #1f2b32 70%);
+  content: "";
+  pointer-events: none;
+}
+
+.carrier-aging-segment.is-first {
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+}
+
+.carrier-aging-segment.is-last {
+  border-right: 0;
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+}
+
+.carrier-aging-segment:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--aging-copy);
+}
+
+.carrier-aging-percentage {
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 1px rgb(28 36 40 / 35%);
+}
+
+.carrier-aging-measure {
+  position: absolute;
+  width: max-content;
+  visibility: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.carrier-aging-captions {
+  display: flex;
+  margin: 5px 2px 0;
+  min-height: 17px;
+  color: var(--aging-muted);
+  font-size: 0.7rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.carrier-aging-caption-track {
+  min-width: 0;
+  flex-grow: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.carrier-aging-caption-label {
+  display: inline-block;
+  width: max-content;
+  overflow: hidden;
+  padding: 0 2px;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.carrier-aging-caption-label.is-hidden {
+  visibility: hidden;
+}
+
+.carrier-aging-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+  row-gap: 8px;
+  margin-top: 13px;
+}
+
+.carrier-aging-legend-item {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--aging-copy);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.carrier-aging-swatch {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  margin-top: 2px;
+  border-radius: 2px;
+}
+
+.carrier-aging-legend-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.carrier-aging-legend-copy strong {
+  color: var(--ff-backoffice-ink, #243642);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.carrier-aging-zeroes {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--aging-rule);
+  color: var(--aging-muted);
+  font-size: 0.7rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep the original chart footprint when more aging buckets have balances. */
+.carrier-aging-snapshot.is-dense .carrier-aging-bar-wrap {
+  margin-top: 10px;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-captions {
+  min-height: 14px;
+  margin-top: 4px;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-legend {
+  margin-top: 8px;
+  row-gap: 5px;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-legend-item {
+  font-size: .7rem;
+  line-height: 1.15;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-legend-copy {
+  gap: 1px;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-legend-copy strong {
+  font-size: .8rem;
+  line-height: 1.15;
+}
+.carrier-aging-snapshot.is-dense .carrier-aging-zeroes {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+@media (max-width: 380px) {
+  .carrier-aging-legend {
+    column-gap: 8px;
+  }
+}
