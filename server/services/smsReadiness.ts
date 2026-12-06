@@ -67,16 +67,21 @@ export async function inspectSmsReadiness(
       "Effective number/service inbound webhook must use the canonical inbound URL and POST.");
     checks.push({ name: "delivery_callbacks", status: "unverified", detail: "The sender supplies a per-message /api/sms/webhooks/status/{messageId} callback. Actual provider delivery requires a separately authorized live test." });
     const campaigns = await get(`${base}/Compliance/Usa2p?PageSize=50`);
-    const entries: any[] = campaigns.ok && Array.isArray(campaigns.data.us_app_to_person) ? campaigns.data.us_app_to_person : [];
+    // Twilio's list resource uses "compliance", not the singular resource name.
+    const entries: any[] = campaigns.ok && Array.isArray(campaigns.data.compliance) ? campaigns.data.compliance : [];
     const approved = entries.filter(c => c.campaign_status === "VERIFIED");
     add("a2p_campaign", approved.length > 0, entries.length ? `Campaign statuses: ${entries.map(c => String(c.campaign_status)).join(", ")}. A VERIFIED campaign is required.` : "Campaign records unavailable or absent.");
-    const brands = [...new Set(approved.map(c => c.brand_registration_sid).filter(s => /^BN[a-fA-F0-9]{32}$/.test(s)))];
+    // A brand can be approved while its campaign is still being reviewed.
+    // Inspect both independently instead of hiding brand status behind approval.
+    const brands = [...new Set(entries.map(c => c.brand_registration_sid).filter(s => /^BN[a-fA-F0-9]{32}$/.test(s)))];
     let verifiedBrand = false;
+    const brandStatuses: string[] = [];
     for (const sid of brands) {
       const brand = await get(`https://messaging.twilio.com/v1/a2p/BrandRegistrations/${sid}`);
+      brandStatuses.push(brand.ok ? String(brand.data.status) : `HTTP ${brand.status || "network failure"}`);
       if (brand.ok && brand.data.status === "APPROVED") verifiedBrand = true;
     }
-    add("a2p_brand", verifiedBrand, "At least one verified service campaign must reference an APPROVED brand.");
+    add("a2p_brand", verifiedBrand, `Associated brand statuses: ${brandStatuses.join(", ") || "unavailable"}. An APPROVED brand is required independently of campaign approval.`);
     checks.push({ name: "campaign_scope", status: "unverified",
       detail: `Approved campaign categories: ${approved.map(c => String(c.us_app_to_person_usecase)).join(", ") || "unavailable"}. Category and direct-lending flags do not establish approval for factoring, collections or all financial content; review the exact registered samples with Twilio.` });
   } else {

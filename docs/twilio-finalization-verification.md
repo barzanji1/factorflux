@@ -1,5 +1,47 @@
 # Two-way SMS readiness verification — December 6, 2026
 
+## Latest credential follow-up
+
+This section supersedes the earlier credential and provider-availability
+observations below.
+
+- The corrected Account SID and account Auth Token **authenticate successfully**
+  against Twilio's direct server REST API. Account status is **active**. No send
+  endpoint was called; delivery and billing remain untested.
+- Twilio confirms ownership of `+13855503921`, with **SMS and MMS capabilities**.
+  The application still supports text SMS only.
+- The configured Messaging Service belongs to the same account and its sender pool
+  contains the dedicated number. Its friendly name is still auto-generated rather
+  than `FactorFlux SMS`; no rename was performed.
+- The associated A2P brand status is **APPROVED**. Its non-mock campaign status is
+  **IN_PROGRESS**, with category **CUSTOMER_CARE**. It is not an approved campaign
+  yet. The registration has five samples and mentions funding, invoices, documents,
+  support, consent, STOP and HELP. These topics indicate intended scope, not provider
+  clearance or completed A2P review.
+- Effective inbound routing uses the number webhook (`use_inbound_webhook_on_number`
+  is true), but the number's `sms_url` is **unset**. Service inbound URL and global
+  status callback are unset too. A global status URL is not required by the existing
+  adapter because it supplies a specific callback per outgoing message.
+- Advanced Opt-Out has **not been independently verified**. Existing campaign
+  STOP/HELP text is not proof that Advanced Opt-Out is enabled. No provider
+  configuration was changed.
+- Saved the requested sender and independently re-confirmed production callback
+  origin as non-secret workspace configuration. Explicitly kept
+  `SMS_PRODUCTION_LIVE_ENABLED=false` and `SMS_PRODUCTION_WEBHOOKS_ENABLED=false`.
+  These settings were not deployed or applied to a running published server.
+- Corrected the read-only inspector to parse Twilio's actual campaign collection
+  envelope, `compliance`, rather than the incorrect fixture key
+  `us_app_to_person`. Added a provider-shape regression test and inspected brand
+  approval independently of campaign review.
+- Follow-up verification: **36 SMS-focused tests passed**, zero failed/skipped;
+  TypeScript and production build passed. The earlier 821-test full regression
+  result below predates this inspector-only correction; unrelated application
+  runtime code was not changed by this follow-up.
+- **Not ready for live two-way SMS testing:** campaign approval, explicit financial
+  use-case clearance, Advanced Opt-Out verification, actual inbound routing, and a
+  separately authorized runtime configuration/release remain outstanding.
+  Shared notification-task prerequisites remain unchanged.
+
 ## Outcome
 
 Application hardening and isolated verification are complete. **Not ready for an

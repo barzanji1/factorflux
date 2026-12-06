@@ -22,7 +22,7 @@ function provider(overrides: Record<string, any> = {}) {
       url.pathname.endsWith("/IncomingPhoneNumbers.json") ? { incoming_phone_numbers: [{ sid: number, account_sid: account, phone_number: options.expectedPhone, capabilities: { sms: true, mms: true } }] } :
       url.pathname.endsWith(`/Services/${service}`) ? { account_sid: account, friendly_name: options.expectedService, use_inbound_webhook_on_number: false, inbound_request_url: `${options.productionOrigin}/api/sms/webhooks/inbound`, inbound_method: "POST" } :
       url.pathname.endsWith(`/PhoneNumbers/${number}`) ? { phone_number: options.expectedPhone } :
-      url.pathname.endsWith("/Compliance/Usa2p") ? { us_app_to_person: [{ campaign_status: "VERIFIED", brand_registration_sid: brand, us_app_to_person_usecase: "CUSTOMER_CARE" }] } :
+      url.pathname.endsWith("/Compliance/Usa2p") ? { compliance: [{ campaign_status: "VERIFIED", brand_registration_sid: brand, us_app_to_person_usecase: "CUSTOMER_CARE" }] } :
       url.pathname.endsWith(`/BrandRegistrations/${brand}`) ? { status: "APPROVED" } : {};
     return Response.json({ ...data, ...overrides[url.pathname] });
   }) as typeof fetch;
@@ -54,7 +54,7 @@ test("Readiness rejects inactive accounts, wrong service routing, unapproved cam
   const mock = provider({
     [`/v1/Services/${service}`]: { inbound_request_url: "https://wrong.fixture.invalid", friendly_name: "Other service" },
     [`/v1/Services/${service}/PhoneNumbers/${number}`]: { phone_number: "+13035550100" },
-    [`/v1/Services/${service}/Compliance/Usa2p`]: { us_app_to_person: [{ campaign_status: "PENDING" }] },
+    [`/v1/Services/${service}/Compliance/Usa2p`]: { compliance: [{ campaign_status: "PENDING" }] },
   });
   const failed = await inspectSmsReadiness(env, options, mock.request);
   for (const name of ["messaging_service", "sender_association", "inbound_route", "a2p_campaign", "a2p_brand"]) {
@@ -66,5 +66,17 @@ test("Readiness network/authentication errors are sanitized and never become app
     throw Error(`network error ${env.SMS_PRODUCTION_AUTH_TOKEN}`);
   }) as typeof fetch);
   assert(!JSON.stringify(result).includes(env.SMS_PRODUCTION_AUTH_TOKEN));
+  assert.equal(result.readyForLiveTest, false);
+});
+test("Real Twilio compliance envelope distinguishes pending campaign from approved brand", async () => {
+  const mock = provider({
+    [`/v1/Services/${service}/Compliance/Usa2p`]: { compliance: [{
+      campaign_status: "IN_PROGRESS", brand_registration_sid: brand, us_app_to_person_usecase: "CUSTOMER_CARE",
+    }], meta: { next_page_url: null } },
+  });
+  const result = await inspectSmsReadiness(env, options, mock.request);
+  assert.equal(result.checks.find(c => c.name === "a2p_campaign")?.status, "blocked");
+  assert.match(result.checks.find(c => c.name === "a2p_campaign")!.detail, /IN_PROGRESS/);
+  assert.equal(result.checks.find(c => c.name === "a2p_brand")?.status, "passed");
   assert.equal(result.readyForLiveTest, false);
 });
