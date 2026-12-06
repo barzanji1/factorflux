@@ -54,3 +54,14 @@ webhook-verification credential.
 **How to apply:** Inspect the current integration contract first. Keep live
 delivery off until the approved sender, environment-specific server credentials,
 signature validation and financial-messaging use-case approvals are in place.
+
+Environment configuration and staff compliance attestations must never appear
+as proof of a live Twilio connection or externally approved campaign in the UI.
+Keep provider verification separate from the critical profile/history request.
+
+**Why:** Configured credentials can coexist with a pending campaign or missing
+provider routing; repeated provider checks would also slow operational pages.
+
+**How to apply:** Label configuration as reported/unverified and preserve an
+explicit distinction between sending enabled, server configuration, and actual
+provider verification. Do not introduce background health polling.

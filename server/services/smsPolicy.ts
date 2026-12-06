@@ -37,6 +37,27 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 export type SmsConfig = ReturnType<typeof smsConfig>;
+/** Presentation metadata only: never turn configuration into a provider-health claim. */
+export function smsPublicReadiness(config: SmsConfig) {
+  const credentialsPresent = /^AC[a-fA-F0-9]{32}$/.test(config.accountSid) && !!config.authToken;
+  const senderPresent = /^\+[1-9]\d{7,14}$/.test(config.from)
+    && /^MG[a-fA-F0-9]{32}$/.test(config.messagingServiceSid);
+  return {
+    connection: {
+      state: credentialsPresent ? "configured_unverified" : "not_configured",
+      label: credentialsPresent ? "Credentials configured · connection unverified" : "Server credentials not configured",
+    },
+    sender: {
+      state: senderPresent ? "configured_unverified" : "not_configured",
+      label: senderPresent ? "Sender configured · provider readiness unverified" : "Sender not configured",
+    },
+    approval: {
+      state: config.complianceApproved ? "staff_recorded" : "not_confirmed",
+      label: config.complianceApproved ? "Compliance clearance recorded by staff" : "Messaging approval not confirmed",
+    },
+    webhooksEnabled: config.webhooksEnabled,
+  };
+}
 export function validTwilioSignature(token: string, url: string, fields: Record<string, unknown>, signature: string) {
   if (!token || !signature || Object.values(fields).some(v => typeof v !== "string")) return false;
   const input = url + Object.keys(fields).sort().map(key => key + fields[key]).join("");

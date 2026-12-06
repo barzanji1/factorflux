@@ -4,7 +4,7 @@ import { z } from "zod";
 import { pool } from "../db";
 import { resolveStaffPermissions } from "./staff-permissions";
 import { mergeSmsStatus, normalizeSmsPhone, smsDraft, smsKeyword, smsSegments, smsTemplates, type SmsEntity } from "../../shared/sms";
-import { smsConfig, twilioCreate, type SmsConfig } from "./smsPolicy";
+import { smsConfig, smsPublicReadiness, twilioCreate, type SmsConfig } from "./smsPolicy";
 
 type Q = Pick<PoolClient, "query">;
 export type SmsActor = { id: string; role: string; privileged: boolean };
@@ -100,7 +100,7 @@ export async function listSms(type: SmsEntity, id: number, actor: SmsActor, page
     WHERE p.client_id=$1 AND i.client_id=$1 AND p.advance_paid_at IS NOT NULL AND p.payment_status IN ('advance_paid','reserve_pending','reserve_released','complete')
     ORDER BY p.advance_paid_at DESC LIMIT 50`, [id]) : { rows: [] };
   return { contacts: contacts.map(c => ({ ...c, primary: c.key === "primary", consent: consents.rows.find(r => r.contact_key === c.key && r.phone === c.phone && r.contact_name === c.name)?.state || "none", suppressed: suppressions.rows.some(r => r.phone === c.phone) })),
-    items: messages.rows, completedPayouts: payouts.rows, total: count.rows[0].total, page, pageSize: 15, canManageConsent: actor.privileged, config: { liveEnabled: config.liveEnabled, message: config.message }, templates: smsTemplates };
+    items: messages.rows, completedPayouts: payouts.rows, total: count.rows[0].total, page, pageSize: 15, canManageConsent: actor.privileged, config: { liveEnabled: config.liveEnabled, message: config.message, readiness: smsPublicReadiness(config) }, templates: smsTemplates };
 }
 export const consentInput = z.object({
   contactKey: z.string().max(80), state: z.enum(["granted", "revoked"]),

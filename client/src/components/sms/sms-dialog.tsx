@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Check, ChevronLeft, ChevronRight, MessageSquare, RefreshCw, ShieldCheck, Send } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronUp, MessageSquare, RefreshCw, Send, ShieldCheck } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,27 +9,28 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { smsSegments, smsTemplates } from "@shared/sms";
+import "./sms-dialog.css";
+import { applySmsHistoryPage, mergeSmsHistory } from "./sms-conversation-state";
 
-type SmsDialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  entityType: "carrier" | "broker";
-  entityId: number;
-};
-
+type SmsDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; entityType: "carrier" | "broker"; entityId: number };
 type SmsContact = { key: string; name: string; phone: string; consent: "granted" | "revoked" | "none"; suppressed: boolean; primary?: boolean; isPrimary?: boolean; is_primary?: boolean };
 type SmsItem = { id: string; body: string; direction: string; status: string; contact_name: string | null; phone: string; actor_id: string | null; created_at: string };
 type SmsTemplate = { id: string; name: string; body: string; disabled?: boolean; reason?: string };
 type SmsPayout = { id: number; invoiceId: number; invoiceNumber: string };
-type SmsPage = { contacts: SmsContact[]; items: SmsItem[]; total: number; page: number; pageSize: number; config: { liveEnabled: boolean; message: string }; templates?: SmsTemplate[]; completedPayouts?: SmsPayout[]; canManageConsent?: boolean };
+type ReadinessItem = { state?: string; label?: string };
+type SmsPage = { contacts: SmsContact[]; items: SmsItem[]; total: number; page: number; pageSize: number; config: { liveEnabled: boolean; message: string; readiness?: { connection?: ReadinessItem; sender?: ReadinessItem; approval?: ReadinessItem; webhooksEnabled?: boolean } }; templates?: SmsTemplate[]; completedPayouts?: SmsPayout[]; canManageConsent?: boolean };
 type PreparedMessage = { confirmationToken: string; recipient: { name: string; phone: string }; body: string; segments: { encoding: string; segments: number; units: number }; expiresAt: string };
 type ReviewPage = { items: Array<{ id: string; body: string; phone: string; from?: string; received_at?: string; created_at?: string }>; total: number; page: number; pageSize: number };
 type SendSmsResponse = { message?: { id?: string; status?: string } };
+type DraftSnapshot = { context: string; contactKey: string; body: string; templateId: string; payoutId: string };
 
 const panel = "border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)]";
 const muted = "text-[var(--ff-backoffice-muted)]";
-const errorText = "border border-[var(--ff-backoffice-danger)] bg-[color-mix(in_srgb,var(--ff-backoffice-danger)_10%,var(--ff-backoffice-panel))] p-3 text-xs text-[var(--ff-backoffice-danger)]";
-const dateTime = (value: string) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable";
+const errorClass = "border border-[var(--ff-backoffice-danger)] bg-[color-mix(in_srgb,var(--ff-backoffice-danger)_10%,var(--ff-backoffice-panel))] p-3 text-xs text-[var(--ff-backoffice-danger)]";
+const dateTime = (value: string) => {
+  const date = new Date(value);
+  return value && !Number.isNaN(date.getTime()) ? date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable";
+};
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "The request could not be completed.";
 const responseJson = async <T,>(url: string): Promise<T> => {
   const response = await fetch(url, { credentials: "include" });
@@ -43,10 +44,30 @@ const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
   if (!response.ok) throw new Error(result.message || result.error || `Request failed (HTTP ${response.status}).`);
   return result as T;
 };
+const draftMatches = (a: DraftSnapshot, b: DraftSnapshot) =>
+  a.context === b.context && a.contactKey === b.contactKey && a.body === b.body && a.templateId === b.templateId && a.payoutId === b.payoutId;
+const statusTone = (status: string) => {
+  const value = status.toLowerCase();
+  if (["delivered", "sent"].includes(value)) return "sms-status-success";
+  if (["failed", "undelivered", "rejected"].includes(value)) return "sms-status-failed";
+  if (["queued", "accepted", "sending", "acceptance_unknown"].includes(value)) return "sms-status-pending";
+  return "sms-status-neutral";
+};
+const directionIn = (direction: string) => ["inbound", "incoming", "received"].includes(direction.toLowerCase());
+const readinessLabel = (item?: ReadinessItem) => item?.label || item?.state || "Unknown / unverified";
 
 export function SmsDialog({ open, onOpenChange, entityType, entityId }: SmsDialogProps) {
+  // Remount before paint when the company/open session changes. Passive resets
+  // alone can briefly expose the previous company's history or confirmation.
+  return <SmsConversation key={`${entityType}:${entityId}:${open}`} open={open} onOpenChange={onOpenChange} entityType={entityType} entityId={entityId} />;
+}
+
+function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialogProps) {
   const queryClient = useQueryClient();
+  const context = `${entityType}:${entityId}`;
+  const base = `/api/sms/${entityType}/${entityId}`;
   const [page, setPage] = useState(1);
+  const [historyPages, setHistoryPages] = useState<Record<number, SmsItem[]>>({});
   const [contactKey, setContactKey] = useState("");
   const [templateId, setTemplateId] = useState("general");
   const [payoutId, setPayoutId] = useState("");
@@ -64,275 +85,375 @@ export function SmsDialog({ open, onOpenChange, entityType, entityId }: SmsDialo
   const [reviewNote, setReviewNote] = useState("");
   const [sentMessage, setSentMessage] = useState("");
   const [sendKey, setSendKey] = useState("");
-  const base = `/api/sms/${entityType}/${entityId}`;
-  const queryKey = [base, page] as const;
+  const [mutationError, setMutationError] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [dialogElement, setDialogElement] = useState<HTMLDivElement | null>(null);
+  const pendingScrollHeight = useRef<number | null>(null);
+  const firstHistoryPaint = useRef(true);
+  const followLatest = useRef(true);
+  const contextRef = useRef(context);
+  const draftRef = useRef<DraftSnapshot>({ context, contactKey, body, templateId, payoutId });
+  contextRef.current = context;
+  draftRef.current = { context, contactKey, body, templateId, payoutId };
+
   const { data, isLoading, error, refetch, isFetching } = useQuery<SmsPage>({
-    queryKey,
+    queryKey: [base, page],
     enabled: open,
     queryFn: () => responseJson<SmsPage>(`${base}?page=${page}`),
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const contacts = data?.contacts ?? [];
   const selectedContact = contacts.find((contact) => contact.key === contactKey);
   const templates: readonly SmsTemplate[] = (data?.templates ?? smsTemplates).map((template) => template.id === "payment_reminder"
-    ? { ...template, disabled: true, reason: template.reason || "Unavailable pending provider approval for this use case." }
+    ? { ...template, disabled: true, reason: template.reason || "Unavailable for this restricted messaging use case." }
     : template);
   const currentTemplate = templates.find((template) => template.id === templateId);
   const primaryContact = contacts.find((contact) => contact.primary || contact.isPrimary || contact.is_primary) ?? contacts[0];
   const completedPayouts = data?.completedPayouts ?? [];
-  const currentSegments = useMemo(() => smsSegments(body), [body]);
-  const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / 15));
+  const draftSegments = useMemo(() => smsSegments(body), [body]);
   const canManageConsent = data?.canManageConsent === true;
-  const baseCostEstimate = (currentSegments.segments * 0.0083).toFixed(4);
+  const liveDisabled = data ? !data.config.liveEnabled : true;
+  const historyItems = useMemo(() => mergeSmsHistory(historyPages), [historyPages]);
+  const lastLoadedPage = Math.max(1, ...Object.keys(historyPages).map(Number));
+  const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize || 15)));
+  const draftSignature = { context, contactKey, body, templateId, payoutId };
 
+  useEffect(() => {
+    setPage(1);
+    setHistoryPages({});
+    setContactKey("");
+    setTemplateId("general");
+    setPayoutId("");
+    setBody("");
+    setPrepared(null);
+    setSendKey("");
+    setSentMessage("");
+    setMutationError("");
+    setConsentOpen(false);
+    setConsentSource("");
+    setConsentEvidence("");
+    setDisclosureVersion("");
+    setAffirmed(false);
+    setReviewOpen(false);
+    setReviewPage(1);
+    setReviewContact("");
+    setReviewNote("");
+    firstHistoryPaint.current = true;
+    pendingScrollHeight.current = null;
+  }, [context, open]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = dialogElement;
+    if (!open || !viewport || !element) return;
+    const syncVisualHeight = () => {
+      element.style.setProperty("--sms-visual-height", `${viewport.height}px`);
+      element.style.setProperty("--sms-visual-top", `${viewport.offsetTop}px`);
+    };
+    syncVisualHeight();
+    viewport.addEventListener("resize", syncVisualHeight);
+    viewport.addEventListener("scroll", syncVisualHeight);
+    return () => {
+      viewport.removeEventListener("resize", syncVisualHeight);
+      viewport.removeEventListener("scroll", syncVisualHeight);
+      element.style.removeProperty("--sms-visual-height");
+      element.style.removeProperty("--sms-visual-top");
+    };
+  }, [open, dialogElement]);
+
+  useEffect(() => {
+    if (!data) return;
+    setHistoryPages((current) => applySmsHistoryPage(current, data.page, data.items, data.total));
+  }, [data]);
   useEffect(() => {
     if (!contactKey && primaryContact?.key) {
       setContactKey(primaryContact.key);
       setReviewContact(primaryContact.key);
     }
   }, [contactKey, primaryContact?.key]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !historyItems.length) return;
+    if (pendingScrollHeight.current !== null) {
+      el.scrollTop += el.scrollHeight - pendingScrollHeight.current;
+      pendingScrollHeight.current = null;
+    } else if (firstHistoryPaint.current || followLatest.current) {
+      el.scrollTop = el.scrollHeight;
+      firstHistoryPaint.current = false;
+    }
+  }, [historyItems, prepared]);
 
   const prepareMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedContact) throw new Error("Choose a contact before preparing a message.");
-      if (selectedContact.consent !== "granted" || selectedContact.suppressed) throw new Error("This contact is not currently eligible for messaging.");
-      if (templateId === "funding_completed" && !payoutId) throw new Error("Choose a completed payout before preparing this message.");
+    mutationFn: async (snapshot: DraftSnapshot) => {
+      const contact = contacts.find((entry) => entry.key === snapshot.contactKey);
+      if (!contact) throw new Error("Choose a contact before preparing a message.");
+      if (contact.consent !== "granted" || contact.suppressed) throw new Error("This contact is not currently eligible for messaging.");
+      if (snapshot.templateId === "funding_completed" && !snapshot.payoutId) throw new Error("Choose a completed payout before preparing this message.");
       return postJson<PreparedMessage>(`${base}/prepare`, {
-        contactKey, body: body.trim(), template: templateId,
-        ...(templateId === "funding_completed" ? { payoutId: Number(payoutId) } : {}),
+        contactKey: snapshot.contactKey, body: snapshot.body.trim(), template: snapshot.templateId,
+        ...(snapshot.templateId === "funding_completed" ? { payoutId: Number(snapshot.payoutId) } : {}),
       });
     },
-    onSuccess: (result: PreparedMessage) => { setPrepared(result); setSendKey(crypto.randomUUID()); setSentMessage(""); },
+    onMutate: () => setMutationError(""),
+    onSuccess: (result, snapshot) => {
+      if (!draftMatches(draftRef.current, snapshot)) return;
+      followLatest.current = true;
+      setPrepared(result);
+      setSendKey(crypto.randomUUID());
+      setSentMessage("");
+    },
+    onError: (err, snapshot) => {
+      if (draftMatches(draftRef.current, snapshot)) setMutationError(errorMessage(err));
+    },
   });
   const sendMutation = useMutation({
-    mutationFn: async () => {
-      if (!prepared || !sendKey) throw new Error("Prepare and review the message before confirming.");
-      return postJson<SendSmsResponse>(`${base}/send`, { confirmationToken: prepared.confirmationToken, idempotencyKey: sendKey });
+    mutationFn: async (args: { context: string; prepared: PreparedMessage; key: string; draft: DraftSnapshot }) => {
+      if (args.context !== contextRef.current) throw new Error("This message context changed. Review the current conversation.");
+      return postJson<SendSmsResponse>(`${base}/send`, { confirmationToken: args.prepared.confirmationToken, idempotencyKey: args.key });
     },
-    onSuccess: (result: SendSmsResponse) => {
+    onMutate: () => setMutationError(""),
+    onSuccess: (result, args) => {
+      if (args.context !== contextRef.current || !draftMatches(draftRef.current, args.draft)) return;
       const status = result?.message?.status;
-      setSentMessage(status === "queued"
-        ? "Message queued. Delivery is not confirmed."
-        : status === "accepted"
-          ? "Provider accepted the message. Delivery is not confirmed."
-          : status
-            ? `SMS status: ${status}. Delivery is not confirmed.`
-            : "The SMS request response was received. Delivery is not confirmed.");
+      setSentMessage(status === "queued" ? "Message queued. Delivery is not confirmed."
+        : status === "accepted" ? "Provider accepted the message. Delivery is not confirmed."
+          : status ? `SMS status: ${status}. Delivery is not confirmed.` : "The SMS request response was received. Delivery is not confirmed.");
       setPrepared(null);
+      setSendKey("");
       setBody("");
       setTemplateId("general");
       setPayoutId("");
+      followLatest.current = true;
+      setPage(1);
       void queryClient.invalidateQueries({ queryKey: [base] });
     },
+    onError: (err, args) => { if (args.context === contextRef.current) setMutationError(errorMessage(err)); },
   });
   const consentMutation = useMutation({
-    mutationFn: async () => postJson(`${base}/consent`, {
-      contactKey, state: consentState, source: consentSource.trim(), evidence: consentEvidence.trim(),
-      disclosureVersion: disclosureVersion.trim(), affirmed: true,
-    }),
-    onSuccess: () => {
-      setConsentOpen(false);
-      setConsentEvidence("");
-      setConsentSource("");
-      setDisclosureVersion("");
-      setAffirmed(false);
+    mutationFn: async (args: { context: string; contactKey: string; state: "granted" | "revoked"; source: string; evidence: string; disclosureVersion: string }) => {
+      return postJson(`${base}/consent`, {
+        contactKey: args.contactKey, state: args.state, source: args.source, evidence: args.evidence,
+        disclosureVersion: args.disclosureVersion, affirmed: true,
+      });
+    },
+    onMutate: () => setMutationError(""),
+    onSuccess: (_result, args) => {
+      if (args.context !== contextRef.current) return;
+      setConsentOpen(false); setConsentEvidence(""); setConsentSource(""); setDisclosureVersion(""); setAffirmed(false);
       void queryClient.invalidateQueries({ queryKey: [base] });
     },
+    onError: (err, args) => { if (args.context === contextRef.current) setMutationError(errorMessage(err)); },
   });
 
   const reviewQuery = useQuery<ReviewPage>({
     queryKey: ["/api/sms/review", reviewPage],
     enabled: open && reviewOpen && canManageConsent,
     queryFn: () => responseJson<ReviewPage>(`/api/sms/review?page=${reviewPage}`),
-    staleTime: 0,
-    refetchOnMount: "always",
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const reviewPages = Math.max(1, Math.ceil((reviewQuery.data?.total ?? 0) / (reviewQuery.data?.pageSize || 15)));
   const associateMutation = useMutation({
-    mutationFn: async (id: string) => postJson(`/api/sms/review/${id}/associate`, {
+    mutationFn: async (args: { id: string; context: string }) => postJson(`/api/sms/review/${args.id}/associate`, {
       entityType, entityId, contactKey: reviewContact, note: reviewNote.trim(),
     }),
-    onSuccess: () => {
-      setReviewNote("");
-      void reviewQuery.refetch();
-      void queryClient.invalidateQueries({ queryKey: [base] });
+    onMutate: () => setMutationError(""),
+    onSuccess: (_result, args) => {
+      if (args.context !== contextRef.current) return;
+      setReviewNote(""); void reviewQuery.refetch(); void queryClient.invalidateQueries({ queryKey: [base] });
     },
+    onError: (err, args) => { if (args.context === contextRef.current) setMutationError(errorMessage(err)); },
   });
 
+  const editBody = (value: string) => { setBody(value); setPrepared(null); setSendKey(""); setSentMessage(""); };
   const chooseContact = (key: string) => {
-    setContactKey(key);
-    setPrepared(null);
-    setSentMessage("");
-    const contact = contacts.find((entry) => entry.key === key);
-    if (contact) setReviewContact(key);
+    setContactKey(key); setPrepared(null); setSendKey(""); setSentMessage("");
+    setReviewContact(key);
   };
-  const editBody = (value: string) => { setBody(value); setPrepared(null); setSentMessage(""); };
   const chooseTemplate = (id: string) => {
-    setTemplateId(id);
-    setPrepared(null);
-    setSentMessage("");
+    setTemplateId(id); setPrepared(null); setSendKey(""); setSentMessage("");
     const template = templates.find((entry) => entry.id === id);
     if (template && !template.disabled) setBody(template.body);
     setPayoutId("");
   };
-  const choosePayout = (value: string) => {
-    setPayoutId(value);
-    setPrepared(null);
-    setSentMessage("");
+  const contextualWarning = selectedContact && (selectedContact.consent !== "granted" || selectedContact.suppressed)
+    ? selectedContact.suppressed ? "This contact is suppressed. Do not send messages." : selectedContact.consent === "revoked" ? "Consent is revoked. Do not contact this person." : "No recorded SMS consent. Directory presence is not permission to message."
+    : !data?.config.liveEnabled ? data?.config.message || "Sending is unavailable; history and review remain available."
+      : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
+        : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
+  const readiness = data?.config.readiness;
+  const loadOlder = () => {
+    if (lastLoadedPage >= pageCount || isFetching) return;
+    if (scrollRef.current) pendingScrollHeight.current = scrollRef.current.scrollHeight;
+    setPage(Math.min(pageCount, lastLoadedPage + 1));
   };
-  const liveDisabled = data ? !data.config.liveEnabled : false;
-  const hasError = prepareMutation.error || sendMutation.error || consentMutation.error || associateMutation.error;
+  const requestClose = (next: boolean) => {
+    if (!prepareMutation.isPending && !sendMutation.isPending && !consentMutation.isPending && !associateMutation.isPending) onOpenChange(next);
+  };
+  const disabledDraft = prepareMutation.isPending || sendMutation.isPending || !!prepared;
+  const mayPrepare = !!selectedContact && selectedContact.consent === "granted" && !selectedContact.suppressed && !!body.trim()
+    && !currentTemplate?.disabled && !(templateId === "funding_completed" && !payoutId) && !liveDisabled && !disabledDraft;
+  const historyError = error ? errorMessage(error) : "";
 
-  return <Dialog open={open} onOpenChange={(next) => { if (!prepareMutation.isPending && !sendMutation.isPending && !consentMutation.isPending) onOpenChange(next); }}>
-    <DialogContent className="max-h-[94dvh] max-w-3xl overflow-y-auto border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] p-0 text-[var(--ff-backoffice-ink)]">
-      <DialogHeader className="border-b border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-5 py-4">
-        <DialogTitle className="flex items-center gap-2 text-base"><MessageSquare className="h-4 w-4 text-[var(--ff-backoffice-cyan)]" />SMS communications</DialogTitle>
-        <DialogDescription className={muted}>Review consent, prepare an exact message, and inspect the communication history for this {entityType}.</DialogDescription>
+  return <Dialog open={open} onOpenChange={requestClose}>
+    <DialogContent ref={setDialogElement} className="sms-dialog flex max-h-[94dvh] flex-col gap-0 overflow-hidden border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)] p-0 text-[var(--ff-backoffice-ink)] sm:max-w-3xl">
+      <DialogHeader className="shrink-0 border-b border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-4 py-3 sm:px-5">
+        <div className="flex items-start justify-between gap-3 pr-8">
+          <div className="min-w-0">
+            <DialogTitle className="flex items-center gap-2 text-base"><MessageSquare className="h-4 w-4 text-[var(--ff-backoffice-cyan)]" />SMS conversation</DialogTitle>
+            <DialogDescription className={`mt-1 truncate text-xs ${muted}`}>{selectedContact ? `${selectedContact.name} · ${selectedContact.phone}` : `Carrier and broker communication history`}</DialogDescription>
+          </div>
+          {canManageConsent && <Button variant="outline" size="sm" className="shrink-0" onClick={() => { setReviewOpen((v) => !v); setReviewPage(1); }}>
+            <ShieldCheck className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">{reviewOpen ? "Close review" : "Inbound review"}</span>
+          </Button>}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+          <div className="flex items-center gap-1.5"><Label htmlFor="sms-contact" className="sr-only">Recipient contact</Label>
+            <Select value={contactKey} onValueChange={chooseContact} disabled={disabledDraft}>
+              <SelectTrigger id="sms-contact" aria-label="Recipient contact" className="h-8 w-[min(100%,290px)] text-xs"><SelectValue placeholder="Select recipient" /></SelectTrigger>
+              <SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {selectedContact && <span className={selectedContact.consent === "granted" && !selectedContact.suppressed ? "text-[var(--ff-backoffice-success)]" : "text-[var(--ff-backoffice-warning)]"}>
+            Consent: {selectedContact.consent}{selectedContact.suppressed ? " · suppressed" : ""}
+          </span>}
+          <span className={liveDisabled ? "text-[var(--ff-backoffice-warning)]" : "text-[var(--ff-backoffice-success)]"}>Messaging: {data ? liveDisabled ? "Unavailable" : "Enabled by configuration" : "Checking"}</span>
+          {canManageConsent && <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => setConsentOpen((v) => !v)} aria-expanded={consentOpen}>
+            {consentOpen ? "Close consent controls" : "Consent controls"} {consentOpen ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />}
+          </Button>}
+        </div>
+        {readiness && <details className="sms-readiness mt-2 text-[10px] text-[var(--ff-backoffice-muted)]" aria-label="Runtime readiness configuration">
+          <summary className="cursor-pointer">Connection &amp; availability details</summary>
+          <div className="mt-1 grid gap-1">
+          <span>Connection: {readinessLabel(readiness.connection)}</span>
+          <span>Sender: {readinessLabel(readiness.sender)}</span>
+          <span>Approval: {readinessLabel(readiness.approval)}</span>
+          <span>Webhook configuration: {typeof readiness.webhooksEnabled === "boolean" ? readiness.webhooksEnabled ? "Enabled" : "Disabled" : "Unknown / unverified"}</span>
+          <span>Configuration is not a live provider check. No connectivity or campaign approval is implied.</span>
+          </div>
+        </details>}
       </DialogHeader>
-      <div className="space-y-5 px-4 py-4 sm:px-5">
-        {error && <div className={errorText} role="alert"><p>{errorMessage(error)}</p><Button variant="outline" size="sm" className="mt-2" onClick={() => void refetch()}>Retry loading SMS</Button></div>}
-        {hasError && <div className={errorText} role="alert">{errorMessage(hasError)}</div>}
-        {sentMessage && <div role="status" className="border border-[var(--ff-backoffice-cyan)] bg-[var(--ff-backoffice-cyan-soft)] p-3 text-xs text-[var(--ff-backoffice-ink)]">{sentMessage}</div>}
-        {liveDisabled && <div className="border border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] p-3 text-xs text-[var(--ff-backoffice-warning)]" role="status">
-          <strong>Live SMS is disabled.</strong> {data?.config.message || "Sending is unavailable; history remains available."}
-        </div>}
 
-        <section className="space-y-3" aria-label="SMS message composer">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ff-backoffice-muted)]">Compose</h3>
-            {canManageConsent && <Button variant="outline" size="sm" className="min-h-9" onClick={() => { setReviewOpen((value) => !value); setReviewPage(1); }}>
-              <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />{reviewOpen ? "Close inbound review" : "Inbound review"}
-            </Button>}
-          </div>
-          {isLoading ? <div className="space-y-2" aria-label="Loading SMS contacts"><div className="h-10 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" /><div className="h-24 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" /></div> : <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="sms-contact">Recipient contact</Label>
-                <Select value={contactKey} onValueChange={chooseContact}>
-                  <SelectTrigger id="sms-contact" aria-label="Recipient contact"><SelectValue placeholder="Select a contact" /></SelectTrigger>
-                  <SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent>
-                </Select>
-                {selectedContact && <p className={`text-[11px] ${selectedContact.consent === "granted" && !selectedContact.suppressed ? "text-[var(--ff-backoffice-success)]" : "text-[var(--ff-backoffice-warning)]"}`}>
-                  Consent: {selectedContact.consent}{selectedContact.suppressed ? " · suppressed" : ""}
-                </p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="sms-template">Message template</Label>
-                <Select value={templateId} onValueChange={chooseTemplate}>
-                  <SelectTrigger id="sms-template" aria-label="Message template"><SelectValue /></SelectTrigger>
-                  <SelectContent>{templates.map((template) => <SelectItem key={template.id} value={template.id} disabled={template.disabled}>
-                    {template.name}{template.disabled ? " · unavailable" : ""}
-                  </SelectItem>)}</SelectContent>
-                </Select>
-                {templates.some((template) => template.disabled) && <ul className="space-y-1 text-[10px] text-[var(--ff-backoffice-warning)]">
-                  {templates.filter((template) => template.disabled).map((template) => <li key={template.id}><strong>{template.name}:</strong> {template.reason}</li>)}
-                </ul>}
-              </div>
-            </div>
-            {templateId === "funding_completed" && <div className="space-y-1.5">
-              <Label htmlFor="sms-completed-payout">Completed payout</Label>
-              <Select value={payoutId} onValueChange={choosePayout}>
-                <SelectTrigger id="sms-completed-payout" aria-label="Completed payout"><SelectValue placeholder="Select a completed payout" /></SelectTrigger>
-                <SelectContent>{completedPayouts.map((payout) => <SelectItem key={payout.id} value={String(payout.id)}>
-                  {payout.invoiceNumber} · payout {payout.id}
-                </SelectItem>)}</SelectContent>
-              </Select>
-              {completedPayouts.length === 0 && <p className="text-[11px] text-[var(--ff-backoffice-warning)]">No completed payouts are available for this profile.</p>}
-            </div>}
-            {selectedContact && selectedContact.consent !== "granted" && <div className="flex flex-wrap items-center justify-between gap-2 border border-[var(--ff-backoffice-warning)] p-3 text-xs text-[var(--ff-backoffice-warning)]">
-              <span>{selectedContact.consent === "revoked" ? "Consent is revoked. Do not contact this person." : "Consent has not been recorded for this contact."}</span>
-              {selectedContact?.key.startsWith("portal:") ? <p className={muted}>This representative manages SMS consent in their customer portal.</p> : canManageConsent && <Button variant="outline" size="sm" onClick={() => { setConsentState("granted"); setConsentOpen(true); }}>Record consent</Button>}
-            </div>}
-            {selectedContact?.consent === "granted" && canManageConsent && <Button variant="outline" size="sm" onClick={() => { setConsentState("revoked"); setConsentOpen(true); }}>Record revocation</Button>}
-            <p className="border border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_10%,var(--ff-backoffice-panel))] p-2.5 text-[11px] leading-relaxed text-[var(--ff-backoffice-warning)]">
-              A contact appearing in the directory is not evidence of SMS consent. Confirm documented permission before messaging.
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="sms-body">Message body</Label>
-              <Textarea id="sms-body" value={body} maxLength={1200} rows={4} onChange={(event) => editBody(event.target.value)} placeholder="Review and edit the message text before preparing." aria-describedby="sms-segment-help" />
-              <p id="sms-segment-help" className={`text-[11px] ${muted}`}>{currentSegments.encoding} · {currentSegments.units} units · {currentSegments.segments} segment{currentSegments.segments === 1 ? "" : "s"} · {body.length}/1200 characters</p>
-              <p className={`text-[11px] ${muted}`}>Illustrative base estimate: ${baseCostEstimate} at $0.0083 per segment. Excludes carrier, number, and campaign fees; this is not a quote.</p>
-            </div>
-            {prepared ? <div className="space-y-3 border border-[var(--ff-backoffice-cyan)] bg-[var(--ff-backoffice-cyan-soft)] p-3" aria-label="Final SMS review">
-              <div className="flex items-center gap-2 text-xs font-bold text-[var(--ff-backoffice-ink)]"><AlertCircle className="h-4 w-4 text-[var(--ff-backoffice-cyan)]" />Final review — confirm exact recipient and text</div>
-              <dl className="grid gap-2 text-xs sm:grid-cols-[100px_minmax(0,1fr)]">
-                <dt className={muted}>Recipient</dt><dd className="min-w-0 break-words font-semibold">{prepared.recipient.name} · {prepared.recipient.phone}</dd>
-                <dt className={muted}>Message</dt><dd className="whitespace-pre-wrap break-words">{prepared.body}</dd>
-                <dt className={muted}>Estimate</dt><dd>{prepared.segments.encoding} · {prepared.segments.units} units · {prepared.segments.segments} segment{prepared.segments.segments === 1 ? "" : "s"}</dd>
-                <dt className={muted}>Expires</dt><dd>{dateTime(prepared.expiresAt)}</dd>
-              </dl>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => { setPrepared(null); setSendKey(""); }}>Edit message</Button>
-                <Button disabled={sendMutation.isPending || liveDisabled} onClick={() => sendMutation.mutate()}><Send className="mr-2 h-3.5 w-3.5" />{sendMutation.isPending ? "Sending…" : "Confirm and send"}</Button>
-              </div>
-            </div> : <Button disabled={!selectedContact || selectedContact.consent !== "granted" || selectedContact.suppressed || !body.trim() || !!currentTemplate?.disabled || (templateId === "funding_completed" && !payoutId) || prepareMutation.isPending || liveDisabled} onClick={() => prepareMutation.mutate()}>
-              {prepareMutation.isPending ? "Preparing…" : "Prepare for review"}
-            </Button>}
-          </>}
-        </section>
+      {contextualWarning && <div className="mx-4 mt-3 shrink-0 border border-[var(--ff-backoffice-warning)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_10%,var(--ff-backoffice-panel))] px-3 py-2 text-[11px] leading-relaxed text-[var(--ff-backoffice-warning)]" role="status">{contextualWarning}</div>}
+      {(historyError || mutationError) && <div className={`${errorClass} mx-4 mt-2 shrink-0`} role="alert">
+        <p>{historyError || mutationError}</p>{historyError && <Button variant="outline" size="sm" className="mt-2" onClick={() => void refetch()}>Retry loading history</Button>}
+      </div>}
+      {sentMessage && <div role="status" className="mx-4 mt-2 shrink-0 border border-[var(--ff-backoffice-cyan)] bg-[var(--ff-backoffice-cyan-soft)] px-3 py-2 text-xs">{sentMessage}</div>}
 
-        {consentOpen && <section className={`${panel} space-y-3 p-3`} aria-label="Consent evidence form">
-          <div><h3 className="text-sm font-semibold">Record {consentState === "granted" ? "SMS consent" : "consent revocation"}</h3><p className={`mt-1 text-[11px] ${muted}`}>Only an authorized manager can record consent. Directory membership alone is not consent.</p></div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1"><Label htmlFor="sms-consent-source">Source of {consentState === "granted" ? "consent" : "revocation"}</Label><Input id="sms-consent-source" value={consentSource} onChange={(event) => setConsentSource(event.target.value)} placeholder="For example, signed form or recorded call" /></div>
-            <div className="space-y-1"><Label htmlFor="sms-disclosure-version">Disclosure version</Label><Input id="sms-disclosure-version" value={disclosureVersion} onChange={(event) => setDisclosureVersion(event.target.value)} placeholder="Version or date shown to contact" /></div>
-          </div>
-          <div className="space-y-1"><Label htmlFor="sms-consent-evidence">Evidence details</Label><Textarea id="sms-consent-evidence" value={consentEvidence} onChange={(event) => setConsentEvidence(event.target.value)} rows={3} placeholder="Describe what the contact explicitly agreed to or requested." /></div>
-          <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={affirmed} onChange={(event) => setAffirmed(event.target.checked)} className="mt-0.5 accent-[var(--ff-backoffice-cyan)]" />I confirm this evidence reflects the contact’s explicit {consentState === "granted" ? "SMS consent" : "revocation"}.</label>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setConsentOpen(false)}>Cancel</Button><Button disabled={!contactKey || !consentSource.trim() || !consentEvidence.trim() || !disclosureVersion.trim() || !affirmed || consentMutation.isPending} onClick={() => consentMutation.mutate()}>{consentMutation.isPending ? "Saving…" : "Save evidence"}</Button></div>
-        </section>}
-
-        {reviewOpen && canManageConsent && <section className="space-y-3 border-t border-[var(--ff-backoffice-line)] pt-4" aria-label="Restricted inbound SMS review">
-          <div><h3 className="text-sm font-semibold">Inbound review</h3><p className={`mt-1 text-[11px] ${muted}`}>Restricted to managers and administrators. Associating a message does not create or change consent.</p></div>
-          {!canManageConsent ? <p className={muted}>Inbound review is unavailable for this account.</p> : reviewQuery.isLoading ? <div className="h-20 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" /> :
-            reviewQuery.error ? <div role="alert" className={errorText}>{errorMessage(reviewQuery.error)} <Button variant="outline" size="sm" onClick={() => void reviewQuery.refetch()}>Retry</Button></div> :
-              <div className="space-y-3">
-                {(reviewQuery.data?.items.length ?? 0) === 0 ? <p className={`${panel} p-4 text-xs ${muted}`}>No unassociated inbound messages are available.</p> :
-                  reviewQuery.data?.items.map((item) => <article key={item.id} className={`${panel} space-y-2 p-3`}>
-                    <div className="flex flex-wrap justify-between gap-2 text-[11px]"><span className="font-semibold">{item.phone || item.from || "Unknown sender"}</span><time className={muted}>{dateTime(item.received_at || item.created_at || "")}</time></div>
-                    <p className="whitespace-pre-wrap break-words text-xs">{item.body}</p>
-                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                      <div className="space-y-1"><Label htmlFor={`review-contact-${item.id}`}>Associate to contact</Label><Select value={reviewContact} onValueChange={setReviewContact}><SelectTrigger id={`review-contact-${item.id}`}><SelectValue placeholder="Select contact" /></SelectTrigger><SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent></Select></div>
-                      <div className="space-y-1"><Label htmlFor={`review-note-${item.id}`}>Review note</Label><Input id={`review-note-${item.id}`} value={reviewNote} maxLength={500} required aria-required="true" aria-describedby={`review-note-help-${item.id}`} onChange={(event) => setReviewNote(event.target.value)} placeholder="At least 10 characters" /><p id={`review-note-help-${item.id}`} className={`text-[10px] ${muted}`}>Required · 10 to 500 characters</p></div>
-                      <Button className="self-end" disabled={!reviewContact || reviewNote.trim().length < 10 || associateMutation.isPending} onClick={() => associateMutation.mutate(item.id)}>Associate</Button>
-                    </div>
-                  </article>)}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`text-[11px] ${muted}`}>Page {reviewPage} of {reviewPages}</span>
-                  <div className="flex gap-2"><Button variant="outline" size="sm" disabled={reviewPage <= 1} onClick={() => setReviewPage((value) => Math.max(1, value - 1))}><ChevronLeft className="mr-1 h-3.5 w-3.5" />Previous</Button><Button variant="outline" size="sm" disabled={reviewPage >= reviewPages} onClick={() => setReviewPage((value) => Math.min(reviewPages, value + 1))}>Next<ChevronRight className="ml-1 h-3.5 w-3.5" /></Button></div>
+      <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-2 pt-3 sm:px-5" aria-label="SMS message history">
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <div><h3 className="text-xs font-semibold">Conversation history</h3><p className={`text-[10px] ${muted}`}>{data?.total ?? 0} recorded messages · all profile contacts</p></div>
+          <Button variant="outline" size="sm" className="h-8" disabled={isFetching} onClick={() => { if (page === 1) void refetch(); else setPage(1); }}>
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />Refresh
+          </Button>
+        </div>
+        <div ref={scrollRef} data-sms-history onScroll={event => { const el = event.currentTarget; followLatest.current = el.scrollHeight - el.clientHeight - el.scrollTop < 72; }} className="sms-history min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain border-y border-[var(--ff-backoffice-line)] py-2" aria-live="polite">
+          {lastLoadedPage < pageCount && <div className="flex justify-center pb-1">
+            <Button variant="outline" size="sm" className="h-8" disabled={isFetching} onClick={loadOlder}>Load older messages</Button>
+          </div>}
+          {isLoading && !historyItems.length ? <div className="space-y-2 p-1" aria-label="Loading SMS history">{[1, 2, 3].map((n) => <div key={n} className="h-14 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" />)}</div>
+            : historyItems.length ? historyItems.map((item) => {
+              const incoming = directionIn(item.direction);
+              const failed = ["failed", "undelivered", "rejected"].includes(item.status.toLowerCase());
+              const staffLabel = item.actor_id ? `Staff / Staff ID ${item.actor_id}` : "Staff";
+              return <article key={item.id} data-direction={incoming ? "inbound" : "outbound"} data-status={item.status} className={`sms-bubble-row flex ${incoming ? "justify-start" : "justify-end"}`}>
+                <div data-direction={incoming ? "inbound" : "outbound"} data-status={item.status} className={`sms-bubble ${incoming ? "sms-bubble-in" : "sms-bubble-out"} ${failed ? "sms-bubble-failed" : ""}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                    <span className="text-[10px] font-semibold">{incoming ? item.contact_name || item.phone || "Contact" : staffLabel}</span>
+                    <time className={`text-[9px] ${muted}`}>{dateTime(item.created_at)}</time>
+                  </div>
+                  <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed">{item.body}</p>
+                  <div className="mt-1.5 flex items-center justify-end gap-1.5 text-[9px]">
+                    {!incoming && <span className={`mr-auto min-w-0 truncate ${muted}`} title={item.phone}>To {item.contact_name || item.phone}</span>}
+                    <span className={`sms-status ${statusTone(item.status)}`}>{failed && <AlertCircle className="h-3 w-3" />}{item.status}</span>
+                  </div>
                 </div>
-              </div>}
-        </section>}
+              </article>;
+            }) : <div className="flex h-full min-h-28 flex-col items-center justify-center text-center">
+              <MessageSquare className="mb-2 h-5 w-5 text-[var(--ff-backoffice-muted)]" /><p className="text-xs font-semibold">No SMS history yet</p>
+              <p className={`mt-1 text-[10px] ${muted}`}>Recorded messages for this profile appear here.</p>
+            </div>}
+          {prepared && <section className="sms-final-review my-2 rounded-lg border border-[var(--ff-backoffice-cyan)] bg-[var(--ff-backoffice-cyan-soft)] p-3" aria-label="Final SMS review">
+            <div className="flex items-center gap-2 text-xs font-bold"><AlertCircle className="h-4 w-4 text-[var(--ff-backoffice-cyan)]" />Final review</div>
+            <p className={`mt-1 text-[10px] ${muted}`}>Confirm the exact recipient and message text.</p>
+            <dl className="mt-2 grid gap-x-2 gap-y-1 text-[10px] sm:grid-cols-[70px_minmax(0,1fr)]">
+              <dt className={muted}>Recipient</dt><dd className="break-words font-semibold">{prepared.recipient.name} · {prepared.recipient.phone}</dd>
+              <dt className={muted}>Message</dt><dd className="whitespace-pre-wrap break-words">{prepared.body}</dd>
+              <dt className={muted}>Estimate</dt><dd>{prepared.segments.encoding} · {prepared.segments.units} units · {prepared.segments.segments} segment{prepared.segments.segments === 1 ? "" : "s"}</dd>
+              <dt className={muted}>Expires</dt><dd>{dateTime(prepared.expiresAt)}</dd>
+            </dl>
+          </section>}
+        </div>
+      </section>
 
-        <section className="space-y-3 border-t border-[var(--ff-backoffice-line)] pt-4" aria-label="SMS message history">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="text-sm font-semibold">Message history</h3><p className={`text-[11px] ${muted}`}>{data?.total ?? 0} recorded messages · newest first</p></div>
-            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}><RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />Refresh</Button>
+      <section data-sms-composer className="sms-composer shrink-0 border-t border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-4 py-3 sm:px-5" aria-label="SMS message composer">
+        {templateId === "funding_completed" && <div className="mb-2 flex items-center gap-2">
+          <Label htmlFor="sms-completed-payout" className="text-[10px]">Completed payout</Label>
+          <Select value={payoutId} onValueChange={setPayoutId} disabled={disabledDraft}>
+            <SelectTrigger id="sms-completed-payout" className="h-8 flex-1 text-xs"><SelectValue placeholder="Select a completed payout" /></SelectTrigger>
+            <SelectContent>{completedPayouts.map((payout) => <SelectItem key={payout.id} value={String(payout.id)}>{payout.invoiceNumber} · payout {payout.id}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>}
+        <Label htmlFor="sms-body" className="sr-only">Message body</Label>
+        <Textarea id="sms-body" className="sms-body-field min-h-[68px] max-h-32 resize-y text-xs" value={body} maxLength={1200} rows={2}
+          onChange={(event) => editBody(event.target.value)} disabled={disabledDraft || !!prepared} placeholder="Write a concise message. Confirm consent before preparing." aria-describedby="sms-segment-help" />
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Label htmlFor="sms-template" className="sr-only">Message template</Label>
+            <Select value={templateId} onValueChange={chooseTemplate} disabled={disabledDraft || !!prepared}>
+              <SelectTrigger id="sms-template" className="h-8 min-w-[145px] max-w-[220px] text-[10px]"><SelectValue /></SelectTrigger>
+              <SelectContent>{templates.map((template) => <SelectItem key={template.id} value={template.id} disabled={template.disabled}>{template.name}{template.disabled ? " · unavailable" : ""}</SelectItem>)}</SelectContent>
+            </Select>
+            <p id="sms-segment-help" className={`truncate text-[9px] ${muted}`} title={`${body.length}/1200 characters · ${draftSegments.segments} SMS segments · ${draftSegments.encoding}`}>{body.length}/1200 · {draftSegments.segments} SMS</p>
           </div>
-          {isLoading ? <div className="space-y-2" aria-label="Loading SMS history">{[1, 2].map((item) => <div key={item} className="h-16 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" />)}</div> :
-            data?.items.length ? <div className="space-y-2">{data.items.map((item) => <article key={item.id} className={`${panel} min-w-0 p-3`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2 text-[10px]">
-                  <span className="font-bold uppercase tracking-wide">{item.direction}</span><span className="border border-[var(--ff-backoffice-line-strong)] px-1.5 py-0.5">{item.status}</span>
-                  <span className={muted}>{item.contact_name || item.phone}</span>
-                </div><time className={`shrink-0 text-[10px] ${muted}`}>{dateTime(item.created_at)}</time>
+          {prepared ? <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => { setPrepared(null); setSendKey(""); }}>Edit message</Button>
+            <Button size="sm" disabled={sendMutation.isPending || liveDisabled || selectedContact?.consent !== "granted" || selectedContact.suppressed} onClick={() => sendMutation.mutate({ context, prepared, key: sendKey, draft: draftSignature })}>
+              <Send className="mr-1.5 h-3.5 w-3.5" />{sendMutation.isPending ? "Sending…" : "Confirm and send"}
+            </Button>
+          </div> : <Button size="sm" className="shrink-0" disabled={!mayPrepare || prepareMutation.isPending || isLoading} onClick={() => prepareMutation.mutate(draftSignature)}>
+            <Send className="mr-1.5 h-3.5 w-3.5" />{prepareMutation.isPending ? "Preparing…" : "Send Message"}
+          </Button>}
+        </div>
+      </section>
+
+      {(consentOpen || reviewOpen) && <div className="max-h-[34dvh] shrink-0 space-y-3 overflow-y-auto border-t border-[var(--ff-backoffice-line)] px-4 py-3 sm:px-5">
+        {consentOpen && canManageConsent && <section className={`${panel} space-y-2 p-3`} aria-label="Consent evidence form">
+          <div><h3 className="text-xs font-semibold">Record consent evidence</h3><p className={`mt-1 text-[10px] ${muted}`}>Directory membership alone is not consent. Only authorized staff can record changes.</p></div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant={consentState === "granted" ? "default" : "outline"} size="sm" onClick={() => setConsentState("granted")}>Record consent</Button>
+            <Button variant={consentState === "revoked" ? "default" : "outline"} size="sm" onClick={() => setConsentState("revoked")}>Record revocation</Button>
+          </div>
+          {selectedContact?.key.startsWith("portal:") && consentState === "granted" ? <p className={`text-[10px] ${muted}`}>This representative manages consent in their customer portal.</p> : <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="space-y-1"><Label htmlFor="sms-consent-source">Source of {consentState === "granted" ? "consent" : "revocation"}</Label><Input id="sms-consent-source" value={consentSource} onChange={(e) => setConsentSource(e.target.value)} placeholder="Signed form or recorded call" /></div>
+              <div className="space-y-1"><Label htmlFor="sms-disclosure-version">Disclosure version</Label><Input id="sms-disclosure-version" value={disclosureVersion} onChange={(e) => setDisclosureVersion(e.target.value)} placeholder="Version or date shown" /></div>
+            </div>
+            <div className="space-y-1"><Label htmlFor="sms-consent-evidence">Evidence details</Label><Textarea id="sms-consent-evidence" value={consentEvidence} onChange={(e) => setConsentEvidence(e.target.value)} rows={2} placeholder="What the contact explicitly agreed to or requested." /></div>
+            <label className="flex items-start gap-2 text-[10px]"><input type="checkbox" checked={affirmed} onChange={(e) => setAffirmed(e.target.checked)} className="mt-0.5 accent-[var(--ff-backoffice-cyan)]" />I confirm this evidence reflects explicit {consentState === "granted" ? "SMS consent" : "revocation"}.</label>
+            <Button size="sm" disabled={!contactKey || !consentSource.trim() || !consentEvidence.trim() || !disclosureVersion.trim() || !affirmed || consentMutation.isPending} onClick={() => consentMutation.mutate({ context, contactKey, state: consentState, source: consentSource.trim(), evidence: consentEvidence.trim(), disclosureVersion: disclosureVersion.trim() })}>{consentMutation.isPending ? "Saving…" : "Save evidence"}</Button>
+          </>}
+        </section>}
+        {reviewOpen && canManageConsent && <section className="space-y-2" aria-label="Restricted inbound SMS review">
+          <div><h3 className="text-xs font-semibold">Inbound review</h3><p className={`text-[10px] ${muted}`}>Restricted to managers and administrators. Association does not create or change consent.</p></div>
+          {reviewQuery.isLoading ? <div className="h-12 animate-pulse bg-[var(--ff-backoffice-panel-raised)]" /> : reviewQuery.error
+            ? <div role="alert" className={errorClass}>{errorMessage(reviewQuery.error)} <Button variant="outline" size="sm" onClick={() => void reviewQuery.refetch()}>Retry</Button></div>
+            : <div className="space-y-2">
+              {(reviewQuery.data?.items.length ?? 0) === 0 ? <p className={`${panel} p-3 text-xs ${muted}`}>No unassociated inbound messages are available.</p> : reviewQuery.data?.items.map((item) => <article key={item.id} className={`${panel} space-y-2 p-3`}>
+                <div className="flex justify-between gap-2 text-[10px]"><span>{item.phone || item.from || "Unknown sender"}</span><time className={muted}>{dateTime(item.received_at || item.created_at || "")}</time></div>
+                <p className="whitespace-pre-wrap break-words text-xs">{item.body}</p>
+                <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  <div className="space-y-1"><Label htmlFor={`review-contact-${item.id}`}>Associate to contact</Label><Select value={reviewContact} onValueChange={setReviewContact}><SelectTrigger id={`review-contact-${item.id}`}><SelectValue placeholder="Select contact" /></SelectTrigger><SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent></Select></div>
+                  <div className="space-y-1"><Label htmlFor={`review-note-${item.id}`}>Review note</Label><Input id={`review-note-${item.id}`} value={reviewNote} maxLength={500} onChange={(e) => setReviewNote(e.target.value)} placeholder="At least 10 characters" /></div>
+                  <Button className="self-end" disabled={!reviewContact || reviewNote.trim().length < 10 || associateMutation.isPending} onClick={() => associateMutation.mutate({ id: item.id, context })}>Associate</Button>
+                </div>
+              </article>)}
+              <div className="flex items-center justify-between text-[10px]"><span className={muted}>Page {reviewPage} of {reviewPages}</span>
+                <div className="flex gap-2"><Button variant="outline" size="sm" disabled={reviewPage <= 1} onClick={() => setReviewPage((v) => Math.max(1, v - 1))}>Previous</Button><Button variant="outline" size="sm" disabled={reviewPage >= reviewPages} onClick={() => setReviewPage((v) => Math.min(reviewPages, v + 1))}>Next</Button></div>
               </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed">{item.body}</p>
-              <p className={`mt-2 text-[10px] ${muted}`}>By {item.actor_id ? `staff ID ${item.actor_id}` : "system"}</p>
-            </article>)}</div> : <div className={`${panel} p-5 text-center`}><MessageSquare className="mx-auto mb-2 h-5 w-5 text-[var(--ff-backoffice-muted)]" /><p className="text-xs font-semibold">No SMS history yet</p><p className={`mt-1 text-[11px] ${muted}`}>Recorded messages for this profile will appear here.</p></div>}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`text-[11px] ${muted}`}>Page {page} of {pageCount}</span>
-            <div className="flex gap-2"><Button variant="outline" size="sm" disabled={page <= 1 || isFetching} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft className="mr-1 h-3.5 w-3.5" />Previous</Button><Button variant="outline" size="sm" disabled={page >= pageCount || isFetching} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next<ChevronRight className="ml-1 h-3.5 w-3.5" /></Button></div>
-          </div>
-        </section>
-      </div>
-      <DialogFooter className="border-t border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-5 py-3">
-        <Button variant="outline" onClick={() => onOpenChange(false)}><Check className="mr-1.5 h-3.5 w-3.5" />Close</Button>
+            </div>}
+        </section>}
+      </div>}
+      <DialogFooter className="shrink-0 border-t border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] px-4 py-2 sm:px-5">
+        <Button variant="outline" size="sm" onClick={() => requestClose(false)}><Check className="mr-1.5 h-3.5 w-3.5" />Close</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>;
