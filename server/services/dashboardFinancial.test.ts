@@ -27,7 +27,10 @@ test("financial summary uses one bounded aggregate query with server-owned staff
       assert.match(compiled.sql, /chargeback_status='charged' AND outstanding>0/);
       assert.match(compiled.sql, /due_date<date_trunc\('day',clock.at\)/);
       assert.match(compiled.sql, /due_date>=date_trunc\('day',clock.at\)/);
-      return { rows: [{ kpis: { readyToFund: 5, inReview: 2, openFollowups: 1, aging60Plus: 0, fundedThisWeek: 3, pendingActions: 2 }, months: [],
+      return { rows: [{ kpis: { readyToFund: 5, inReview: 2, openFollowups: 1, aging60Plus: 0, fundedThisWeek: 3, pendingActions: 2 },
+        months: ["2026-05","2026-06","2026-07","2026-08","2026-09","2026-10"].map(month => ({ month, invoiced: 0, collected: 0 })),
+        analyticsSource: { applicationCount: 0, legacyClosedWithoutCashCount: 0, portfolioRows: [], agingRows: [],
+          cashFlowRows: ["2026-05","2026-06","2026-07","2026-08","2026-09","2026-10"].map(month => ({ month, confirmedAdvances: 0 })) },
         actionGrid: { docsPending: 2, recentInvoices: [], readyToFundCount: 1, readyToFundAmount: 5,
           openFollowups: 1, overdueFollowups: 1, dueTodayFollowups: 0, openChargebacks: 0,
           chargebackAmount: 0, oldestChargebackDays: null, aging60Count: 0, aging60Amount: 0, brokerCount: 0 } }] };

@@ -1,4 +1,5 @@
 export type DashboardSection = "queue" | "followups" | "activity" | "alerts";
+import type { DashboardFinancialAnalytics } from "./dashboard-analytics";
 export type DashboardViewer = { id: string; role: "employee" | "manager" | "admin" };
 export type DashboardMeta = { generatedAt: string; viewer: DashboardViewer };
 export type DashboardActionGrid = {
@@ -10,6 +11,7 @@ export type DashboardActionGrid = {
   aging60Count: number; aging60Amount: number; brokerCount: number;
 };
 export type DashboardFinancial = DashboardMeta & {
+  analytics?: DashboardFinancialAnalytics;
   kpis: {
     readyToFund: number; inReview: number; openFollowups: number;
     aging60Plus: number; fundedThisWeek: number; pendingActions: number;

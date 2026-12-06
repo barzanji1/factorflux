@@ -35,9 +35,11 @@ const currency = new Intl.NumberFormat(undefined, {
 });
 export function CylinderBar(props: { x?: number; y?: number; width?: number; height?: number; fill?: string; value?: number }) {
   const gradientId = `collections-cylinder-${useId().replace(/:/g, "")}`;
-  const { x = 0, y = 0, width = 0, height = 0 } = props;
-  if (height <= 0 || width <= 0 || (props.value !== undefined && props.value <= 0)) return null;
-  const radius = Math.min(width / 2, 8);
+  const { x = 0, y: inputY = 0, width = 0, height: inputHeight = 0 } = props;
+  if (!Number.isFinite(inputHeight) || inputHeight === 0 || width <= 0 || props.value === 0) return null;
+  // Reversals retain their signed geometry instead of silently disappearing.
+  const height = Math.abs(inputHeight), y = inputHeight < 0 ? inputY + inputHeight : inputY;
+  const radius = Math.min(width / 2, height / 4, 8);
   return (
     <g aria-hidden="true">
       <defs>
@@ -53,7 +55,7 @@ export function CylinderBar(props: { x?: number; y?: number; width?: number; hei
       </defs>
       <rect x={x} y={y + radius} width={width} height={Math.max(0, height - radius)} fill={`url(#${gradientId}-body)`} />
       <ellipse cx={x + width / 2} cy={y + radius} rx={width / 2} ry={radius} fill={`url(#${gradientId}-cap)`} />
-      <ellipse cx={x + width / 2} cy={y + height} rx={width / 2} ry={Math.max(1, radius * 0.52)} fill="var(--ff-chart-cylinder-edge)" opacity="0.38" />
+      <ellipse cx={x + width / 2} cy={y + height} rx={width / 2} ry={radius * 0.52} fill="var(--ff-chart-cylinder-edge)" opacity="0.38" />
     </g>
   );
 }
@@ -114,7 +116,7 @@ export function FinancialSummary({ data, isLoading, error, onRetry, agentName, a
           data && metricCards ? <KpiCarousel items={metricCards} speedPixelsPerSecond={30} /> : null}
       </section>
       {(isLoading || (data && !secondaryReady)) && <FinancialChartsLoading />}
-      {data && secondaryReady && <Suspense fallback={<FinancialChartsLoading />}><FinancialCharts months={data.months} /></Suspense>}
+      {data && secondaryReady && <Suspense fallback={<FinancialChartsLoading />}><FinancialCharts months={data.months} analytics={data.analytics} /></Suspense>}
       {error && !isLoading && <section className="mt-7" role="status"><p className="ff-neu-eyebrow">Financial Overview</p><p className="mt-2 text-sm text-[#8a6558]">Financial charts are unavailable until the summary can be loaded.</p></section>}
       {children}
     </>
