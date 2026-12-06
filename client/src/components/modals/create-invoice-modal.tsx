@@ -319,6 +319,8 @@ export default function CreateInvoiceModal({
   const { user } = useAuth();
   const isManager = user?.role === "manager" || user?.role === "admin";
   const [values, setValues] = useState(EMPTY);
+  const initializedForOpen = useRef(false);
+  const loadTypeChosen = useRef(false);
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const [branchForm, setBranchForm] = useState({
     branchName: "", address: "", city: "", state: "", zip: "", contactName: "", email: "", phone: "",
@@ -691,9 +693,13 @@ export default function CreateInvoiceModal({
   }, [open, branchesLoading, branchesError, branches, values.branchId, values.brokerId]);
 
   useEffect(() => {
-    if (open && initialValues) {
-      setValues({ ...EMPTY, ...initialValues });
+    if (open && !initializedForOpen.current) {
+      initializedForOpen.current = true;
+      loadTypeChosen.current = !!initialValues?.loadType;
+      if (initialValues) setValues({ ...EMPTY, ...initialValues });
     } else if (!open) {
+      initializedForOpen.current = false;
+      loadTypeChosen.current = false;
       ocrRequestId.current += 1;
       ocrController.current?.abort();
       ocrController.current = null;
@@ -1046,7 +1052,10 @@ export default function CreateInvoiceModal({
               <Label>Load Type <span data-required-mark>*</span></Label>
               <LoadTypeToggleGroup
                 value={values.loadType}
-                onChange={loadType => setValues(v => ({ ...v, loadType }))}
+                onChange={loadType => {
+                  loadTypeChosen.current = true;
+                  setValues(v => ({ ...v, loadType }));
+                }}
                 neuStyle
               />
             </div>
@@ -1116,7 +1125,7 @@ export default function CreateInvoiceModal({
                     const next = {
                       ...values,
                       clientId: String(item.id),
-                      loadType: displayLoadType(item.cargoType),
+                      loadType: loadTypeChosen.current ? values.loadType : displayLoadType(item.cargoType),
                     };
                      invalidatePreflightAcknowledgements();
                     setValues(next);

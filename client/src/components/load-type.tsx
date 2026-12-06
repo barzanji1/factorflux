@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { NeuBadge } from "@/styles/neu";
+import "./load-type.css";
 import {
   LOAD_TYPES,
   LOAD_TYPE_LABELS,
@@ -57,7 +58,7 @@ export function LoadTypeToggleGroup({
 }) {
   const selected = displayLoadType(value);
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Load type" data-ff-control="segmented">
+    <div className={cn("flex flex-wrap gap-2", neuStyle && "ff-load-type-selector")} role="group" aria-label="Load type" data-ff-control="segmented">
       {LOAD_TYPES.map((type) => {
         const active = selected === type;
         return (
@@ -65,16 +66,13 @@ export function LoadTypeToggleGroup({
             key={type}
             type="button"
             aria-pressed={active}
+            data-load-type={type}
             disabled={disabled}
             onClick={() => onChange(type)}
             className={cn(
               neuStyle
                 ? cn(
-                    "min-h-10 rounded-xl border-0 px-4 py-2 text-sm font-semibold transition-[transform,box-shadow,color] duration-150 disabled:cursor-not-allowed disabled:opacity-60",
-                    active
-                      ? "bg-[#e0e0e0] text-[#168894] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#ffffff]"
-                      : "bg-[#e0e0e0] text-[#555] shadow-[-4px_-4px_9px_#ffffff,4px_4px_9px_#c1c1c1] hover:text-[#168894]",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]",
+                    "min-h-10 rounded-xl border px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60",
                   )
                 : cn(
                     "rounded-full border px-4 py-2 text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-70",

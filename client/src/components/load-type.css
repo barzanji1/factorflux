@@ -1,0 +1,40 @@
+/* Scoped load-selector state feeds the shared dialog button token contract.
+   Legacy dialog rules otherwise repaint selected chips as ordinary buttons. */
+@media screen {
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button {
+    --ff-button-bg: var(--ff-backoffice-panel-raised, hsl(var(--secondary)));
+    --ff-button-ink: var(--ff-backoffice-copy, hsl(var(--secondary-foreground)));
+    --ff-button-border: var(--ff-backoffice-line-strong, hsl(var(--border)));
+    --ff-button-hover: var(--ff-backoffice-panel-hover, hsl(var(--accent)));
+    cursor: pointer;
+    background: var(--ff-backoffice-panel-raised, hsl(var(--secondary))) !important;
+    color: var(--ff-backoffice-copy, hsl(var(--secondary-foreground))) !important;
+    border: 1px solid var(--ff-backoffice-line-strong, hsl(var(--border))) !important;
+    box-shadow: inset 0 1px 0 var(--ff-backoffice-line, hsl(var(--border))) !important;
+  }
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button:hover:not(:disabled) {
+    background: var(--ff-backoffice-panel-hover, hsl(var(--accent))) !important;
+    border-color: var(--ff-backoffice-cyan, hsl(var(--primary))) !important;
+  }
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button[aria-pressed="true"] {
+    --ff-button-bg: var(--ff-user-accent, hsl(var(--primary)));
+    --ff-button-ink: var(--ff-user-accent-foreground, hsl(var(--primary-foreground)));
+    --ff-button-border: var(--ff-user-accent, hsl(var(--primary)));
+    --ff-button-hover: var(--ff-user-accent, hsl(var(--primary)));
+    background: var(--ff-user-accent, hsl(var(--primary))) !important;
+    color: var(--ff-user-accent-foreground, hsl(var(--primary-foreground))) !important;
+    border-color: var(--ff-user-accent, hsl(var(--primary))) !important;
+    box-shadow: inset 0 0 0 1px currentColor !important;
+  }
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: inset 0 2px 3px var(--ff-backoffice-line-strong, hsl(var(--border))) !important;
+  }
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button:focus-visible {
+    outline: 2px solid var(--ff-backoffice-cyan, hsl(var(--ring))) !important;
+    outline-offset: 3px;
+  }
+  .ff-load-type-selector.ff-load-type-selector[data-ff-control="segmented"] > button:disabled {
+    cursor: not-allowed;
+  }
+}
