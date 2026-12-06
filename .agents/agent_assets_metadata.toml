@@ -722,3 +722,129 @@ mtime_ms = 1796512341194
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/5e1ef14b-ed85-49ef-8bd6-db47144e28de/1da2ac8e-d9a4-4ffd-838b-e3e83f93d222"
 storage_version_token = "1796512541800267"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "ZjxxcDeWXTNmghWQFjUwM"
+uri = "file://generated-artifacts/accent-themes/arctic-teal-dashboard.jpg"
+type = "image"
+title = "Arctic Teal"
+description = "Verified production-build dashboard screenshot with fictional data. Existing glass materials and layout are preserved."
+logical_id = "d3bc3771-011d-4e3a-9960-07dc50689791"
+content_hash = "sha256:f4620c35c7315c5c91a97c2a9e318cc02c7a32057e802add7fc01267724733a9"
+size = 108818
+mtime_ms = 1796514477930
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d3bc3771-011d-4e3a-9960-07dc50689791/bf57f51a-62e0-47db-9ce6-696e335cf11f"
+storage_version_token = "1796514653257444"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "lN5q0dpun8NHIKNaB_fYz"
+uri = "file://generated-artifacts/accent-themes/rose-pink-dashboard.jpg"
+type = "image"
+title = "Rose Pink"
+description = "Verified production-build dashboard screenshot with fictional data. Existing glass materials and layout are preserved."
+logical_id = "a07ff8d1-8555-4cb9-98c3-92092efc635b"
+content_hash = "sha256:0fe11aef2cce3661bf614d5fb05e8ff2a75cd074a2566aabc8b7bce857ba2610"
+size = 107695
+mtime_ms = 1796514481654
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/a07ff8d1-8555-4cb9-98c3-92092efc635b/bbcaf23b-54d2-4378-a66d-eae232b7ea6a"
+storage_version_token = "1796514653907757"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "PtD_aiXZkDitcibXtaGvH"
+uri = "file://generated-artifacts/accent-themes/ember-orange-dashboard.jpg"
+type = "image"
+title = "Ember Orange"
+description = "Verified production-build dashboard screenshot with fictional data. Existing glass materials and layout are preserved."
+logical_id = "bb9c0fb5-833d-44a2-8078-1fa39000731f"
+content_hash = "sha256:1bfd19a15d8314073a407a745dc85057d9a433c740c1fc5853287edbc2745788"
+size = 113062
+mtime_ms = 1796514485446
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/bb9c0fb5-833d-44a2-8078-1fa39000731f/dbc66f2e-cafb-413b-af16-b1d7f3d66d31"
+storage_version_token = "1796514654522106"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "nNRzOmNFgTxw7r9rsXO_D"
+uri = "file://generated-artifacts/accent-themes/crimson-red-dashboard.jpg"
+type = "image"
+title = "Crimson Red"
+description = "Verified production-build dashboard screenshot with fictional data. Existing glass materials and layout are preserved."
+logical_id = "b50cb8e2-c4d2-4687-84ed-758f35a6e4df"
+content_hash = "sha256:139d191fe80ceb7f5db83c543a45aa16297666a7a03504a7173554e21a293860"
+size = 109323
+mtime_ms = 1796514488982
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/b50cb8e2-c4d2-4687-84ed-758f35a6e4df/0bc264ac-9485-407f-a8d0-31049b0526e8"
+storage_version_token = "1796514655283510"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "BvKeBQB2N9X5uuio_hWUD"
+uri = "file://generated-artifacts/accent-themes/crimson-red-mobile.jpg"
+type = "image"
+title = "Theme selector — mobile"
+description = "All four preview cards in Settings → Appearance, with Crimson selected. Fictional staff profile."
+logical_id = "7b598222-030b-4612-8666-63df301bf4f5"
+content_hash = "sha256:420604bbe98e7cc1475c2acfe65165c2c78503951fb4a66bec9ce53ee2b9a218"
+size = 35372
+mtime_ms = 1796514522702
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/7b598222-030b-4612-8666-63df301bf4f5/c9247ce4-6de0-44da-b94b-7c9e7f9b4280"
+storage_version_token = "1796514655890126"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "8zDN7qw9wL9WzKxk1mlTa"
+uri = "file://generated-artifacts/dashboard-financial/before-desktop.jpg"
+type = "image"
+title = "Before — Agent Dashboard"
+description = "Compiled baseline, 1440×1000. Fictional authenticated test session and financial dataset."
+logical_id = "7c777e8e-641b-42bd-9447-ced61afc262e"
+content_hash = "sha256:dfb82c303c051c046486721d9d12d1cd7af15bf9fce1a49ff288e01ccfcbb445"
+size = 109569
+mtime_ms = 1796514957326
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/7c777e8e-641b-42bd-9447-ced61afc262e/86bf2561-40f1-48b3-a512-729a095b75a6"
+storage_version_token = "1796516669453430"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "qZ6wXyU526DwDMPX3jzNl"
+uri = "file://generated-artifacts/dashboard-financial/after-desktop.jpg"
+type = "image"
+title = "After — Agent Dashboard"
+description = "Same desktop viewport and numeric test dataset. Navigation and KPI geometry preserved."
+logical_id = "712e1f2c-720e-4124-a67c-7c9048429528"
+content_hash = "sha256:d9b2cfc6527dab0dd09705e57e5de2a7b19c17a9258f82d572a2672329d13dbd"
+size = 142758
+mtime_ms = 1796516440218
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/712e1f2c-720e-4124-a67c-7c9048429528/65fb7310-9424-440f-bd78-6129127ad0ab"
+storage_version_token = "1796516670106160"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "8rtZyvOMTPrKQ-hrA0gHb"
+uri = "file://generated-artifacts/dashboard-financial/after-overview.jpg"
+type = "image"
+title = "Financial Overview — six Arctic Glass panels"
+description = "Complete enhanced overview using fictional financial test data. Capital utilization is explicitly unavailable without an authoritative capital source."
+logical_id = "80e6d4d4-e411-44ed-975b-664359b4d632"
+content_hash = "sha256:9692b6cf04b8dcb33d07d2e616784a850f9d57d9555a7b2eb3d13bfb20933907"
+size = 201792
+mtime_ms = 1796516440954
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/80e6d4d4-e411-44ed-975b-664359b4d632/b4425350-43a3-4a2d-abab-bb03908bf198"
+storage_version_token = "1796516670753584"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "Nmb5LEk8dxEv2eVX4Pm7G"
+uri = "file://generated-artifacts/dashboard-financial/after-mobile-financial.jpg"
+type = "image"
+title = "Mobile — Financial Overview"
+description = "390px responsive layout with wrapped comparison values and compact cylindrical/gradient charts. Fictional test data."
+logical_id = "91493845-4c32-4bea-8c35-f1b3b4232883"
+content_hash = "sha256:026d5212fa358e48019196cbba437a6b7a3365948bd64462c7d3dd4e2837a13e"
+size = 55257
+mtime_ms = 1796516443090
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/91493845-4c32-4bea-8c35-f1b3b4232883/bf8c4099-0f10-4849-81ab-050d32e108f3"
+storage_version_token = "1796516671345067"
+content_type = "image/jpeg"
