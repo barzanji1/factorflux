@@ -20,8 +20,16 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
   const complianceApproved = get("USE_CASE_APPROVED") === "true"
     && get("A2P_APPROVED") === "true" && get("ADVANCED_OPTOUT_CONFIRMED") === "true";
   const liveEnabled = environment === "production" && configured && complianceApproved && get("LIVE_ENABLED") === "true";
+  const missingConfiguration = [
+    !/^AC[a-fA-F0-9]{32}$/.test(accountSid) && "ACCOUNT_SID",
+    !authToken && "AUTH_TOKEN",
+    !/^\+[1-9]\d{7,14}$/.test(from) && "FROM",
+    !/^MG[a-fA-F0-9]{32}$/.test(messagingServiceSid) && "MESSAGING_SERVICE_SID",
+    !validBase && "CALLBACK_BASE",
+  ].filter((name): name is string => !!name).map(name => prefix + name);
   return {
     environment, accountSid, authToken, from, messagingServiceSid,
+    missingConfiguration, overlapsOtherRealm, complianceApproved,
     callbackBase: callbackBase.replace(/\/$/, ""), configured, liveEnabled,
     webhooksEnabled: configured && get("ADVANCED_OPTOUT_CONFIRMED") === "true" && get("WEBHOOKS_ENABLED") === "true",
     dailySegments: Math.max(1, Math.min(10000, Number(get("DAILY_SEGMENT_LIMIT")) || 100)),
@@ -46,8 +54,12 @@ export async function twilioCreate(config: SmsConfig, message: { id: string; pho
       StatusCallback: `${config.callbackBase}/api/sms/webhooks/status/${message.id}` }),
   });
   if (!response.ok) {
+    // Keep only the numeric code; provider error text can contain phone
+    // numbers, credentials or message content and must never reach logs.
+    const data = await response.json().catch(() => ({})) as { code?: unknown };
+    const providerCode = Number.isInteger(data.code) ? Number(data.code) : undefined;
     // 5xx can be raised after acceptance. Only explicit 4xx rejection is known safe.
-    throw Object.assign(new Error("Twilio rejected or could not confirm the request"), { definitelyNotAccepted: response.status >= 400 && response.status < 500, retryable: response.status === 429 });
+    throw Object.assign(new Error("Twilio rejected or could not confirm the request"), { providerCode, definitelyNotAccepted: response.status >= 400 && response.status < 500, retryable: response.status === 429 });
   }
   const data = await response.json() as { sid?: string; status?: string };
   if (!/^SM[a-fA-F0-9]{32}$/.test(data.sid || "")) throw new Error("Provider acceptance could not be established");

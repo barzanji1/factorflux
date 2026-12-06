@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import express from "express";
 import { pool } from "../db";
 import { normalizeSmsPhone, smsSegments, smsKeyword, mergeSmsStatus, smsTemplates } from "../../shared/sms";
-import { smsConfig, validTwilioSignature, type SmsConfig } from "./smsPolicy";
+import { smsConfig, twilioCreate, validTwilioSignature, type SmsConfig } from "./smsPolicy";
 import { associateSms, dispatchSms, inboundSms, listSms, prepareSms, queueSms, reviewSms, saveSmsConsent, smsActor, statusSms, type SmsActor } from "./sms";
 import { registerSmsRoutes, isSmsWebhookPath } from "../routes/sms";
 
@@ -56,6 +56,33 @@ const staff: SmsActor = { id: `sms-staff-${suffix}`, role: "employee", privilege
 const other: SmsActor = { id: `sms-other-${suffix}`, role: "employee", privileged: false };
 const phone = "+13035550101";
 const cfg: SmsConfig = { ...smsConfig({ NODE_ENV: "test" }), liveEnabled: true, environment: "test", from: "+13035550100", accountSid: `AC${"1".repeat(32)}`, authToken: "fictional-test-token", messagingServiceSid: `MG${"2".repeat(32)}`, callbackBase: "https://sms.fixture.invalid", configured: true, webhooksEnabled: true, dailySegments: 1000 };
+test("Twilio adapter uses form encoding, configured sender and callback without leaking error content", async () => {
+  const original = globalThis.fetch;
+  let called = false;
+  try {
+    globalThis.fetch = (async (url, init) => {
+      called = true;
+      assert.equal(String(url), `https://api.twilio.com/2010-04-01/Accounts/${cfg.accountSid}/Messages.json`);
+      assert.equal(init?.method, "POST");
+      assert.equal((init?.headers as Record<string, string>)["Content-Type"], "application/x-www-form-urlencoded");
+      const body = init?.body as URLSearchParams;
+      assert.equal(body.get("From"), cfg.from);
+      assert.equal(body.get("MessagingServiceSid"), cfg.messagingServiceSid);
+      assert.equal(body.get("StatusCallback"), `${cfg.callbackBase}/api/sms/webhooks/status/fixture-id`);
+      return Response.json({ code: 21610, message: "Fictional sensitive provider text" }, { status: 400 });
+    }) as typeof fetch;
+    await assert.rejects(twilioCreate(cfg, { id: "fixture-id", phone, body: "Fictional" }), (error: any) => {
+      assert.equal(error.providerCode, 21610);
+      assert.equal(error.definitelyNotAccepted, true);
+      assert(!JSON.stringify(error).includes("sensitive"));
+      assert(!error.message.includes("sensitive"));
+      return true;
+    });
+    called = false;
+    await assert.rejects(twilioCreate({ ...cfg, liveEnabled: false }, { id: "fixture-id", phone, body: "Fictional" }), /disabled/);
+    assert.equal(called, false);
+  } finally { globalThis.fetch = original; }
+});
 const consent = { contactKey: "primary", state: "granted", source: "Signed operational consent form", evidence: "Fictional contact explicitly consented to operational TPF SMS", disclosureVersion: "test-v1", affirmed: true };
 const draft = { contactKey: "primary", template: "general", body: "TPF: Fictional operational update. Reply STOP to opt out." };
 let carrier: number, second: number, broker: number, origin: string, server: any;
@@ -246,6 +273,22 @@ dbTest("Known provider rate-limit rejection retries with bounds; daily segment b
   await ready();
   await dispatchSms({ ...cfg, dailySegments: 1 }, async () => { attempts++; return { sid: sid(), status: "accepted" }; });
   assert.equal(attempts, 2, "No provider request after usage ceiling is reached");
+});
+dbTest("Provider opt-out rejections and delivery callbacks revoke consent and block later dispatch", async () => {
+  const id = await ready();
+  await dispatchSms(cfg, async () => {
+    throw Object.assign(new Error("Provider opt-out"), { definitelyNotAccepted: true, providerCode: 21610 });
+  });
+  assert.equal((await pool.query("SELECT status FROM sms_messages WHERE id=$1", [id])).rows[0].status, "failed");
+  assert((await listSms("carrier", carrier, admin, 1, cfg)).contacts[0].suppressed);
+  await assert.rejects(saveSmsConsent("carrier", carrier, admin, consent, cfg), /cannot override STOP/);
+  await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
+  const next = await ready();
+  await statusSms(next, { MessageSid: sid(), MessageStatus: "undelivered", ErrorCode: "21610", From: cfg.from, To: phone }, cfg);
+  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /consent/);
+  assert((await listSms("carrier", carrier, admin, 1, cfg)).contacts[0].suppressed);
+  await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
+  await saveSmsConsent("carrier", carrier, admin, consent, cfg);
 });
 dbTest("Funding template uses a real completed payout, not funded status alone; branch and owner contacts need independent consent", async () => {
   const invoice = (await pool.query("INSERT INTO invoices(invoice_number,client_id,load_id,amount,status) VALUES($1,$2,NULL,100,'funded') RETURNING id", [`SMS-${suffix}`, carrier])).rows[0].id;

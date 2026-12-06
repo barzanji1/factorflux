@@ -69,6 +69,11 @@ async function audit(q: Q, config: SmsConfig, actorId: string | null, action: st
 async function phoneLock(q: Q, config: SmsConfig, phone: string) {
   await q.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`tpf-sms:${config.environment}:${phone}`]);
 }
+async function suppressProviderOptOut(q: Q, config: SmsConfig, phone: string) {
+  await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state,reason) VALUES($1,$2,$3,'suppressed','provider_stop')
+    ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='provider_stop',updated_at=now()`, [randomUUID(), config.environment, phone]);
+  await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
+}
 async function allowed(q: Q, config: SmsConfig, type: SmsEntity, id: number, contact: { key: string; phone: string; name: string }) {
   const result = await q.query(`SELECT 1 FROM sms_consents c WHERE environment=$1 AND entity_type=$2 AND entity_id=$3 AND contact_key=$4 AND phone=$5 AND state='granted'
     AND contact_name=$6 AND consented_at IS NOT NULL AND user_id IS NOT NULL AND btrim(source)<>''
@@ -253,9 +258,7 @@ export async function inboundSms(fields: Record<string, string>, config = smsCon
     const keyword = smsKeyword(fields.Body || "");
     const optOut = fields.OptOutType?.toUpperCase();
     if (keyword === "stop" || optOut === "STOP") {
-      await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state,reason) VALUES($1,$2,$3,'suppressed','provider_stop')
-        ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='provider_stop',updated_at=now()`, [randomUUID(), config.environment, phone]);
-      await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
+      await suppressProviderOptOut(q, config, phone);
       await audit(q, config, null, "recipient_stop", null, { phone, providerSid: fields.MessageSid });
     } else if (keyword === "start" || optOut === "START") {
       await q.query("UPDATE sms_suppressions SET state='released',updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
@@ -285,6 +288,10 @@ export async function statusSms(id: string, fields: Record<string, string>, conf
     const m = result.rows[0] || fail(404, "Message not found");
     if (m.provider_sid && m.provider_sid !== fields.MessageSid) fail(409, "Provider message mismatch");
     if (fields.To !== m.phone || fields.From !== m.sender) fail(400, "Callback recipient mismatch");
+    if (fields.ErrorCode === "21610") {
+      await phoneLock(q, config, m.phone);
+      await suppressProviderOptOut(q, config, m.phone);
+    }
     const status = mergeSmsStatus(m.status, fields.MessageStatus);
     await q.query("UPDATE sms_messages SET provider_sid=$2,status=$3,lease_until=NULL,updated_at=now() WHERE id=$1", [id, fields.MessageSid, status]);
     const eventId = `status:${config.environment}:${fields.MessageSid}:${fields.MessageStatus}`;
@@ -333,8 +340,16 @@ export async function dispatchSms(config = smsConfig(), transport = twilioCreate
     const safeRetry = error.definitelyNotAccepted && error.retryable && message.attempts < 2;
     await smsTransaction(async q => {
       const r = await q.query("SELECT status FROM sms_messages WHERE id=$1 FOR UPDATE", [message.id]);
+      // A provider opt-out can predate our webhook, or its callback may have
+      // been missed. Synchronize even if a status callback already won the race.
+      const providerOptOut = error.definitelyNotAccepted && error.providerCode === 21610;
+      if (providerOptOut) {
+        await phoneLock(q, config, message.phone);
+        await suppressProviderOptOut(q, config, message.phone);
+        await audit(q, config, message.actor_id, "provider_opt_out_synced", message.id, { providerCode: 21610 });
+      }
       if (r.rows[0].status !== "sending") return; // A signed callback already established acceptance.
-      const status = safeRetry ? "queued" : error.definitelyNotAccepted ? "failed" : "acceptance_unknown";
+      const status = safeRetry && !providerOptOut ? "queued" : error.definitelyNotAccepted ? "failed" : "acceptance_unknown";
       await q.query("UPDATE sms_messages SET status=$2,lease_until=NULL,next_attempt_at=now()+interval '60 seconds',updated_at=now() WHERE id=$1", [message.id, status]);
       await audit(q, config, message.actor_id, "dispatch_result", message.id, { status });
     });
