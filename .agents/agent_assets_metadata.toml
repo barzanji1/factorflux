@@ -848,3 +848,87 @@ mtime_ms = 1796516443090
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/91493845-4c32-4bea-8c35-f1b3b4232883/bf8c4099-0f10-4849-81ab-050d32e108f3"
 storage_version_token = "1796516671345067"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "ukQIjeU8oE9W84gTM_X9e"
+uri = "file://generated-artifacts/sms/conversation-before/carrier-desktop-sms.jpg"
+type = "image"
+title = "SMS interface — before"
+description = "Original form-first carrier SMS dialog with fictional customer data."
+logical_id = "a148788f-5139-4dbf-9f3c-2bdc2627ebaa"
+content_hash = "sha256:74134c987c52a721eb659dfc84bc4811abe549fa0ebb99c5f6faa9c8e2383243"
+size = 79316
+mtime_ms = 1796594135288
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/a148788f-5139-4dbf-9f3c-2bdc2627ebaa/843e4c3f-486f-4d61-b434-3c3a35b2a818"
+storage_version_token = "1796595954206469"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "wTzSRUWl92zcSCPTd1nMS"
+uri = "file://generated-artifacts/sms/conversation-after/carrier-desktop-sms.jpg"
+type = "image"
+title = "SMS interface — after"
+description = "Conversation-first layout with an anchored composer and preserved final confirmation. Fictional data only."
+logical_id = "7671808e-6a18-4b82-ab2e-454982e83823"
+content_hash = "sha256:c9cc746e69dd23f7147152699e34f42968edf6f743345acb9ce089eb4ceacea0"
+size = 59111
+mtime_ms = 1796595737644
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/7671808e-6a18-4b82-ab2e-454982e83823/2d4081bb-e520-4867-b727-1c18d5a5857e"
+storage_version_token = "1796595954919998"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "55zbJLRC_3VMSZ4p4Da9m"
+uri = "file://generated-artifacts/sms/conversation-verification.html"
+type = "html"
+title = "SMS verification report and screenshots"
+description = "Desktop/mobile before-and-after screenshots, all four themes, 828 passing tests, performance comparisons and remaining pre-release gates."
+logical_id = "c4668cc8-a557-4aa6-90c1-93cf0f70fe6c"
+content_hash = "sha256:2011a4dfdcfe0b154304b0ba346924e925464092f7ec2c45c4fd0f9de773bf10"
+size = 723470
+mtime_ms = 1796595794668
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/c4668cc8-a557-4aa6-90c1-93cf0f70fe6c/99521b3c-dffc-4608-860c-f0463e755204"
+storage_version_token = "1796595955542465"
+content_type = "text/html"
+
+[[outputs]]
+id = "8L6W3XVCCjs5TDbPq6_yy"
+uri = "file://generated-artifacts/carrier-aging/before/desktop.png"
+type = "image"
+title = "Aging Snapshot — before"
+description = "Original rounded bar and bright gray shadow. Fictional test balances."
+logical_id = "0cf9454e-f854-4091-83bc-db8f5e0da42e"
+content_hash = "sha256:64928be4506982b8c5e77e1e2b1c45f953371adfbb3c8b3c0343735367d3c4d7"
+size = 20263
+mtime_ms = 1796596068780
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/0cf9454e-f854-4091-83bc-db8f5e0da42e/b74d25a5-d10c-4f97-9c4e-503578a0311d"
+storage_version_token = "1796596741700825"
+content_type = "image/png"
+
+[[outputs]]
+id = "k2xIvTLAdXYNg0YvBX8X3"
+uri = "file://generated-artifacts/carrier-aging/after/desktop.png"
+type = "image"
+title = "Aging Snapshot — after"
+description = "Refined segmented bar with the outstanding total, proportional labels, semantic colors and organized balances. Fictional data."
+logical_id = "484e322a-a077-45dd-8e41-53301d289905"
+content_hash = "sha256:06ed0483739e21e4966a7d39f09d4716f9dc5115f8d136c28184d19d3d9bce3a"
+size = 25520
+mtime_ms = 1796596573988
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/484e322a-a077-45dd-8e41-53301d289905/b2ed8e14-244c-4c71-9022-a4662731732f"
+storage_version_token = "1796596742331269"
+content_type = "image/png"
+
+[[outputs]]
+id = "kdBjjkS43ZKxr1qzd5E1S"
+uri = "file://generated-artifacts/carrier-aging/after/mobile.png"
+type = "image"
+title = "Aging Snapshot — mobile"
+description = "Responsive mobile result with the original card dimensions preserved. Fictional data."
+logical_id = "c9a7f691-1912-4b85-9643-029564f3ca2e"
+content_hash = "sha256:a5b7ab996ec50dab97fbb08ca46a74c46469ebe4559d00548b660cbf6a00a4b1"
+size = 24274
+mtime_ms = 1796596588404
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/c9a7f691-1912-4b85-9643-029564f3ca2e/a1ca31b4-c24c-4f34-b05c-11d626eb1e8b"
+storage_version_token = "1796596742986766"
+content_type = "image/png"
