@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { SMS_DISCLOSURE, SMS_DISCLOSURE_VERSION } from "../../../shared/sms-consent";
 import "./entry.css";
 
@@ -9,10 +9,6 @@ function LegalHeader() {
     <a href="/login" className="sms-public__brand"><span className="sms-public__mark">TPF</span><span><strong>Trucking Pros Financial</strong><small>Customer information</small></span></a>
     <a className="sms-public__login" href="/login">Customer sign in <ArrowUpRight size={15} /></a>
   </header>;
-}
-
-function ReviewBanner() {
-  return <aside className="sms-public__review" role="note"><ShieldCheck size={17} /><span><strong>Review draft.</strong> This informational template is not legal advice. Please have it reviewed by qualified counsel before publication.</span></aside>;
 }
 
 function PublicFooter() {
@@ -46,8 +42,7 @@ function SmsConsentPage() {
 function PrivacyPage() {
   return <main className="sms-public__main sms-public__prose">
     <div className="sms-public__kicker">Privacy · version {SMS_DISCLOSURE_VERSION}</div><h1>Privacy Policy</h1>
-    <ReviewBanner />
-    <p className="sms-public__lede">This draft describes information used in Trucking Pros Financial’s customer portals and optional SMS program. It is intended for invited carrier and broker representatives.</p>
+    <p className="sms-public__lede">This policy describes information used in Trucking Pros Financial’s customer portals and optional SMS program. It is intended for invited carrier and broker representatives.</p>
     <h2>Who we are</h2><p>Trucking Pros Financial is based in Salt Lake City, Utah. For privacy questions or requests, contact <a href={`mailto:${support}`}>{support}</a>.</p>
     <h2>Information we handle</h2>
     <ul><li><strong>Account details:</strong> names, work email addresses, company and account identifiers, and information used to verify portal access.</li><li><strong>SMS preferences:</strong> mobile phone number, your opt-in choice, the disclosure version shown, consent and withdrawal timestamps, and the source of the preference record.</li><li><strong>Financial and paperwork information:</strong> invoices, funding-related records, business details, documents, and communications provided through the service, used to provide and support the requested services.</li><li><strong>Technical information:</strong> session cookies, device identifiers used by the portal or app, and error logs used to operate, protect, and troubleshoot the service.</li></ul>
@@ -58,14 +53,13 @@ function PrivacyPage() {
     <h2>Cookies, security, and retention</h2><p>Session cookies support authenticated access. Device identifiers and error logs may be used to maintain and troubleshoot portal or app functions. We use safeguards appropriate to the information and service, but no method of transmission or storage can be described as absolutely secure. Information is retained as needed to operate the service and address applicable business, legal, and recordkeeping needs; retention periods depend on the information and applicable requirements.</p>
     <h2>Your choices and requests</h2><p>You may request access, correction, or deletion of personal information by contacting <a href={`mailto:${support}`}>{support}</a>. We may need to retain some information for legal, security, or business recordkeeping purposes. SMS consent can be withdrawn through your authenticated portal or by replying STOP to an SMS.</p>
     <h2>Children and changes</h2><p>The portals and SMS program are intended for business representatives and are not intended for children. We may update this policy when our practices or service change. We will provide notice of material changes through an appropriate service communication.</p>
-    <p className="sms-public__effective">Draft version {SMS_DISCLOSURE_VERSION} · Prepared December 5, 2026 · Trucking Pros Financial · Salt Lake City, Utah</p>
+    <p className="sms-public__effective">Version {SMS_DISCLOSURE_VERSION} · Prepared December 5, 2026 · Trucking Pros Financial · Salt Lake City, Utah</p>
   </main>;
 }
 
 function SmsTermsPage() {
   return <main className="sms-public__main sms-public__prose">
     <div className="sms-public__kicker">Optional messaging · version {SMS_DISCLOSURE_VERSION}</div><h1>SMS Terms</h1>
-    <ReviewBanner />
     <p className="sms-public__lede">These terms describe the optional account-related text messaging program offered by Trucking Pros Financial to invited carrier and broker representatives.</p>
     <h2>Program and consent</h2><p>Messages are for operational account purposes, including funding updates, invoice status notifications, documentation requests, and customer support communications. The current disclosure is:</p><blockquote>{SMS_DISCLOSURE}</blockquote><p>Consent is optional, is not required to receive services, and may be withdrawn at any time. You may opt in through the checkbox presented during invitation-only account activation or manage preferences after signing in. Changing or declining SMS consent does not prevent registration through a valid invitation or access to services.</p>
     <h2>Frequency and charges</h2><p>Message frequency varies. Message and data rates may apply based on your wireless plan and carrier.</p>
@@ -73,7 +67,7 @@ function SmsTermsPage() {
     <h2>Delivery and service limits</h2><p>Wireless carriers are not liable for delayed or undelivered messages. Message delivery depends on carrier networks and other conditions outside our control. SMS is for account communications only: no funding is guaranteed and no financial authorization, funding approval, or payment instruction is made through SMS. Do not send Social Security numbers, bank account credentials, or other financial secrets by text.</p>
     <h2>Use of mobile information</h2><p>SMS opt-in mobile information and consent data are not sold or shared with third-party affiliates for marketing or promotional purposes. Service providers may receive information only as needed to deliver the messaging service. For additional information, review the <a href="/privacy">Privacy Policy</a>.</p>
     <h2>Contact and updates</h2><p>For help, contact Trucking Pros Financial at <a href={`mailto:${support}`}>{support}</a>. Program terms may be updated when the program changes; material updates will be communicated through an appropriate service notice. Continued use is not required: you may withdraw consent at any time.</p>
-    <p className="sms-public__effective">Draft version {SMS_DISCLOSURE_VERSION} · Prepared December 5, 2026 · Trucking Pros Financial · Salt Lake City, Utah</p>
+    <p className="sms-public__effective">Version {SMS_DISCLOSURE_VERSION} · Prepared December 5, 2026 · Trucking Pros Financial · Salt Lake City, Utah</p>
   </main>;
 }
 
