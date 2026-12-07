@@ -18,7 +18,7 @@ export interface InsightMetric {
 }
 export interface InsightChart {
   title: string;
-  kind: "cylinder" | "donut" | "area";
+  kind: "cylinder" | "donut" | "area" | "stacked";
   data: Array<Record<string, string | number>>;
   series: Array<{ key: string; label: string; color: string; format?: "number" | "currency" | "percent" }>;
   xKey?: string;

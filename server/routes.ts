@@ -7634,10 +7634,12 @@ Trucking Pros Financial Team
   });
 
   // ─── Payouts ──────────────────────────────────────────────────────────────
-  app.get("/api/payouts", requireAuth, async (_req, res) => {
+  app.get("/api/payouts", requireAuth, async (req, res) => {
     try {
+      const page = req.query.page === undefined ? null : Number(req.query.page);
+      if (page !== null && (!Number.isSafeInteger(page) || page < 1 || page > 1_000_000)) return res.status(400).json({message:"Invalid payout page"});
       // Join with invoices and clients for display
-      const rows = await db
+      const listing = db
         .select({
           payout: {
             id: payouts.id,
@@ -7663,9 +7665,16 @@ Trucking Pros Financial Team
         .from(payouts)
         .leftJoin(invoices, eq(payouts.invoiceId, invoices.id))
         .leftJoin(clients, eq(payouts.clientId, clients.id))
-        .orderBy(desc(payouts.createdAt));
+        .orderBy(desc(payouts.createdAt), desc(payouts.id)).$dynamic();
 
-      res.json(rows.map((r) => ({ ...r.payout, invoiceNumber: r.invoiceNumber, clientName: r.clientName })));
+      const rows = await (page === null ? listing : listing.limit(15).offset((page-1)*15));
+      const items = rows.map((r) => ({ ...r.payout, invoiceNumber: r.invoiceNumber, clientName: r.clientName }));
+      if(page !== null) {
+        // Full ID set preserves payout-creation eligibility across all table pages.
+        const identities = await db.select({invoiceId:payouts.invoiceId}).from(payouts);
+        return res.json({items,total:identities.length,page,pageSize:15,payoutInvoiceIds:identities.map(row=>row.invoiceId)});
+      }
+      res.json(items);
     } catch (err) {
       console.error("Error fetching payouts:", err);
       res.status(500).json({ message: "Failed to fetch payouts" });

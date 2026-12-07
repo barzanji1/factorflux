@@ -28,6 +28,9 @@ test("expense pagination preserves full-scope totals and exports; fixtures alway
       assert.equal(first.total, 31);
       assert.equal(first.summary.monthTotal, 31);
       assert.equal(first.summary.pending, 31);
+      assert.equal(first.financialOverview.total,31);
+      assert.equal(first.financialOverview.extraMetrics?.find(m=>m.label==="Total Expenses")?.value,31);
+      assert.equal(first.financialOverview.charts?.find(c=>c.kind==="donut")?.data.reduce((sum,row)=>sum+Number(row.value),0),31);
       assert.equal(second.items.length, 15);
       assert(!second.items.some(row => first.items.some(previous => previous.id === row.id)));
       const exported = await listExpenses(scope, 1, 15, true, tx);
@@ -37,6 +40,13 @@ test("expense pagination preserves full-scope totals and exports; fixtures alway
       assert(!Array.isArray(approved));
       assert.equal(approved.total, 0);
       assert.equal(approved.summary.monthTotal, 0);
+      assert.equal(approved.financialOverview.total,0);
+      await tx.insert(expenses).values({title:`${prefix}-approved`,submittedBy:staff.id,category:"fuel",status:"approved",amountCents:12345,expenseDate:new Date()});
+      const scoped = await listExpenses([and(...scope,eq(expenses.category,"fuel"))!],1,15,false,tx);
+      assert(!Array.isArray(scoped)); assert.equal(scoped.total,1);
+      assert.equal(scoped.summary.approvedTotal,123.45);
+      assert.equal(scoped.financialOverview.keyMetric.value,123.45);
+      assert.equal(scoped.financialOverview.charts?.find(c=>c.kind==="donut")?.data[0]?.value,123.45);
       throw rollback;
     });
   } catch (error) {

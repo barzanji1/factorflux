@@ -17,6 +17,9 @@ const money = (label: string, where = "true", column = "amount") => metric(label
 const teal = "#27aab8", orange = "#d69543", red = "#c56d60";
 const volume: InsightChart["series"] = [{ key: "amount", label: "Amount", color: teal, format: "currency" }];
 const records: InsightChart["series"] = [{ key: "count", label: "Count", color: teal }];
+// Cash metrics require action timestamps AND matching payout state, never invoice status.
+const paidAdvance = "paid_at IS NOT NULL AND state IN ('advance_paid','reserve_pending','reserve_released','complete')";
+const releasedReserve = `reserve_released_at IS NOT NULL AND ${paidAdvance} AND state IN ('reserve_released','complete')`;
 
 function chart(title: string, kind: InsightChart["kind"], data: SQL, series: InsightChart["series"]): SQL {
   return sql`jsonb_build_object('title', ${title}::text, 'kind', ${kind}::text,
@@ -33,16 +36,17 @@ function distribution(title: string, expression = "state", filter = "true"): SQL
 /** One bounded series, filled with zeroes; no separate database call per chart. */
 function trend(title: string, options: {
   unit?: "day" | "week" | "month"; periods?: number; date?: string; filter?: string;
-  kind?: "cylinder" | "area"; series?: InsightChart["series"]; aggregates?: SQL;
+  kind?: "cylinder" | "area" | "stacked"; series?: InsightChart["series"]; aggregates?: SQL;
+  source?: string; timeZone?: "UTC" | "America/Denver";
 } = {}): SQL {
   const { unit = "week", periods = 8, date = "occurred_at", filter = "true", kind = "cylinder", series = volume } = options;
-  const floor = raw(`date_trunc('${unit}', now())`), step = raw(`interval '1 ${unit}'`);
+  const floor = raw(`date_trunc('${unit}', now()${options.timeZone ? ` AT TIME ZONE '${options.timeZone}'` : ""})`), step = raw(`interval '1 ${unit}'`);
   const start = sql`${floor} - ${periods - 1} * ${step}`;
   const data = sql`coalesce((SELECT jsonb_agg(t ORDER BY t.name) FROM (
     SELECT to_char(d, 'YYYY-MM-DD') AS name,
       ${options.aggregates ?? sql`count(n.record_id)::int AS count, coalesce(sum(n.amount),0)::float8 AS amount`}
     FROM generate_series(${start}, ${floor}, ${step}) d
-    LEFT JOIN normalized n ON ${raw(`date_trunc('${unit}', n.${date})`)} = d AND ${raw(filter)}
+    LEFT JOIN ${raw(options.source ?? "normalized")} n ON ${raw(`date_trunc('${unit}', n.${date})`)} = d AND ${raw(filter)}
     GROUP BY d) t), '[]'::jsonb)`;
   return chart(title, kind, data, series);
 }
@@ -54,6 +58,11 @@ export function insightProjection(columns: Columns, entity: InsightEntity): SQL 
   return sql`,
     ${c("fundedAt", "timestamp", "NULL::timestamp")} AS funded_at,
     ${c("advancePaidAt", "timestamp", "NULL::timestamp")} AS paid_at,
+    ${c("reserveReleasedAt", "timestamp", "NULL::timestamp")} AS reserve_released_at,
+    ${c("netPayout", "numeric", "0::numeric")} AS net_payout,
+    ${c("feeAmount", "numeric", "0::numeric")} AS fee_amount,
+    ${c("reserveAmount", "numeric", "0::numeric")} AS reserve_amount,
+    ${columns.fundedAt ? sql`(${columns.fundedAt} AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver')` : sql`NULL::timestamp`} AS funded_local_at,
     ${entity === "sheets" ? fundingReadinessSql : sql`false`} AS ready_to_fund,
     ${c("heldAt", "timestamp", "NULL::timestamp")} AS held_at,
     ${c("dueDate", "timestamp", "NULL::timestamp")} AS due_at,
@@ -87,9 +96,9 @@ export function insightPresentation(entity: InsightEntity, section?: string): { 
     case "sheets":
       metrics = [money("Ready to Fund", "state = 'approved' AND ready_to_fund"),
         metric("Pending Review", count("state IN ('submitted','docs_pending','under_review')")),
-        money("Funded Today", "funded_at >= current_date"),
+        money("Funded Today", "funded_local_at::date = (now() AT TIME ZONE 'America/Denver')::date"),
         metric("Total in Queue", count("state IN ('submitted','docs_pending','under_review','approved')"))];
-      charts = [trend("Daily funding volume — 14 days", { unit: "day", periods: 14, date: "funded_at" }),
+      charts = [trend("Daily funding volume — 14 days · Denver", { unit: "day", periods: 14, date: "funded_local_at", timeZone: "America/Denver" }),
         distribution("Queue by status", "state", "state IN ('submitted','docs_pending','under_review','approved')")];
       break;
     case "email-log":
@@ -110,9 +119,25 @@ export function insightPresentation(entity: InsightEntity, section?: string): { 
       charts = [trend("Weekly payment volume"), distribution("Application status")];
       break;
     case "payouts":
-      metrics = [total("Total Payments"), money("Advances Paid This Month", "paid_at >= date_trunc('month',now())"),
-        money("Pending Advances", state("pending_advance")), status("Completed", "complete")];
-      charts = [trend("Weekly payment volume", { date: "paid_at" }), distribution("Payment status")]; break;
+      metrics = [
+        money("Net Advances Paid", paidAdvance, "net_payout"),
+        money("Paid This Month", `${paidAdvance} AND paid_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AND paid_at < date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month'`, "net_payout"),
+        money("Pending Advances", state("pending_advance"), "net_payout"),
+        money("Fees Earned", paidAdvance, "fee_amount"),
+        money("Reserve Held", `${paidAdvance} AND NOT (${releasedReserve})`, "reserve_amount"),
+        money("Reserve Scheduled", state("pending_advance"), "reserve_amount"),
+        money("Reserve Released", releasedReserve, "reserve_amount"),
+        status("Completed", "complete"),
+      ];
+      charts = [
+        trend("Weekly payment volume · UTC", { source: "payout_events", date: "event_at", timeZone: "UTC" }),
+        trend("Advance versus reserve · UTC", { source: "payout_events", date: "event_at", timeZone: "UTC", kind: "stacked",
+          series: [{key:"advance",label:"Net advance",color:teal,format:"currency"},{key:"reserve",label:"Reserve released",color:orange,format:"currency"}],
+          aggregates: raw("coalesce(sum(n.advance),0)::float8 AS advance, coalesce(sum(n.reserve),0)::float8 AS reserve") }),
+        distribution("Payment status"),
+        trend("Factoring fees earned · UTC", { source: "payout_events", date: "event_at", timeZone: "UTC", kind: "area",
+          series: [{key:"fees",label:"Fees earned",color:teal,format:"currency"}],aggregates:raw("coalesce(sum(n.fees),0)::float8 AS fees") }),
+      ]; break;
     case "lockbox":
       metrics = [total("Total Entries"), status("Matched", "matched"), status("Unmatched", "unmatched"), metric("Today's Entries", count("occurred_at >= current_date"))];
       charts = [trend("Daily lockbox volume", { unit: "day", periods: 14 }), distribution("Match status")]; break;
@@ -164,7 +189,8 @@ export function insightPresentation(entity: InsightEntity, section?: string): { 
           SELECT d.deduction_type AS name, sum(d.amount)::float8 AS value FROM payroll_deductions d
           JOIN normalized n ON n.record_id=d.payroll_entry_id::text GROUP BY 1) b),'[]'::jsonb)`, [{ key: "value", label: "Deductions", color: teal, format: "currency" }])]; break;
     case "expenses":
-      metrics = [money("Total Expenses"), money("This Month", "occurred_at >= date_trunc('month',now())"), status("Pending Approval", "submitted")];
+      metrics = [money("Total Expenses"), money("This Month", "occurred_at >= date_trunc('month',now()) AND occurred_at < date_trunc('month',now()) + interval '1 month'"), status("Pending Approval", "submitted"),
+        money("Approved", state("approved")), money("Reimbursed", state("reimbursed"))];
       charts = [chart("Expenses by category", "donut", sql`coalesce((SELECT jsonb_agg(b ORDER BY b.value DESC) FROM (
         SELECT category AS name, sum(amount)::float8 AS value FROM normalized GROUP BY 1) b),'[]'::jsonb)`, [{ key: "value", label: "Spend", color: teal, format: "currency" }]),
         trend("Monthly spend", { unit: "month", periods: 6 })]; break;
@@ -217,7 +243,12 @@ export function insightPresentation(entity: InsightEntity, section?: string): { 
         aggregates: raw("coalesce(100.0 * sum(n.successful) / nullif(sum(n.checked),0),0)::float8 AS rate") })]; break;
   }
   return {
-    ctes: entity === "fmcsa-authority" ? authorityInsightCte : sql``,
+    ctes: entity === "fmcsa-authority" ? authorityInsightCte : entity === "payouts" ? raw(`,
+      payout_events AS MATERIALIZED (
+        SELECT record_id, paid_at AS event_at, net_payout AS amount, net_payout AS advance, 0::numeric AS reserve, fee_amount AS fees FROM normalized WHERE ${paidAdvance}
+        UNION ALL
+        SELECT record_id, reserve_released_at AS event_at, reserve_amount AS amount, 0::numeric AS advance, reserve_amount AS reserve, 0::numeric AS fees FROM normalized WHERE ${releasedReserve}
+      )`) : sql``,
     metrics: metrics.length ? sql`jsonb_build_array(${sql.join(metrics.map(m => sql`jsonb_build_object(
       'label',${m.label}::text,'value',coalesce((${m.expression})::float8,0),'format',${m.format}::text)`), sql`,`)})` : sql`NULL::jsonb`,
     charts: charts.length ? sql`jsonb_build_array(${sql.join(charts, sql`,`)})` : sql`NULL::jsonb`,

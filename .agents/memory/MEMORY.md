@@ -57,6 +57,7 @@
 - [Document identity and viewing](document-identity-viewing.md) — dedupe pending uploads by original bytes and owner; distinguish browser CORS failures from S3 authorization.
 - [Dump statement cadence](dump-statement-cadence.md) — invoice-funded milestones trigger consolidated broker statements; no broker-wide cooldown or catch-up email bursts.
 - [Numeric page policy](numeric-page-policy.md) — portfolio insights belong on collection pages, not record details; full authorized summaries and 15-row UI/SQL table defaults remain.
+- [Funding operational time](funding-operational-time.md) — Denver funding days and DST-spanning cutoff countdowns must use IANA-zone instants, not fixed MST or wall-clock subtraction.
 - [Backup diagnostic privacy](backup-diagnostic-privacy.md) — redacted stderr and binary/TCP evidence are allowed in failure logs; never persist credentials, raw SQL, or provider responses.
 - [Backup portability](backup-portability.md) — native-free SQL export avoids development-loader failures; unsupported schemas must fail closed and require restore-tested support.
 - [Browser verification context](browser-verification-context.md) — select the application port and preserve a secure origin before treating blank signed-in pages as app regressions.

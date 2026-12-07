@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
-import { PageInsights } from "@/components/PageInsights";
+import { FinancialWorkspaceOverview, useFinancialOverview } from "@/components/financial/FinancialWorkspaceOverview";
 import { FundingButton as Button, FundingCard as Card, FundingInput as Input, FundingDialogContent as DialogContent, FundingSelectTrigger as SelectTrigger, FundingSelectContent as SelectContent } from "@/components/funding/funding-controls";
 import {
   CardContent, CardDescription, CardHeader, CardTitle,
@@ -31,14 +31,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
 import {
-  DollarSign, TrendingUp, PiggyBank, CheckCircle2, Plus,
-  Settings2, Loader2, RefreshCw, Info, ExternalLink,
+  DollarSign, Plus, Settings2, Loader2, RefreshCw, ExternalLink,
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import "@/components/funding/funding-neu.css";
-import { FundingStatCard } from "@/components/funding/funding-stat-card";
 import { NeuPageShell } from "@/styles/neu/components";
-import { NeuNotice } from "@/components/shared/NeuNotice";
 import { FundingBadge } from "@/components/funding/funding-badge";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -128,29 +125,26 @@ export default function Payouts() {
     queryKey: ["/api/payout-settings"],
   });
 
-  const { data: payouts = [], isLoading: payoutsLoading } = useQuery<PayoutRow[]>({
-    queryKey: ["/api/payouts"],
+  const [payoutPage, setPayoutPage] = useState(1);
+  const { data: payoutListing, isLoading: payoutsLoading, isError: payoutsError, refetch: retryPayouts } = useQuery<{items:PayoutRow[];total:number;payoutInvoiceIds:number[]}>({
+    queryKey: ["/api/payouts", {page:payoutPage}],
+    queryFn: async ({signal}) => {
+      const response = await fetch(`/api/payouts?page=${payoutPage}`,{credentials:"include",signal});
+      if(!response.ok) throw new Error("Payout records are unavailable");
+      return response.json();
+    },
   });
+  const payouts = payoutListing?.items ?? [];
+  const financialOverview = useFinancialOverview("payouts");
 
   const { data: invoices = [] } = useQuery<Invoice[]>({
     queryKey: ["/api/invoices", { all: true }],
   });
 
   // Invoices without a payout record yet
-  const payoutInvoiceIds = new Set(payouts.map((p) => p.invoiceId));
+  const payoutInvoiceIds = new Set(payoutListing?.payoutInvoiceIds ?? []);
   const eligibleInvoices = invoices.filter(
     (inv) => !payoutInvoiceIds.has(inv.id) && Number(inv.amount) > 0,
-  );
-
-  // ── Summary stats ──
-  const totals = payouts.reduce(
-    (acc, p) => ({
-      advanced: acc.advanced + Number(p.advanceAmount),
-      fees: acc.fees + Number(p.feeAmount),
-      reserveHeld: acc.reserveHeld + (["pending_advance", "advance_paid", "reserve_pending"].includes(p.paymentStatus) ? Number(p.reserveAmount) : 0),
-      complete: acc.complete + (p.paymentStatus === "complete" ? 1 : 0),
-    }),
-    { advanced: 0, fees: 0, reserveHeld: 0, complete: 0 },
   );
 
   // ── Mutations ──
@@ -246,20 +240,10 @@ export default function Payouts() {
     <div className="funding-neu-page ff-payments-page flex h-[100dvh] min-h-[100dvh] bg-[#d4d0c8]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <TopNav title="Payouts" subtitle="Advance disbursements and reserve management" group="Funding" neu />
+        <TopNav title="Financials" subtitle="Carrier payments" group="Funding" neu />
         <NeuPageShell className="custom-scrollbar flex-1 overflow-auto p-6">
-          <PageInsights entity="payouts" title="Payout activity" />
-          <div className="max-w-7xl mx-auto space-y-6">
-
-            {/* Header row */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Payout Tracking</h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  Transparent factoring calculations — advance, fee, reserve, and net payout per invoice
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
+          <div className="mx-auto w-full max-w-[1600px] space-y-4">
+            <FinancialWorkspaceOverview entity="payouts" title="Payout Workspace" subtitle="Advance disbursements, fees and reserve management" compact data={financialOverview.data} loading={financialOverview.isPending} error={financialOverview.isError ? financialOverview.error : undefined} retry={() => { void financialOverview.refetch(); }} toolbar={<>
                 <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)} className="gap-2">
                   <Settings2 className="h-4 w-4" />
                   Rates
@@ -273,59 +257,16 @@ export default function Payouts() {
                   <Plus className="h-4 w-4" />
                   New Payout
                 </Button>
-              </div>
-            </div>
-
-            {/* Summary stats */}
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              {[
-                {
-                  label: "Total Advanced",
-                  value: payoutsLoading ? "—" : fmt(totals.advanced),
-                  icon: TrendingUp,
-                  color: "text-blue-600 dark:text-blue-400",
-                  bg: "bg-blue-50 dark:bg-blue-950/30",
-                },
-                {
-                  label: "Total Fees",
-                  value: payoutsLoading ? "—" : fmt(totals.fees),
-                  icon: DollarSign,
-                  color: "text-amber-600 dark:text-amber-400",
-                  bg: "bg-amber-50 dark:bg-amber-950/30",
-                },
-                {
-                  label: "Reserve Held",
-                  value: payoutsLoading ? "—" : fmt(totals.reserveHeld),
-                  icon: PiggyBank,
-                  color: "text-violet-600 dark:text-violet-400",
-                  bg: "bg-violet-50 dark:bg-violet-950/30",
-                },
-                {
-                  label: "Fully Complete",
-                  value: payoutsLoading ? "—" : totals.complete,
-                  icon: CheckCircle2,
-                  color: "text-emerald-600 dark:text-emerald-400",
-                  bg: "bg-emerald-50 dark:bg-emerald-950/30",
-                },
-              ].map((stat) => (
-                <FundingStatCard
-                  key={stat.label}
-                  label={stat.label}
-                  value={stat.value}
-                  icon={<stat.icon className="h-5 w-5" />}
-                  className="min-h-32 p-4"
-                />
-              ))}
-            </div>
+              </>} />
 
             {/* Rates info bar */}
             {settings && (
-              <NeuNotice severity="info" className="flex flex-wrap items-center gap-4 text-sm">
-                <Info className="h-4 w-4 text-blue-500 flex-shrink-0" />
-                <span className="text-blue-700 dark:text-blue-300">
+              <div className="ff-payout-rates-strip" role="note">
+                <span className="ff-payout-rate-mark" aria-hidden="true" />
+                <span>
                   Current rates — Advance: <strong>{settings.advanceRate}%</strong> · Fee: <strong>{settings.feeRate}%</strong> · Reserve: <strong>{(100 - Number(settings.advanceRate)).toFixed(2)}%</strong>
                 </span>
-              </NeuNotice>
+              </div>
             )}
 
             {/* Payouts table */}
@@ -342,7 +283,7 @@ export default function Payouts() {
                   <div className="flex items-center justify-center py-16 gap-2 text-slate-500">
                     <Loader2 className="h-5 w-5 animate-spin" /> Loading payouts...
                   </div>
-                ) : payouts.length === 0 ? (
+                ) : payoutsError ? <div role="alert" className="p-6 text-sm">Payout records are unavailable. <Button variant="outline" onClick={()=>{void retryPayouts();}}>Retry</Button></div> : payouts.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center">
                     <DollarSign className="h-12 w-12 text-slate-300 dark:text-slate-600 mb-3" />
                     <p className="text-slate-500 dark:text-slate-400 font-medium">No payout records yet</p>
@@ -436,6 +377,10 @@ export default function Payouts() {
                   </div>
                 )}
               </CardContent>
+              {payoutListing && payoutListing.total > 15 && <div className="flex items-center justify-between gap-3 border-t border-border p-3 text-xs">
+                <span>Page {payoutPage} of {Math.max(1,Math.ceil(payoutListing.total/15))} · {payoutListing.total} records</span>
+                <div className="flex gap-2"><Button variant="outline" disabled={payoutPage<=1} onClick={()=>setPayoutPage(p=>p-1)}>Previous</Button><Button variant="outline" disabled={payoutPage*15>=payoutListing.total} onClick={()=>setPayoutPage(p=>p+1)}>Next</Button></div>
+              </div>}
             </Card>
           </div>
         </NeuPageShell>

@@ -56,7 +56,7 @@ export const insightDefinitions: Record<InsightEntity, Definition> = {
 
 export type InsightInput = { entityId?: number; clientId?: number; section?: string };
 export type InsightActor = { id: string; role: string };
-export function buildInsightQuery(entity: InsightEntity, actor: InsightActor, input: InsightInput = {}) {
+export function buildInsightQuery(entity: InsightEntity, actor: InsightActor, input: InsightInput = {}, additionalScope?: SQL) {
   let definition = insightDefinitions[entity];
   if (entity === "admin" && input.section) {
     const sections: Record<string, Definition> = {
@@ -70,7 +70,7 @@ export function buildInsightQuery(entity: InsightEntity, actor: InsightActor, in
   }
   const columns = getTableColumns(definition.table);
   const employee = actor.role !== "admin" && actor.role !== "manager";
-  const conditions: Array<SQL | undefined> = [definition.filter];
+  const conditions: Array<SQL | undefined> = [definition.filter, additionalScope];
   if (employee && entity !== "it-support" && definition.owner && columns[definition.owner]) conditions.push(eq(columns[definition.owner], actor.id));
   // Triage is restricted to the designated contact, not every manager/admin.
   if (entity === "it-support" && actor.id !== IT_CONTACT_USER_ID) conditions.push(eq(schema.itSupportRequests.submittedByAgentId, actor.id));
@@ -136,7 +136,11 @@ export function buildInsightQuery(entity: InsightEntity, actor: InsightActor, in
 export async function readPageInsights(entity: InsightEntity, actor: InsightActor, input: InsightInput): Promise<PageInsights> {
   const { query, metricLabel, format, openLabel } = buildInsightQuery(entity, actor, input);
   const result = await db.execute(query);
-   const row = result.rows[0] as { total: number; open: number; metric: number; breakdown: PageInsights["breakdown"]; series: PageInsights["series"]; extra_metrics: PageInsights["extraMetrics"]; charts: PageInsights["charts"] };
+  return decodeInsightRow(result.rows[0], metricLabel, format, openLabel);
+}
+
+export function decodeInsightRow(value: unknown, metricLabel = "Total amount", format: "currency" | "number" = "currency", openLabel = "Open / active"): PageInsights {
+   const row = value as { total: number; open: number; metric: number; breakdown: PageInsights["breakdown"]; series: PageInsights["series"]; extra_metrics: PageInsights["extraMetrics"]; charts: PageInsights["charts"] };
   return {
     total: Number(row.total), open: Number(row.open), openLabel,
     keyMetric: { label: metricLabel, value: Number(row.metric), format },

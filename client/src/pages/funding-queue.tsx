@@ -18,7 +18,7 @@ import { apiRequest } from "@/lib/queryClient";
 import "@/components/funding/funding-neu.css";
 import { NeuBadge, NeuButton, NeuPageShell, NeuTable, NeuTabs, NeuTab, NeuTabList } from "@/styles/neu/components";
 import { DEFAULT_PAGE_SIZE } from "@shared/pagination";
-import { PageInsights } from "@/components/PageInsights";
+import { FinancialWorkspaceOverview, useFinancialOverview } from "@/components/financial/FinancialWorkspaceOverview";
 import { displayEntityName } from "@/lib/utils";
 
 type QueueRow = {
@@ -80,18 +80,7 @@ function SheetsPreflightAlerts({ invoiceId }: { invoiceId: number }) {
   );
 }
 
-function cutoffState() {
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", minute: "numeric", hour12: false }).formatToParts(now);
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0) % 24;
-  const minute = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
-  const current = hour * 60 + minute;
-  const cutoffs = [{ label: "ACH", time: "2:15 PM MST", minutes: 14 * 60 + 15 }, { label: "Wire", time: "1:15 PM MST", minutes: 13 * 60 + 15 }];
-  return cutoffs.map((cutoff) => {
-    const difference = cutoff.minutes - current;
-    return { ...cutoff, difference, imminent: difference >= 0 && difference <= 30, passed: difference < 0 };
-  });
-}
+import { fundingCutoffState as cutoffState } from "@shared/funding-cutoff";
 
 function cutoffText(minutes: number) {
   if (minutes < 0) return "Cutoff passed";
@@ -125,8 +114,17 @@ export default function FundingQueue() {
   const [cutoffs, setCutoffs] = useState(cutoffState);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setCutoffs(cutoffState()), 60000);
-    return () => window.clearInterval(timer);
+    let timer: number | undefined;
+    const update = () => {
+      window.clearInterval(timer);
+      if (!document.hidden) {
+        setCutoffs(cutoffState());
+        timer = window.setInterval(() => setCutoffs(cutoffState()), 60000);
+      }
+    };
+    update();
+    document.addEventListener("visibilitychange",update);
+    return () => {window.clearInterval(timer);document.removeEventListener("visibilitychange",update);};
   }, []);
 
   const queryUrl = useMemo(() => {
@@ -149,6 +147,7 @@ export default function FundingQueue() {
       return response.json();
     },
   });
+  const financialOverview = useFinancialOverview("sheets", user?.role === "manager" || user?.role === "admin");
   const rows = (data?.rows ?? []).filter((row) => SHEETS_REVIEW_STATUSES.includes(row.status))
     .map(row => ({ ...row, carrierName: displayEntityName(row.carrierName), brokerName: displayEntityName(row.brokerName) }));
   const { data: carrierResponse } = useQuery<Array<{ id: number; name: string }> | { data: Array<{ id: number; name: string }> }>({ queryKey: ["/api/clients?all=true"] });
@@ -268,13 +267,14 @@ export default function FundingQueue() {
   };
 
   return <div className="funding-neu-page ff-sheets-page flex min-h-[100dvh] bg-[#d4d0c8]"><Sidebar /><div className="flex min-w-0 flex-1 flex-col">
-    <TopNav title="Sheets" subtitle="Review and fund submitted invoices" group="Funding" neu />
+    <TopNav title="Financials" subtitle="Funding queue" group="Funding" neu />
      <NeuPageShell className="custom-scrollbar flex-1 overflow-auto"><div className="mx-auto w-full max-w-[1600px] space-y-5 p-5 md:p-8">
-       <PageInsights entity="sheets" title="Funding queue activity" />
-      <NeuNotice role="region" severity={cutoffs.some((item) => item.imminent) ? "ack" : "info"} aria-label="Funding cutoff times">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em]">Funding cutoff</p><p className="mt-1 text-sm">ACH <strong>2:15 PM MST</strong> · Wire <strong>1:15 PM MST</strong> <span className="text-xs opacity-70">(Denver time, daylight changes handled)</span></p></div><div className="flex gap-3 text-xs font-semibold">{cutoffs.map((item) => <span key={item.label} className="ff-dashboard-card ff-sheets-surface px-3 py-2">{item.label}: {cutoffText(item.difference)}</span>)}</div></div>
-      </NeuNotice>
-       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Manager workspace</p><h1 className="mt-1 text-2xl font-semibold text-slate-900 dark:text-white">Sheets</h1><p className="mt-1 text-sm text-slate-500">Actionable pending-review and approved invoices.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={exporting}><Download className="mr-2 h-4 w-4" />{exporting ? "Exporting…" : "Export CSV"}</Button>{selectedRows.length > 0 && <NeuButton variant="accent" className="funding-neu-accent" onClick={() => openFunding(selectedRows)}>Fund Selected ({selectedRows.length})</NeuButton>}</div></div>
+       <FinancialWorkspaceOverview entity="sheets" title="Funding Workspace" subtitle="Actionable pending-review and approved invoices" compact data={financialOverview.data} loading={financialOverview.isPending} error={financialOverview.isError ? financialOverview.error : undefined} retry={() => { void financialOverview.refetch(); }} collapsible defaultOpen={false}
+         afterKpis={<section className="ff-fw-cutoff" role="region" data-imminent={cutoffs.some((item)=>item.imminent)} aria-label="Funding cutoff times">
+           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em]">Funding cutoff</p><p className="mt-1 flex flex-wrap gap-x-3 text-sm">{cutoffs.map(item=><span key={item.label}>{item.label} <strong>{item.time}</strong></span>)}<span className="text-xs opacity-70">Denver time · daylight saving handled</span></p></div><div className="flex flex-wrap gap-3 text-xs font-semibold">{cutoffs.map((item) => <span key={item.label}>{item.label}: {cutoffText(item.difference)}</span>)}</div></div>
+         </section>}
+         toolbar={<><Button variant="outline" onClick={exportCsv} disabled={exporting}><Download className="mr-2 h-4 w-4" />{exporting ? "Exporting…" : "Export CSV"}</Button>{selectedRows.length > 0 && <NeuButton variant="accent" className="funding-neu-accent" onClick={() => openFunding(selectedRows)}>Fund Selected ({selectedRows.length})</NeuButton>}</>} />
+       <div className="ff-fw-section-heading"><h2>Funding Queue</h2><span>Review, approve and fund eligible invoices</span></div>
       <NeuTabs value={tab} onValueChange={setTab} className="w-auto">
         <NeuTabList>
           {[["all", "All"], ["otr_load", "OTR"], ["dump_truck_ticket", "Dump"], ["hotshot", "Hotshot"], ["other", "Other"]].map(([value, label]) => (
