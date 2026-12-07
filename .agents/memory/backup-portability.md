@@ -45,3 +45,16 @@ that nightly production backups have recovered.
 quoting, short-fetch exhaustion handling, and ordinal-only fetch/output
 heartbeats. Verify schema/data/sequence restoration in an isolated database
 and distinguish local measurements from post-publish production evidence.
+
+A successful restore of a newly generated local export does not certify an
+existing scheduled production backup.
+
+**Why:** An existing encrypted S3 artifact passed gzip integrity checks but
+could not be cleanly restored with the available local tools. Neither object
+existence nor earlier exporter tests established that artifact's recoverability.
+
+**How to apply:** For backup-gated production changes, restore-test the selected
+retained artifact on a compatible isolated PostgreSQL target and confirm its
+production provenance, or verify a completed provider recovery point. Keep the
+production change unexecuted until that gate passes; do not call an artifact
+corrupt solely because local restore compatibility remains unresolved.

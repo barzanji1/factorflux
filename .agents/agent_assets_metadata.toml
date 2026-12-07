@@ -932,3 +932,185 @@ mtime_ms = 1796596588404
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/c9a7f691-1912-4b85-9643-029564f3ca2e/a1ca31b4-c24c-4f34-b05c-11d626eb1e8b"
 storage_version_token = "1796596742986766"
 content_type = "image/png"
+
+[[outputs]]
+id = "aIG9Df7rGpNDyL1334Vnv"
+uri = "file://generated-artifacts/unified-notifications/staff-desktop.jpg"
+type = "image"
+title = "Staff notification settings"
+description = "Verified application UI using fictional records; live delivery remains disabled."
+logical_id = "ea70825a-80ba-41cd-a670-04b6686c2dce"
+content_hash = "sha256:6b1e30614eb8e0e3b0b776802ff66e0be20c81e1971ba7590e84eb92926ef18a"
+size = 81802
+mtime_ms = 1796606505324
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/ea70825a-80ba-41cd-a670-04b6686c2dce/0b8984f6-e129-4717-9907-10aa8b6ee599"
+storage_version_token = "1796607523698160"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "CN1uQ4LzlLGALST5vr0qT"
+uri = "file://generated-artifacts/unified-notifications/carrier-mobile.jpg"
+type = "image"
+title = "Carrier mobile notification inbox"
+description = "Mobile acknowledgement and persistent read state verified with fictional records."
+logical_id = "307bac28-c61a-4754-9972-2fd460aa5d3a"
+content_hash = "sha256:09fffd274d524f0ca741eb26d103253cd5867fa9004eea00af43539b8bc0844f"
+size = 29264
+mtime_ms = 1796606531731
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/307bac28-c61a-4754-9972-2fd460aa5d3a/8817694a-6aa7-4d85-8ba3-204d781b716d"
+storage_version_token = "1796607524564655"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "SIS6isu5elTdcAaY5_xJc"
+uri = "file://generated-artifacts/folders-factoring/comparison.html"
+type = "html"
+title = "Folder repair and Factoring — before/after report"
+description = "Before/after screenshots, all four themes, mobile/tablet views, performance measurements, verified sources and remaining approvals. Fictional browser-test data."
+logical_id = "2ca3ee6a-e655-441a-83c5-425f4c9472f2"
+content_hash = "sha256:854ad2d6f5eef415d9b02b6354b1158308e9c7dff3713b4e01a348e1a520868b"
+size = 867327
+mtime_ms = 1796609786247
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2ca3ee6a-e655-441a-83c5-425f4c9472f2/63eec79e-5f6a-48f9-a777-4ba453c9bdfe"
+storage_version_token = "1796609844831629"
+content_type = "text/html"
+
+[[outputs]]
+id = "r54dNV7YX0izgpeF0p7ol"
+uri = "file://generated-artifacts/folders-factoring/factoring-candidate-desktop.jpg"
+type = "image"
+title = "Factoring financial panels"
+description = "Verified rendered UI in Arctic Teal with fictional test data. The existing operational queue remains above this section."
+logical_id = "538846d0-3581-40fc-8101-ecf7c76325c0"
+content_hash = "sha256:bb39105da5710ee01fc00cf5ed229c96f55b2ae1462d472671148e7d3ccf10b7"
+size = 101634
+mtime_ms = 1796609381127
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/538846d0-3581-40fc-8101-ecf7c76325c0/6acb8b50-3caa-43bb-83a6-b1c6a78e3a59"
+storage_version_token = "1796609845536559"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "guaAQMMaNUMhJrsqEW-qs"
+uri = "file://generated-artifacts/production-0090/migration-verification.html"
+type = "html"
+title = "Migration 0090 — production verification report"
+description = "Approved folder migration result, before/after integrity evidence, persistence test, and verified Railway recovery-point limitations."
+logical_id = "3db4bb90-a99f-43dd-8977-e7e5980fc7a8"
+content_hash = "sha256:82fbbfd7029af246e0925de0900b458eb503ef4a89846ffcc49240baee659e8e"
+size = 6034
+mtime_ms = 1796611978119
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/3db4bb90-a99f-43dd-8977-e7e5980fc7a8/be9b35e5-b0e9-4af7-a158-380d778b544f"
+storage_version_token = "1796612011384562"
+content_type = "text/html"
+
+[[outputs]]
+id = "5fwAHNW9BOqYbtwgmWDiK"
+uri = "file://generated-artifacts/chat-earl/arctic-communications-report.html"
+type = "html"
+title = "Chat and Earl — Screenshots and performance report"
+description = "20 before/after and accent-theme screenshots, regression results, production-build measurements, and remaining performance limits."
+logical_id = "08588a01-6db8-42c5-a16c-07c524cc3817"
+content_hash = "sha256:a6dddd34ae0fcb2437d8469da51e3b072e4c4ca23683a26957e399523f356f2d"
+size = 2033266
+mtime_ms = 1796615642759
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/08588a01-6db8-42c5-a16c-07c524cc3817/d96fb239-6d95-498a-b90d-604c5e2d880f"
+storage_version_token = "1796615681043514"
+content_type = "text/html"
+
+[[outputs]]
+id = "tdCOsj8DGuOhiLAyh-BU0"
+uri = "file://generated-artifacts/ui-regressions/review.html"
+type = "html"
+title = "Invoice and dropdown — before/after screenshots"
+description = "Confirmed root causes, before/after screenshots, mobile layout, all four accent themes, and verification results."
+logical_id = "7ea3051e-a59f-420f-b16e-d683dfb8b162"
+content_hash = "sha256:5d7373cc172512b933043978c004fa61f61ae71020ae094afe8d81b30aa1c780"
+size = 852095
+mtime_ms = 1796616878683
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/7ea3051e-a59f-420f-b16e-d683dfb8b162/0a92e3c9-6f16-472c-9f31-4d4abd192635"
+storage_version_token = "1796616905707694"
+content_type = "text/html"
+
+[[outputs]]
+id = "NjOhRbqJ3xB2QeG-XcQY2"
+uri = "file://generated-artifacts/financial-workspaces/review.html"
+type = "html"
+title = "Financial workspaces — screenshots and verification"
+description = "Before/after screenshots for Expenses, Payouts and Sheets; responsive views, financial sources, regression results, performance comparisons and remaining caveats."
+logical_id = "be841a78-4f10-4778-88ca-879cc2363eac"
+content_hash = "sha256:ddb24631cfefa3ab6946fb847941b5759dd15ee793511cc28b8769c68d489554"
+size = 1208442
+mtime_ms = 1796619275415
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/be841a78-4f10-4778-88ca-879cc2363eac/62c5f5dc-fca1-414f-aa87-a229df9b3130"
+storage_version_token = "1796619302407570"
+content_type = "text/html"
+
+[[outputs]]
+id = "ba9eGPUulSDK5TEzdw4lJ"
+uri = "file://generated-artifacts/financial-workspaces/after-expenses-desktop.jpg"
+type = "image"
+title = "Expenses — final desktop screenshot"
+description = "Final compiled interface shown with isolated fictional records; no production data or financial actions."
+logical_id = "14a35712-357c-42e2-949e-fa1530b1558f"
+content_hash = "sha256:ca42f171bef25a06cc114066228dd3cdb7cf4094c3a473a860060df0a96e0e9b"
+size = 106276
+mtime_ms = 1796618946371
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/14a35712-357c-42e2-949e-fa1530b1558f/fdac138f-2aed-4bb1-b7ed-badd8eacf5d0"
+storage_version_token = "1796619303046660"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "fFWu441_0gOtfL3D85HKc"
+uri = "file://generated-artifacts/financial-workspaces/after-payouts-desktop.jpg"
+type = "image"
+title = "Payouts — final desktop screenshot"
+description = "Final compiled interface shown with isolated fictional records; no production data or financial actions."
+logical_id = "caef26be-1db9-493c-be62-f455a5e7527e"
+content_hash = "sha256:08746a65ead0c2a5ec571ca36768112d3f68e5993505d5525d6f94b30ac663f3"
+size = 103140
+mtime_ms = 1796618957215
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/caef26be-1db9-493c-be62-f455a5e7527e/bc535bb9-4007-4aa3-a16f-f1ad2b638239"
+storage_version_token = "1796619303669887"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "Mo7HpDCOQQ4sg4esD2X4H"
+uri = "file://generated-artifacts/financial-workspaces/after-sheets-desktop.jpg"
+type = "image"
+title = "Funding Workspace — final desktop screenshot"
+description = "Final compiled interface shown with isolated fictional records; no production data or financial actions."
+logical_id = "89668b7f-324a-4427-9094-fb5667b25b06"
+content_hash = "sha256:3b25c84c951ab0771e03ad9b95b0caccd7044d850c4a240a87208940de6d9683"
+size = 100614
+mtime_ms = 1796618964499
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/89668b7f-324a-4427-9094-fb5667b25b06/d6e145a4-139c-422a-bf29-230bb8ab5c18"
+storage_version_token = "1796619304253816"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "YLjEfJwx_lkJya8is8Ia3"
+uri = "file://generated-artifacts/report-chips/before-after.jpg"
+type = "image"
+title = "Reports chips — before and after"
+description = "Content-sized container, consistent 40px chips, persistent route-selected accent and no excess trailing space. Isolated fictional browser session."
+logical_id = "f037a9d6-d451-442c-b104-6f281ad0aa9e"
+content_hash = "sha256:fbf3cf0c3d547364a3416dd2bbafa2d7d45ea9e810d40718fccca1d4cfa86ef5"
+size = 58992
+mtime_ms = 1796620160643
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/f037a9d6-d451-442c-b104-6f281ad0aa9e/42b7e853-f9d3-41b6-b894-937fa9c9f362"
+storage_version_token = "1796620231213265"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "_tIb56wIW1_aJCMX2T-Tv"
+uri = "file://generated-artifacts/report-chips/review.html"
+type = "html"
+title = "Reports chips — screenshots and verification"
+description = "Desktop/mobile comparisons, pressed state, four accent themes, measured geometry, test results and checkpoint 353da55."
+logical_id = "e5ac128a-b731-4225-b367-dd8642cb948b"
+content_hash = "sha256:f4c1c7d6528ec46053bd2ba5df9f61963b517c389dde4453dda9167bd04d8d2c"
+size = 845190
+mtime_ms = 1796620217027
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/e5ac128a-b731-4225-b367-dd8642cb948b/44d565eb-f7fa-4350-b4ba-08a4278fa586"
+storage_version_token = "1796620231872897"
+content_type = "text/html"
