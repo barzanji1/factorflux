@@ -34,17 +34,59 @@ ALTER TABLE carrier_submissions
   ADD COLUMN IF NOT EXISTS locked_at timestamptz,
   ADD COLUMN IF NOT EXISTS idempotency_key varchar(120);
 
--- Backfill gross_amount and net_amount for existing submissions safely
-UPDATE carrier_submissions
-SET
-  gross_amount = COALESCE(gross_amount, amount),
-  net_amount = COALESCE(net_amount, amount),
-  locked_at = CASE
-    WHEN (status = 'funded' OR funding_status = 'funded') AND locked_at IS NULL
-    THEN COALESCE(step_3_funded_at, submitted_at, now())
-    ELSE locked_at
-  END
-WHERE gross_amount IS NULL OR net_amount IS NULL OR ((status = 'funded' OR funding_status = 'funded') AND locked_at IS NULL);
+-- Backfill gross_amount, net_amount, original_snapshot_json, and locked_at safely
+DO $$
+DECLARE
+  has_funding_status boolean;
+  has_step3_funded_at boolean;
+BEGIN
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'carrier_submissions' AND column_name = 'funding_status'
+  ) INTO has_funding_status;
+
+  SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema() AND table_name = 'carrier_submissions' AND column_name = 'step_3_funded_at'
+  ) INTO has_step3_funded_at;
+
+  UPDATE carrier_submissions
+  SET
+    gross_amount = COALESCE(gross_amount, amount),
+    net_amount = COALESCE(net_amount, amount),
+    original_snapshot_json = COALESCE(
+      original_snapshot_json,
+      jsonb_build_object(
+        'invoiceNumber', invoice_number,
+        'loadNumber', load_number,
+        'billingMethod', billing_method,
+        'grossAmount', COALESCE(gross_amount, amount),
+        'netAmount', COALESCE(net_amount, amount),
+        'amount', amount
+      )
+    )
+  WHERE gross_amount IS NULL OR net_amount IS NULL OR original_snapshot_json IS NULL;
+
+  IF has_funding_status AND has_step3_funded_at THEN
+    EXECUTE '
+      UPDATE carrier_submissions
+      SET locked_at = COALESCE(step_3_funded_at, submitted_at, now())
+      WHERE (status = ''funded'' OR funding_status = ''funded'') AND locked_at IS NULL
+    ';
+  ELSIF has_funding_status THEN
+    EXECUTE '
+      UPDATE carrier_submissions
+      SET locked_at = COALESCE(submitted_at, now())
+      WHERE (status = ''funded'' OR funding_status = ''funded'') AND locked_at IS NULL
+    ';
+  ELSE
+    EXECUTE '
+      UPDATE carrier_submissions
+      SET locked_at = COALESCE(submitted_at, now())
+      WHERE status = ''funded'' AND locked_at IS NULL
+    ';
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS carrier_submissions_broker_approval_idx
   ON carrier_submissions (broker_id, broker_approval_status, id DESC);

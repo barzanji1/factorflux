@@ -22,9 +22,12 @@ function scope(actor: TicketActor, params: unknown[]) {
 }
 const select = `SELECT t.*,c.name AS carrier_name,b.name AS broker_name FROM service_tickets t
   JOIN clients c ON c.id=t.carrier_id JOIN brokers b ON b.id=t.broker_id`;
-function safeTicket(row: any) {
+function safeTicket(row: any, role?: TicketActor["role"]) {
   const { document_url: _key, document_name: _name, document_type: _type, ...safe } = row;
   if (safe.date_of_service instanceof Date) safe.date_of_service = safe.date_of_service.toISOString().slice(0, 10);
+  if (role === "broker") {
+    delete safe.funding_invoice_id;
+  }
   return safe;
 }
 export async function ownServiceTicket(actor: TicketActor, id: number, tx: Pick<PoolClient, "query"> = pool, lock = false) {
@@ -49,12 +52,21 @@ export async function listServiceTickets(actor: TicketActor, query: any) {
     pool.query(`${select} WHERE ${where} ORDER BY t.created_at DESC,t.id DESC LIMIT 15 OFFSET ${(page - 1) * 15}`, params),
     (() => { const p: unknown[] = []; return pool.query(`SELECT count(*)::int AS total FROM service_tickets t WHERE ${scope(actor, p)} AND t.status='pending_broker'`, p); })(),
   ]);
-  return { tickets: rows.rows.map(safeTicket), total: count.rows[0].total, pendingCount: pending.rows[0].total, page, pageSize: 15 };
+  return { tickets: rows.rows.map(row => safeTicket(row, actor.role)), total: count.rows[0].total, pendingCount: pending.rows[0].total, page, pageSize: 15 };
 }
 export async function serviceTicketDetail(actor: TicketActor, id: number) {
   const row = await ownServiceTicket(actor, id);
-  const history = (await pool.query("SELECT * FROM service_ticket_status_history WHERE ticket_id=$1 ORDER BY id", [id])).rows;
-  return { ...safeTicket(row), history };
+  const rawHistory = (await pool.query("SELECT * FROM service_ticket_status_history WHERE ticket_id=$1 ORDER BY id", [id])).rows;
+  const history = actor.role === "broker"
+    ? rawHistory.map((h: any) => {
+        if (h.snapshot && typeof h.snapshot === "object") {
+          const { fundingInvoiceId: _omit, ...safeSnap } = h.snapshot;
+          return { ...h, snapshot: safeSnap };
+        }
+        return h;
+      })
+    : rawHistory;
+  return { ...safeTicket(row, actor.role), history };
 }
 async function history(tx: PoolClient, row: any, actor: TicketActor, old: string | null, note?: string) {
   return (await tx.query(`INSERT INTO service_ticket_status_history(ticket_id,old_status,new_status,changed_by_user_id,changed_by_role,note,snapshot)

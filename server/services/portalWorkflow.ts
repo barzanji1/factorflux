@@ -78,6 +78,46 @@ function totalsOf(snap: SubmissionFinancialSnapshot) {
   };
 }
 
+/**
+ * Strip confidential carrier payout/banking metadata before returning snapshots
+ * or diffs to the Broker Portal. Brokers must never see carrier factoring rates,
+ * reserves, funding history, bank details, or payout preferences.
+ */
+export function sanitizeSnapshotForBroker(snap: SubmissionFinancialSnapshot): Omit<SubmissionFinancialSnapshot, "paymentType"> {
+  const { paymentType: _omitPaymentType, ...safe } = snap;
+  return safe;
+}
+
+function sanitizeBrokerRevisions(revisions: Array<typeof submissionRevisions.$inferSelect>) {
+  return revisions
+    .filter(rev => rev.action !== "staff_funded")
+    .map(rev => {
+      const changedFields = Array.isArray(rev.changedFields)
+        ? (rev.changedFields as Array<Record<string, any>>).filter(d => d?.field !== "paymentType")
+        : [];
+      const snapshotAfter = rev.snapshotAfter && typeof rev.snapshotAfter === "object"
+        ? sanitizeSnapshotForBroker(rev.snapshotAfter as SubmissionFinancialSnapshot)
+        : null;
+      return {
+        id: rev.id,
+        submissionId: rev.submissionId,
+        revisionNumber: rev.revisionNumber,
+        action: rev.action,
+        actorRole: rev.actorRole,
+        actorId: rev.actorRole === "staff" ? "tpf_staff" : rev.actorId,
+        actorName: rev.actorRole === "staff" ? "Trucking Pros Financial" : rev.actorName,
+        companyName: rev.companyName,
+        reason: rev.reason,
+        outcome: rev.outcome === "funded" ? "finalized" : rev.outcome,
+        changedFields,
+        previousTotals: rev.previousTotals,
+        revisedTotals: rev.revisedTotals,
+        snapshotAfter,
+        createdAt: rev.createdAt,
+      };
+    });
+}
+
 async function notifyActiveStaff(title: string, message: string, submissionId: number) {
   try {
     const activeAgents = await db
@@ -106,16 +146,21 @@ async function notifyActiveStaff(title: string, message: string, submissionId: n
 
 async function notifyCarrierPortalUser(
   portalUserId: number,
+  carrierId: number | null | undefined,
   submissionId: number,
-  eventType: string,
+  eventKey: string,
   title: string,
   body: string,
 ) {
+  if (!carrierId) return;
   try {
     await pool.query(
-      `INSERT INTO client_notifications (portal_user_id, submission_id, event_type, title, body)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [portalUserId, submissionId, eventType, title, body],
+      `INSERT INTO client_notifications (event_key, portal_user_id, carrier_id, submission_id, title, body)
+       SELECT $1, $2, $3, s.id, $4, $5
+       FROM carrier_submissions s
+       WHERE s.id = $6 AND s.portal_user_id = $2 AND s.carrier_id = $3
+       ON CONFLICT (portal_user_id, event_key) DO NOTHING`,
+      [eventKey, portalUserId, carrierId, title, body, submissionId],
     );
   } catch {
     // client_notifications table may differ in isolated tests; never block workflow commit
@@ -344,7 +389,13 @@ export async function updateCarrierSubmissionWorkflow(
         correctionReason: reason ?? existing.correctionReason,
         ...(input.action === "resubmit" ? { submittedAt: now } : {}),
       })
-      .where(eq(carrierSubmissions.id, submissionId))
+      .where(
+        and(
+          eq(carrierSubmissions.id, submissionId),
+          eq(carrierSubmissions.portalUserId, actor.portalUserId),
+          eq(carrierSubmissions.carrierId, actor.carrierId),
+        ),
+      )
       .returning();
 
     const actionName =
@@ -395,11 +446,14 @@ export async function requestPostFundingAdjustment(
 
   const [existing] = await db.select().from(carrierSubmissions).where(eq(carrierSubmissions.id, submissionId)).limit(1);
   if (!existing) throw new PortalWorkflowError(404, "Submission not found.");
-  if (actor.role === "carrier" && existing.carrierId !== actor.carrierId) {
+  if (actor.role === "carrier" && (existing.carrierId !== actor.carrierId || existing.portalUserId !== Number(actor.actorId))) {
     throw new PortalWorkflowError(404, "Submission not found.");
   }
-  if (actor.role === "broker" && existing.brokerId !== actor.brokerId) {
+  if (actor.role === "broker" && (existing.brokerId !== actor.brokerId || existing.status === "draft")) {
     throw new PortalWorkflowError(404, "Submission not found.");
+  }
+  if (!isSubmissionLocked(existing)) {
+    throw new PortalWorkflowError(409, "Only finalized or locked submissions require a post-funding adjustment request.");
   }
 
   const snap = extractSnapshot(existing);
@@ -480,8 +534,8 @@ export async function listBrokerTicketSubmissions(
     conditions.push(eq(carrierSubmissions.brokerApprovalStatus, "rejected"));
   } else if (statusFilter === "correction_requested") {
     conditions.push(eq(carrierSubmissions.brokerApprovalStatus, "correction_requested"));
-  } else if (statusFilter === "funded") {
-    conditions.push(eq(carrierSubmissions.status, "funded"));
+  } else if (statusFilter === "finalized" || statusFilter === "locked" || statusFilter === "funded") {
+    conditions.push(or(eq(carrierSubmissions.status, "funded"), sql`${carrierSubmissions.lockedAt} is not null`)!);
   }
 
   if (search) {
@@ -519,7 +573,7 @@ export async function listBrokerTicketSubmissions(
         pendingCount: sql<number>`count(*) filter (where ${carrierSubmissions.brokerApprovalStatus} in ('pending','not_required') and ${carrierSubmissions.status} in ('submitted','under_review'))::int`,
         approvedCount: sql<number>`count(*) filter (where ${carrierSubmissions.brokerApprovalStatus} = 'approved')::int`,
         correctionCount: sql<number>`count(*) filter (where ${carrierSubmissions.brokerApprovalStatus} = 'correction_requested')::int`,
-        fundedCount: sql<number>`count(*) filter (where ${carrierSubmissions.status} = 'funded' or ${carrierSubmissions.fundingStatus} = 'funded')::int`,
+        lockedCount: sql<number>`count(*) filter (where ${carrierSubmissions.status} = 'funded' or ${carrierSubmissions.fundingStatus} = 'funded' or ${carrierSubmissions.lockedAt} is not null)::int`,
         totalPendingAmount: sql<string>`coalesce(sum(coalesce(${carrierSubmissions.netAmount}, ${carrierSubmissions.amount})) filter (where ${carrierSubmissions.brokerApprovalStatus} in ('pending','not_required') and ${carrierSubmissions.status} in ('submitted','under_review')), 0)::numeric(14,2)::text`,
       })
       .from(carrierSubmissions)
@@ -550,11 +604,13 @@ export async function listBrokerTicketSubmissions(
     docsBySub.set(d.submissionId, arr);
   }
 
-  // Never expose internal TPF staff financial data to brokers
+  // Never expose confidential carrier factoring rates, reserves, funding history,
+  // payout methods, or bank details to brokers.
   const items = rows.map(({ submission, carrierName, carrierMc }) => {
-    const currentSnapshot = extractSnapshot(submission);
-    const originalSnapshot = (submission.originalSnapshotJson as SubmissionFinancialSnapshot | null) ?? currentSnapshot;
+    const currentSnapshot = sanitizeSnapshotForBroker(extractSnapshot(submission));
+    const originalSnapshot = sanitizeSnapshotForBroker((submission.originalSnapshotJson as SubmissionFinancialSnapshot | null) ?? extractSnapshot(submission));
     const diffs = diffSubmissionSnapshots(originalSnapshot, currentSnapshot);
+    const locked = isSubmissionLocked(submission);
     return {
       id: submission.id,
       carrierId: submission.carrierId,
@@ -578,18 +634,17 @@ export async function listBrokerTicketSubmissions(
       fuelSurchargeFixed: submission.fuelSurchargeFixed,
       fuelSurchargeAmount: submission.fuelSurchargeAmount,
       netAmount: submission.netAmount ?? submission.amount,
-      status: submission.status,
-      fundingStatus: submission.fundingStatus,
+      status: locked ? "finalized" : submission.status,
       brokerApprovalRequired: submission.brokerApprovalRequired,
       brokerApprovalStatus: submission.brokerApprovalStatus,
       brokerReviewedAt: submission.brokerReviewedAt,
       brokerNotes: submission.brokerNotes,
       revisionNumber: submission.revisionNumber,
       lastModifiedByRole: submission.lastModifiedByRole,
-      lastModifiedByName: submission.lastModifiedByName,
+      lastModifiedByName: submission.lastModifiedByRole === "staff" ? "Trucking Pros Financial" : submission.lastModifiedByName,
       lastModifiedAt: submission.lastModifiedAt,
       submittedAt: submission.submittedAt,
-      isLocked: isSubmissionLocked(submission),
+      isLocked: locked,
       hasChanges: diffs.length > 0,
       documentCount: (docsBySub.get(submission.id) ?? []).length,
       documents: docsBySub.get(submission.id) ?? [],
@@ -605,7 +660,7 @@ export async function listBrokerTicketSubmissions(
       pendingCount: 0,
       approvedCount: 0,
       correctionCount: 0,
-      fundedCount: 0,
+      lockedCount: 0,
       totalPendingAmount: "0.00",
     },
   };
@@ -652,9 +707,10 @@ export async function getBrokerTicketSubmissionDetail(broker: BrokerActor, submi
       .orderBy(desc(submissionRevisions.revisionNumber), desc(submissionRevisions.id)),
   ]);
 
-  const currentSnapshot = extractSnapshot(submission);
-  const originalSnapshot = (submission.originalSnapshotJson as SubmissionFinancialSnapshot | null) ?? currentSnapshot;
+  const currentSnapshot = sanitizeSnapshotForBroker(extractSnapshot(submission));
+  const originalSnapshot = sanitizeSnapshotForBroker((submission.originalSnapshotJson as SubmissionFinancialSnapshot | null) ?? extractSnapshot(submission));
   const diffs = diffSubmissionSnapshots(originalSnapshot, currentSnapshot);
+  const locked = isSubmissionLocked(submission);
 
   return {
     id: submission.id,
@@ -679,18 +735,17 @@ export async function getBrokerTicketSubmissionDetail(broker: BrokerActor, submi
     fuelSurchargeFixed: submission.fuelSurchargeFixed,
     fuelSurchargeAmount: submission.fuelSurchargeAmount,
     netAmount: submission.netAmount ?? submission.amount,
-    status: submission.status,
-    fundingStatus: submission.fundingStatus,
+    status: locked ? "finalized" : submission.status,
     brokerApprovalRequired: submission.brokerApprovalRequired,
     brokerApprovalStatus: submission.brokerApprovalStatus,
     brokerReviewedAt: submission.brokerReviewedAt,
     brokerNotes: submission.brokerNotes,
     revisionNumber: submission.revisionNumber,
     lastModifiedByRole: submission.lastModifiedByRole,
-    lastModifiedByName: submission.lastModifiedByName,
+    lastModifiedByName: submission.lastModifiedByRole === "staff" ? "Trucking Pros Financial" : submission.lastModifiedByName,
     lastModifiedAt: submission.lastModifiedAt,
     submittedAt: submission.submittedAt,
-    isLocked: isSubmissionLocked(submission),
+    isLocked: locked,
     originalSnapshot,
     currentSnapshot,
     diffs,
@@ -699,7 +754,7 @@ export async function getBrokerTicketSubmissionDetail(broker: BrokerActor, submi
       viewUrl: `/api/broker/ticket-submissions/${submissionId}/documents/${d.id}/view`,
       downloadUrl: `/api/broker/ticket-submissions/${submissionId}/documents/${d.id}/download`,
     })),
-    revisions,
+    revisions: sanitizeBrokerRevisions(revisions),
   };
 }
 
@@ -721,6 +776,7 @@ export async function getBrokerTicketDocumentSignedUrl(
         eq(carrierSubmissionDocs.id, documentId),
         eq(carrierSubmissions.id, submissionId),
         eq(carrierSubmissions.brokerId, broker.brokerId),
+        sql`${carrierSubmissions.status} <> 'draft'`,
       ),
     )
     .limit(1);
@@ -889,7 +945,12 @@ export async function reviewBrokerTicketSubmission(
         lastModifiedAt: now,
         correctionReason: reason ?? existing.correctionReason,
       })
-      .where(eq(carrierSubmissions.id, submissionId))
+      .where(
+        and(
+          eq(carrierSubmissions.id, submissionId),
+          eq(carrierSubmissions.brokerId, broker.brokerId),
+        ),
+      )
       .returning();
 
     await tx.insert(submissionRevisions).values({
@@ -924,8 +985,9 @@ export async function reviewBrokerTicketSubmission(
       ),
       notifyCarrierPortalUser(
         txResult.updated.portalUserId,
+        txResult.updated.carrierId,
         submissionId,
-        "broker_approved",
+        `broker_approved/${submissionId}/${txResult.updated.revisionNumber}`,
         "Broker approved your ticket",
         `${broker.companyName} approved ticket ${label} for ${amountFmt}.${txResult.reason ? ` Note: ${txResult.reason}` : ""}`,
       ),
@@ -939,8 +1001,9 @@ export async function reviewBrokerTicketSubmission(
       ),
       notifyCarrierPortalUser(
         txResult.updated.portalUserId,
+        txResult.updated.carrierId,
         submissionId,
-        "correction_requested",
+        `broker_correction_requested/${submissionId}/${txResult.updated.revisionNumber}`,
         "Corrections requested by broker",
         `${broker.companyName} requested corrections on ticket ${label}: ${txResult.reason ?? ""}`,
       ),
@@ -954,8 +1017,9 @@ export async function reviewBrokerTicketSubmission(
       ),
       notifyCarrierPortalUser(
         txResult.updated.portalUserId,
+        txResult.updated.carrierId,
         submissionId,
-        "broker_rejected",
+        `broker_rejected/${submissionId}/${txResult.updated.revisionNumber}`,
         "Ticket rejected by broker",
         `${broker.companyName} rejected ticket ${label}: ${txResult.reason ?? ""}`,
       ),
@@ -1040,8 +1104,9 @@ export async function staffRequestSubmissionCorrections(
   const label = updated.invoiceNumber || updated.loadNumber || `#${submissionId}`;
   await notifyCarrierPortalUser(
     updated.portalUserId,
+    updated.carrierId,
     submissionId,
-    "correction_requested",
+    `staff_correction_requested/${submissionId}/${updated.revisionNumber}`,
     "TPF requested submission corrections",
     `Please review and update submission ${label}: ${reason}`,
   );
@@ -1124,8 +1189,9 @@ export async function lockSubmissionOnFunding(
   const label = updated.invoiceNumber || updated.loadNumber || `#${submissionId}`;
   await notifyCarrierPortalUser(
     updated.portalUserId,
+    updated.carrierId,
     submissionId,
-    "funded",
+    `staff_funded/${submissionId}/${updated.revisionNumber}`,
     "Invoice funded",
     `Submission ${label} ($${Number(updated.netAmount ?? updated.amount ?? 0).toFixed(2)}) has been funded.`,
   );

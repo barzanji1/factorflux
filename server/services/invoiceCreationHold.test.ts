@@ -81,8 +81,7 @@ test("agent-created hold notifies managers, audits, releases by doc readiness an
     } as unknown as Pick<typeof tx, "select">;
     const [carrier] = await tx.insert(clients).values({ name: `Hold fixture ${tag}`, status: "new_client" }).returning();
     await tx.update(documentRules).set({ active: false });
-    await tx.insert(documentRules).values({ documentType: "bill_of_lading", label: "Bill of Lading", required: true, active: true, requiredForStage: "start_review" })
-      .onConflictDoUpdate({ target: documentRules.documentType, set: { active: true, required: true, requiredForStage: "start_review" } });
+    await tx.insert(documentRules).values({ documentType: "bill_of_lading", label: "Bill of Lading", required: true, active: true, requiredForStage: "start_review" });
     const [held] = await tx.insert(invoices).values({
       invoiceNumber: `HOLD-${tag}`, clientId: carrier.id, loadId: null, amount: "100", lumper: null,
       submittedBy: ids[0], lumperTotal: "45.50",

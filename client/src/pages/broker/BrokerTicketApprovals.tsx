@@ -32,10 +32,10 @@ function fmtMoney(v: string | number | null | undefined) {
 }
 
 function statusPill(status: string, approvalStatus: string, isLocked: boolean) {
-  if (isLocked || status === "funded") {
+  if (isLocked || status === "funded" || status === "finalized") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
-        <Lock className="h-3 w-3" /> Funded
+        <Lock className="h-3 w-3" /> Finalized
       </span>
     );
   }
@@ -90,7 +90,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
       setActionError(null);
       setNotice(
         vars.action === "approve"
-          ? "Ticket approved and sent to FactorFlux Portal Submissions."
+          ? "Ticket approved and submitted to Trucking Pros Financial."
           : vars.action === "request_corrections"
             ? "Correction request sent to the carrier."
             : vars.action === "reject"
@@ -124,7 +124,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
     pendingCount: 0,
     approvedCount: 0,
     correctionCount: 0,
-    fundedCount: 0,
+    lockedCount: 0,
     totalPendingAmount: "0.00",
   };
   const items: any[] = data?.items ?? [];
@@ -172,7 +172,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
           <div className="bp-eyebrow">Carrier Ticket Review</div>
           <h1 className="bp-title">Ticket Approvals & Corrections</h1>
           <p className="bp-lede">
-            Review original carrier tickets side-by-side, verify hours, rates, fees, and surcharges, and approve directly to FactorFlux.
+            Review original carrier tickets side-by-side, verify hours, rates, fees, and surcharges, and approve directly to Trucking Pros Financial.
           </p>
         </div>
       </div>
@@ -187,7 +187,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
         <div className="rounded-xl border border-slate-700/80 bg-[#0d1c2e] p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Approved</div>
           <div className="mt-1 text-2xl font-bold text-sky-300">{summary.approvedCount}</div>
-          <div className="text-xs text-slate-300">Submitted to FactorFlux</div>
+          <div className="text-xs text-slate-300">Submitted to Trucking Pros Financial</div>
         </div>
         <div className="rounded-xl border border-slate-700/80 bg-[#0d1c2e] p-3.5">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Corrections Open</div>
@@ -195,9 +195,9 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
           <div className="text-xs text-slate-300">Returned to carriers</div>
         </div>
         <div className="rounded-xl border border-slate-700/80 bg-[#0d1c2e] p-3.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Funded & Locked</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-300">{summary.fundedCount}</div>
-          <div className="text-xs text-slate-300">Completed settlements</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Finalized & Locked</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-300">{summary.lockedCount ?? summary.fundedCount ?? 0}</div>
+          <div className="text-xs text-slate-300">Completed tickets</div>
         </div>
       </div>
 
@@ -209,7 +209,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
             { id: "pending", label: "Pending Approval" },
             { id: "approved", label: "Approved" },
             { id: "correction_requested", label: "Corrections" },
-            { id: "funded", label: "Funded" },
+            { id: "finalized", label: "Finalized" },
           ].map(tab => (
             <button
               key={tab.id}

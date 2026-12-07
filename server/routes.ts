@@ -11839,6 +11839,7 @@ RESPOND:
         return res.status(401).json({ message: "Sign in again to the customer portal." });
       const safeUser = {
         id: portalUser.id,
+        carrierId: portalUser.carrierId ?? null,
         email: portalUser.email,
         companyName: portalUser.companyName,
         status: portalUser.status,
@@ -11877,11 +11878,15 @@ RESPOND:
     if ((req.session as any)?.portalUser) {
       return requirePortalAuth(req, res, async () => {
         const submissionId = Number(req.params.id);
+        if (!Number.isInteger(submissionId) || submissionId <= 0 || !req.portalUser?.carrierId) {
+          return res.status(404).json({ message: "Submission not found" });
+        }
         const [submission] = await db.select({ id: carrierSubmissions.id })
           .from(carrierSubmissions)
           .where(and(
             eq(carrierSubmissions.id, submissionId),
             eq(carrierSubmissions.portalUserId, req.portalUser.id),
+            eq(carrierSubmissions.carrierId, req.portalUser.carrierId),
           )).limit(1);
         if (!submission) return res.status(404).json({ message: "Submission not found" });
         next();
@@ -12618,8 +12623,12 @@ RESPOND:
   // ── Portal Submissions ─────────────────────────────────────────────────────
   app.get("/api/portal/submissions", requirePortalAuth, async (req: any, res) => {
     try {
+      if (!req.portalUser?.carrierId) return res.json([]);
       const subs = await db.select().from(carrierSubmissions)
-        .where(eq(carrierSubmissions.portalUserId, req.portalUser.id))
+        .where(and(
+          eq(carrierSubmissions.portalUserId, req.portalUser.id),
+          eq(carrierSubmissions.carrierId, req.portalUser.carrierId),
+        ))
         .orderBy(desc(carrierSubmissions.submittedAt));
       const subIds = subs.map((s) => s.id);
       const docs = subIds.length
@@ -12633,7 +12642,10 @@ RESPOND:
             receipt: fundingReceipts,
           }).from(fundingReceipts)
             .innerJoin(invoices, eq(fundingReceipts.invoiceId, invoices.id))
-            .where(inArray(invoices.carrierInvoiceNumber, submissionInvoiceNumbers))
+            .where(and(
+              eq(invoices.clientId, req.portalUser.carrierId),
+              inArray(invoices.carrierInvoiceNumber, submissionInvoiceNumbers),
+            ))
             .orderBy(desc(fundingReceipts.version))
         : [];
       const result = subs.map((s) => ({
@@ -13005,8 +13017,15 @@ RESPOND:
   app.get("/api/portal/submissions/:id", requirePortalAuth, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id <= 0 || !req.portalUser?.carrierId) {
+        return res.status(404).json({ message: "Submission not found" });
+      }
       const [sub] = await db.select().from(carrierSubmissions)
-        .where(and(eq(carrierSubmissions.id, id), eq(carrierSubmissions.portalUserId, req.portalUser.id))).limit(1);
+        .where(and(
+          eq(carrierSubmissions.id, id),
+          eq(carrierSubmissions.portalUserId, req.portalUser.id),
+          eq(carrierSubmissions.carrierId, req.portalUser.carrierId),
+        )).limit(1);
       if (!sub) return res.status(404).json({ message: "Submission not found" });
       const docs = await db.select().from(carrierSubmissionDocs).where(eq(carrierSubmissionDocs.submissionId, id));
       res.json({ ...sub, isLocked: isSubmissionLocked(sub), documents: docs });
@@ -13119,12 +13138,14 @@ RESPOND:
 
   app.get("/api/portal/submissions/:id/receipts/:receiptNo/download", requirePortalAuth, async (req: any, res) => {
     try {
+      if (!req.portalUser?.carrierId) return res.status(404).json({ message: "Funding receipt not found" });
       const submissionId = z.coerce.number().int().positive().parse(req.params.id);
       const receiptNo = z.string().regex(/^FR-\d{4}-\d{6}$/).parse(req.params.receiptNo);
       const version = req.query.version === undefined ? undefined : z.coerce.number().int().positive().parse(req.query.version);
       const [submission] = await db.select().from(carrierSubmissions).where(and(
         eq(carrierSubmissions.id, submissionId),
         eq(carrierSubmissions.portalUserId, req.portalUser.id),
+        eq(carrierSubmissions.carrierId, req.portalUser.carrierId),
       )).limit(1);
       if (!submission?.invoiceNumber || !submission.carrierId) return res.status(404).json({ message: "Funding receipt not found" });
       const receipt = await getFundingReceipt(receiptNo, version);
@@ -13258,6 +13279,13 @@ RESPOND:
       const [existing] = await db.select().from(carrierSubmissions).where(eq(carrierSubmissions.id, id)).limit(1);
       if (!existing) return res.status(404).json({ message: "Submission not found" });
 
+      if (existing.status === "funded" || existing.fundingStatus === "funded" || existing.lockedAt) {
+        return res.status(409).json({
+          message: "Submission is already funded and locked. Duplicate funding or status modification is not permitted.",
+          isLocked: true,
+        });
+      }
+
       if (status && status !== existing.status && ["approved", "funded"].includes(status)) {
         if (existing.brokerApprovalRequired && existing.brokerApprovalStatus !== "approved") {
           return res.status(409).json({
@@ -13290,7 +13318,7 @@ RESPOND:
         }, req.user.id);
       if (!updated) return res.status(404).json({ message: "Submission not found" });
 
-      if (status === "funded" && existing.status !== "funded") {
+      if (status === "funded") {
         const staffName = [req.user?.firstName, req.user?.lastName].filter(Boolean).join(" ").trim() || req.user?.email || "TPF Staff";
         await lockSubmissionOnFunding(id, req.user.id, staffName, existing.fundingInvoiceId).catch(() => {});
       }

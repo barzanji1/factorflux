@@ -32,8 +32,7 @@ test("linked AI documents update missing list, auto-advance once, audit and noti
     // this regression's meaning and cannot be changed by the regression.
     await tx.update(documentRules).set({ active: false });
     for (const [documentType, label] of [["rate_confirmation", "Rate Confirmation"], ["bill_of_lading", "Bill of Lading"]]) {
-      await tx.insert(documentRules).values({ documentType, label, required: true, requiredForStage: "start_review", active: true })
-        .onConflictDoUpdate({ target: documentRules.documentType, set: { label, required: true, requiredForStage: "start_review", active: true } });
+      await tx.insert(documentRules).values({ documentType, label, required: true, requiredForStage: "start_review", active: true });
     }
     const [invoice] = await tx.insert(invoices).values({
       invoiceNumber: `DOC-FLOW-${suffix}`, clientId: carrier.id, loadId: null,
@@ -60,9 +59,7 @@ test("linked AI documents update missing list, auto-advance once, audit and noti
     assert.equal(complete.canApprove, true);
     await tx.insert(documentRules).values({
       documentType: "commercial_invoice", label: "Freight Invoice", required: true, requiredForStage: "approve", active: true,
-    }).onConflictDoUpdate({ target: documentRules.documentType, set: {
-      label: "Freight Invoice", required: true, requiredForStage: "approve", active: true,
-    } });
+    });
     assert.deepEqual((await getDocumentCompleteness(invoice.id, tx)).missingForApproval, ["Freight Invoice"]);
     assert.equal((await refreshInvoiceDocumentRequirements(invoice.id, executor)).advanced, false, "waits for every configured required type");
     await tx.insert(documents).values({ ...base, filename: `invoice-${suffix}.pdf`, aiDocumentType: "carrier_invoice" });

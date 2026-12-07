@@ -199,6 +199,16 @@ export default function PortalSubmissionsPage() {
     refetchInterval: 30000,
     enabled: canUsePortal,
   });
+  const { data: detailRevisions = [] } = useQuery<any[]>({
+    queryKey: ["/api/carrier-portal/submissions", detail?.id, "revisions"],
+    queryFn: async () => {
+      if (!detail?.id) return [];
+      const res = await fetch(`/api/carrier-portal/submissions/${detail.id}/revisions`, { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!detail?.id,
+  });
   const unreviewedCount = unreviewedCountData?.count ?? submissions.filter((item) => !item.reviewedAt).length;
   const {
     data: portalUsers = [],
@@ -840,6 +850,34 @@ export default function PortalSubmissionsPage() {
                       </table>
                     </div>
                   )}
+                </NeuCard>
+              )}
+
+              {detailRevisions.length > 0 && (
+                <NeuCard className="space-y-2 p-4" data-testid="submission-revision-history">
+                  <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#888]">
+                    Revision History ({detailRevisions.length})
+                  </p>
+                  <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                    {detailRevisions.map((rev: any) => (
+                      <div key={rev.id} className="rounded-lg border border-slate-200/80 bg-white/90 px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800">
+                            Rev {rev.revisionNumber} · {String(rev.action || "").replaceAll("_", " ")}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {rev.actorName} ({rev.actorRole}) · {rev.createdAt ? new Date(rev.createdAt).toLocaleString() : ""}
+                          </span>
+                        </div>
+                        {rev.reason && <p className="mt-1 text-slate-700">{rev.reason}</p>}
+                        {rev.revisedTotals?.netAmount && (
+                          <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                            Net: ${Number(rev.revisedTotals.netAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </NeuCard>
               )}
 

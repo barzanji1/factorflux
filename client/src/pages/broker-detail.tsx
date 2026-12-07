@@ -253,6 +253,18 @@ export default function BrokerDetail() {
     },
     onError: () => toast({ title: "Failed to update status", variant: "destructive" }),
   });
+  const ticketApprovalMutation = useMutation({
+    mutationFn: (requirePortalTicketApproval: boolean) =>
+      apiRequest("PATCH", `/api/brokers/${brokerId}`, { requirePortalTicketApproval }),
+    onSuccess: (_, nextVal) => {
+      toast({
+        title: nextVal ? "Broker ticket approval required" : "Broker ticket approval set to optional",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/brokers", brokerId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/brokers"] });
+    },
+    onError: () => toast({ title: "Failed to update broker ticket approval setting", variant: "destructive" }),
+  });
   const branchPayload = () => ({
     branchName: branchForm.branchName.trim(),
     address: branchForm.address.trim() || null,
@@ -439,7 +451,7 @@ export default function BrokerDetail() {
                         { title: "Location", rows: [["Address", broker.address], ["City", broker.city], ["State / ZIP", [broker.state, broker.zipCode].filter(Boolean).join(" ")]] },
                         { title: "Broker credentials", rows: [["MC number", broker.mcNumber], ["DOT number", broker.dotNumber], ["Payment terms", terms]] },
                         { title: "Credit exposure", rows: [["Credit limit", formatMoney(broker.creditLimit)], ["Current volume", formatMoney(exposure)], ["Open invoices", openCount]] },
-                        { title: "Record", rows: [["Status", broker.status], ["Created", formatDate(broker.createdAt)], ["Updated", formatDate(broker.updatedAt)]] },
+                        { title: "Record", rows: [["Status", broker.status], ["Portal ticket approval", broker.requirePortalTicketApproval ? "Required before funding" : "Optional (direct to staff)"], ["Created", formatDate(broker.createdAt)], ["Updated", formatDate(broker.updatedAt)]] },
                       ].map(section => (
                         <NeuCard key={section.title} className="p-4">
                           <h3 className="mb-3 text-xs font-bold uppercase tracking-[0.14em] text-[#758587]">{section.title}</h3>
@@ -451,6 +463,24 @@ export default function BrokerDetail() {
                               </div>
                             ))}
                           </dl>
+                          {section.title === "Record" && isAdmin && (
+                            <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#c9c9c9] pt-3">
+                              <span className="text-xs text-[#526164]">Require broker approval on carrier tickets</span>
+                              <NeuButton
+                                data-testid="toggle-broker-ticket-approval"
+                                variant={broker.requirePortalTicketApproval ? "accent" : undefined}
+                                disabled={ticketApprovalMutation.isPending}
+                                onClick={() => ticketApprovalMutation.mutate(!broker.requirePortalTicketApproval)}
+                                className="min-h-8 px-3 py-1 text-xs"
+                              >
+                                {ticketApprovalMutation.isPending
+                                  ? "Saving…"
+                                  : broker.requirePortalTicketApproval
+                                    ? "Enabled (Disable)"
+                                    : "Disabled (Enable)"}
+                              </NeuButton>
+                            </div>
+                          )}
                         </NeuCard>
                       ))}
                       <NeuCard className="p-4">

@@ -138,6 +138,44 @@ export default function PortalSubmit() {
     const timer = window.setTimeout(() => setBrokerQuery(brokerSearch.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [brokerSearch]);
+
+  useEffect(() => {
+    if (billingMethod === "flat_rate") {
+      setBillingError(null);
+      return;
+    }
+    try {
+      if (billingMethod === "hourly") {
+        if (!hoursWorked || !hourlyRate) return;
+        const calc = calculatePortalBilling({
+          billingMethod: "hourly",
+          hoursWorked,
+          hourlyRate,
+          brokerFeePercent,
+          brokerFeeFixed,
+          fuelSurchargePercent,
+          fuelSurchargeFixed,
+        });
+        form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+        setBillingError(null);
+      } else {
+        if (!quantity || !unitRate) return;
+        const calc = calculatePortalBilling({
+          billingMethod,
+          quantity,
+          unitRate,
+          brokerFeePercent,
+          brokerFeeFixed,
+          fuelSurchargePercent,
+          fuelSurchargeFixed,
+        });
+        form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+        setBillingError(null);
+      }
+    } catch (err: any) {
+      setBillingError(err?.message || "Invalid billing calculation values");
+    }
+  }, [billingMethod, hoursWorked, hourlyRate, quantity, unitRate, brokerFeePercent, brokerFeeFixed, fuelSurchargePercent, fuelSurchargeFixed, form]);
   useEffect(() => {
     if (branches.length === 1) form.setValue("branchId", branches[0].id, { shouldValidate: true });
   }, [branches, form]);
