@@ -78,33 +78,134 @@ export async function deliverClientPush(send: PushSend = firebaseSend, onlyUserI
   }
   return true;
 }
+const TRANSIENT_BASE_BACKOFF_MS = 5_000;
+const MAX_BACKOFF_MS = 300_000;
+const SCHEMA_DRIFT_BACKOFF_MS = 300_000;
+const ERROR_LOG_INTERVAL_MS = 300_000;
+const SCHEMA_DRIFT_CODES = new Set(["42703", "42P01"]);
+
+export function computeWorkerBackoffMs(error: unknown, consecutiveFailures: number): number {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === "string" && SCHEMA_DRIFT_CODES.has(code)) {
+    return SCHEMA_DRIFT_BACKOFF_MS;
+  }
+  const exponent = Math.max(0, Math.min(10, consecutiveFailures - 1));
+  return Math.min(MAX_BACKOFF_MS, TRANSIENT_BASE_BACKOFF_MS * (2 ** exponent));
+}
+
+export interface ClientPushWorkerDeps {
+  now: () => number;
+  isProduction: () => boolean;
+  isUnifiedEnabled: () => boolean;
+  runUnified: () => Promise<boolean>;
+  runLegacyPush: () => Promise<boolean>;
+  runRegistrationCleanup: () => Promise<void>;
+  runUploadCleanup: () => Promise<void>;
+  logError: (message: string) => void;
+}
+
+interface TaskState {
+  nextRunAt: number;
+  consecutiveFailures: number;
+  lastErrorLogAt: number;
+}
+
+export function createClientPushWorkerTick(overrides: Partial<ClientPushWorkerDeps> = {}) {
+  const deps: ClientPushWorkerDeps = {
+    now: () => Date.now(),
+    isProduction: () => process.env.NODE_ENV === "production",
+    isUnifiedEnabled: () => notificationRuntime().enabled,
+    runUnified: async () => {
+      await projectBusinessNotifications();
+      await projectExistingInboxes();
+      return deliverUnifiedPush();
+    },
+    runLegacyPush: () => deliverClientPush(),
+    runRegistrationCleanup: async () => {
+      await pool.query(`DELETE FROM client_registration_attempts WHERE id IN
+        (SELECT id FROM client_registration_attempts WHERE attempted_at<now()-interval '2 days' LIMIT 1000)`);
+    },
+    runUploadCleanup: async () => {
+      await cleanupExpiredClientUpload();
+    },
+    logError: (message: string) => console.error(message),
+    ...overrides,
+  };
+
+  let busy = false;
+  const tasks: Record<"unified" | "legacyPush" | "registrationCleanup" | "uploadCleanup", TaskState> = {
+    unified: { nextRunAt: 0, consecutiveFailures: 0, lastErrorLogAt: 0 },
+    legacyPush: { nextRunAt: 0, consecutiveFailures: 0, lastErrorLogAt: 0 },
+    registrationCleanup: { nextRunAt: 0, consecutiveFailures: 0, lastErrorLogAt: 0 },
+    uploadCleanup: { nextRunAt: 0, consecutiveFailures: 0, lastErrorLogAt: 0 },
+  };
+
+  const runIsolated = async (
+    name: keyof typeof tasks,
+    work: () => Promise<number>,
+  ) => {
+    const state = tasks[name];
+    const now = deps.now();
+    if (now < state.nextRunAt) return;
+    try {
+      const nextDelayMs = await work();
+      state.consecutiveFailures = 0;
+      state.nextRunAt = deps.now() + nextDelayMs;
+    } catch (error: any) {
+      state.consecutiveFailures += 1;
+      const backoffMs = computeWorkerBackoffMs(error, state.consecutiveFailures);
+      const errNow = deps.now();
+      state.nextRunAt = errNow + backoffMs;
+      if (state.lastErrorLogAt === 0 || errNow - state.lastErrorLogAt >= ERROR_LOG_INTERVAL_MS) {
+        const code = typeof error?.code === "string" ? error.code : "UNKNOWN";
+        deps.logError(
+          `[clientApi] Background task "${name}" paused for ${Math.round(backoffMs / 1000)}s (code=${code}, failures=${state.consecutiveFailures}); verify configuration and migration.`,
+        );
+        state.lastErrorLogAt = errNow;
+      }
+    }
+  };
+
+  return {
+    tick: async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (deps.isUnifiedEnabled()) {
+          await runIsolated("unified", async () => ((await deps.runUnified()) ? 0 : 5_000));
+        }
+        // Preview must never send notifications to real registered devices.
+        if (deps.isProduction()) {
+          await runIsolated("legacyPush", async () => ((await deps.runLegacyPush()) ? 0 : 5_000));
+        }
+        await runIsolated("registrationCleanup", async () => {
+          await deps.runRegistrationCleanup();
+          return 3_600_000;
+        });
+        await runIsolated("uploadCleanup", async () => {
+          await deps.runUploadCleanup();
+          return 60_000;
+        });
+      } finally {
+        busy = false;
+      }
+    },
+    getState: () => ({
+      unified: { ...tasks.unified },
+      legacyPush: { ...tasks.legacyPush },
+      registrationCleanup: { ...tasks.registrationCleanup },
+      uploadCleanup: { ...tasks.uploadCleanup },
+    }),
+  };
+}
+
 let started = false;
 export function startClientPushWorker() {
-  if (started) return; started = true;
-  let busy = false, lastError = 0, cleanupAt = 0, uploadsCleanupAt = 0, nextPollAt = 0, unifiedPollAt = 0;
-  const timer = setInterval(async () => {
-    if (busy) return; busy = true;
-    try {
-      if (notificationRuntime().enabled && Date.now() >= unifiedPollAt) {
-        await projectBusinessNotifications();
-        await projectExistingInboxes();
-        const delivered = await deliverUnifiedPush();
-        unifiedPollAt = Date.now() + (delivered ? 0 : 5000);
-      }
-      // Preview must never send notifications to real registered devices.
-      if (process.env.NODE_ENV === "production" && Date.now() >= nextPollAt) {
-        const delivered = await deliverClientPush();
-        nextPollAt = Date.now() + (delivered ? 0 : 5000);
-      }
-      if (Date.now() > cleanupAt) {
-        await pool.query(`DELETE FROM client_registration_attempts WHERE id IN
-          (SELECT id FROM client_registration_attempts WHERE attempted_at<now()-interval '2 days' LIMIT 1000)`);
-        cleanupAt = Date.now() + 3600000;
-      }
-      if (Date.now() >= uploadsCleanupAt) { await cleanupExpiredClientUpload(); uploadsCleanupAt = Date.now() + 60000; }
-    } catch {
-      if (Date.now() - lastError > 60000) { console.error("[clientApi] Push delivery unavailable; verify configuration and migration."); lastError = Date.now(); }
-    } finally { busy = false; }
+  if (started) return;
+  started = true;
+  const worker = createClientPushWorkerTick();
+  const timer = setInterval(() => {
+    void worker.tick();
   }, 1000);
   timer.unref();
 }
