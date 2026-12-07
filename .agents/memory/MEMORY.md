@@ -26,6 +26,7 @@
 - [API authorization coverage](api-authorization-coverage.md) — inventory every concrete API prefix; alternate aliases and signed provider callbacks must not fall through generic auth.
 - [Direct-message identity](direct-message-identity.md) — canonical DM keys must encode participant IDs unambiguously; delimiter joins can collide and expose private threads.
 - [Controlled Radix sliders](controlled-radix-sliders.md) — controlled sliders need local draft state during drag; committing against unchanged query data can make them nonfunctional.
+- [Shared component CSS](shared-component-css-boundary.md) — load component styles at the staff entry; direct CSS imports break Node server-rendered component tests.
 - [Development diagnostics](dev-overlay-verification.md) — distinguish overlay blockers from app errors; forwarded browser warnings must not terminate the Express server.
 - [Invoice paperwork integrity](invoice-paperwork-integrity.md) — commit invoice rows atomically and durably retry failed S3 compensation; never leave partial paperwork.
 - [Invoice timeline source](invoice-timeline-source.md) — event_ledger is the sole invoice timeline source; format audit payloads server-side and never merge activity/history rows.

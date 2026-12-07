@@ -196,7 +196,7 @@ export const NeuTabList = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     <div
       ref={ref}
       role="tablist"
-      className={cn("ff-institutional-neu-tablist flex flex-wrap gap-2 rounded-2xl bg-[#e0e0e0] p-2", neuTokenClasses.flat, className)}
+      className={cn("ff-institutional-neu-tablist flex w-fit max-w-full flex-nowrap gap-2 overflow-x-auto rounded-2xl p-2", neuTokenClasses.flat, className)}
       data-ff-control="tablist"
       {...props}
     />
@@ -240,13 +240,11 @@ export const NeuTab = forwardRef<HTMLButtonElement, NeuTabProps>(
         aria-controls={`${baseId}-panel-${value}`}
         tabIndex={selected ? 0 : -1}
         className={cn(
-          "ff-institutional-neu-tab min-h-10 rounded-xl px-4 py-2 text-sm font-semibold transition-[transform,box-shadow,color] duration-150 focus-visible:!outline-none focus-visible:!ring-2 focus-visible:!ring-[#27aab8]",
-          selected
-            ? cn("bg-[#e0e0e0] text-[#27aab8]", neuTokenClasses.concave)
-            : cn("bg-[#e0e0e0] text-[#333333] hover:text-[#27aab8]", neuTokenClasses.button),
+          "ff-institutional-neu-tab inline-flex h-10 min-h-10 w-fit flex-none items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[transform,box-shadow,color,background-color,border-color] duration-125 focus-visible:outline-none",
           className,
         )}
         data-ff-control="tab"
+        data-ff-selected={selected || undefined}
         onClick={(event) => {
           onClick?.(event);
           if (!event.defaultPrevented) setSelectedValue(value);

@@ -7,6 +7,7 @@ import { NavigationCoordinator, useSeamlessLocation, useSeamlessSearch } from "@
 import "@/styles/navigation-transitions.css";
 import "@/styles/ff-financial-dashboard.css";
 import "@/styles/ff-backoffice-controls.css";
+import "@/styles/neu/tabs.css";
 import { CustomerBrandHead } from "@/components/brand/customer-brand-head";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";

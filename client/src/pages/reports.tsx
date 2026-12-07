@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, subMonths } from "date-fns";
 import { StaffName } from "@/components/staff/AgentPresence";
@@ -8,11 +8,10 @@ import { apiRequest } from "@/lib/queryClient";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   RecoveryPageFrame, RecoveryCard as Card, RecoveryButton as Button, RecoveryInput as Input, RecoveryBadge,
-  RecoveryTabs as NeuTabs, RecoveryTabList as NeuTabList, RecoveryTab as NeuTab,
   RecoveryStatCard, RecoveryTable, RecoveryDialogContent as DialogContent,
 } from "@/components/recovery/recovery-controls";
 import "@/components/recovery/recovery-neu.css";
-import { NeuTextarea as Textarea } from "@/styles/neu";
+import { NeuTab as NeuTab, NeuTabList as NeuTabList, NeuTabs as NeuTabs, NeuTextarea as Textarea } from "@/styles/neu";
 import { cn } from "@/lib/utils";
 import {
   BarChart3,
@@ -38,7 +37,7 @@ import { AgingPdfDownload } from "@/components/reports/aging-pdf-download";
 import ChargebackReport from "@/components/reports/chargeback-report";
 import AgingReport from "@/components/reports/aging-report";
 import { CustomizeColumns, useReportColumns, type ReportColumn, type SavedTemplate } from "@/components/reports/report-customization";
-import { useSearch } from "wouter";
+import { useLocation, useSearch } from "wouter";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1093,11 +1092,20 @@ function GlobalReportsTab() {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function Reports() {
+  const [location, setLocation] = useLocation();
   const routeSearch = useSearch();
   const requestedTab = new URLSearchParams(routeSearch).get("tab");
   const validTab = TABS.find(tab => tab.id === requestedTab)?.id;
-  const [activeTab, setActiveTab] = useState<TabId>(validTab ?? "global");
-  useEffect(() => { setActiveTab(validTab ?? "global"); }, [validTab]);
+  const activeTab: TabId = validTab ?? "global";
+  const navigateToTab = (value: string) => {
+    const nextTab = TABS.find(tab => tab.id === value)?.id;
+    if (!nextTab || nextTab === activeTab) return;
+    const params = new URLSearchParams(routeSearch);
+    if (nextTab === "global") params.delete("tab");
+    else params.set("tab", nextTab);
+    const query = params.toString();
+    setLocation(`${location}${query ? `?${query}` : ""}`);
+  };
 
   return (
     <RecoveryPageFrame title="Reports" subtitle="Financial reporting and analytics" group="Recovery" className="ff-reports-page">
@@ -1115,7 +1123,7 @@ export default function Reports() {
 
             <PageInsights entity="reports" section={activeTab} title={`${TABS.find(tab => tab.id === activeTab)?.label ?? "Global"} report summary`} />
 
-            <NeuTabs value={activeTab} onValueChange={value => setActiveTab(value as TabId)}>
+            <NeuTabs value={activeTab} onValueChange={navigateToTab}>
               <NeuTabList>
                 {TABS.map(tab => {
                   const Icon = tab.icon;
