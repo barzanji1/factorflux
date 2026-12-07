@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, type KeyboardEvent, type Ref } from "react";
+import { memo, useState, useRef, useEffect, useLayoutEffect, type KeyboardEvent, type Ref } from "react";
 import { AdminPageShell, Card, Button, AlertDialogContent, useAdminToast } from "@/components/admin-neu/adapters";
 import "@/components/admin-neu/admin-neu-page.css";
 import { useMutation } from "@tanstack/react-query";
@@ -20,18 +20,25 @@ import {
   AlertCircle,
   Check,
   CircleDot,
+  ChevronDown,
+  ClipboardList,
   FileText,
   Landmark,
   Loader2,
   RotateCcw,
+  Shield,
   Send,
   Smile,
+  TrendingUp,
   Truck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { FactorFluxLogo } from "@/components/brand/factorflux-logo";
+import { EarlDiamond } from "@/components/brand/earl-diamond";
+import { archiveEarlMessages, earlResponseBlocks } from "@/lib/earl-response-blocks";
 import { NeuBadge, NeuCard } from "@/styles/neu/components";
+import "./earl-arctic.css";
 
 type Activity = {
   tool: string;
@@ -74,11 +81,10 @@ type AssistantEnvelope = {
 };
 
 const STARTERS = [
-  "Hi, I'm Earl. How can I help you with FactorFlux today?",
-  "How do I factor an invoice?",
-  "How do I put an invoice on hold?",
-  "How do I approve a carrier in the portal?",
-  "How do I match a payment in Lockbox?",
+  { title: "Portfolio intelligence", description: "Review current exposure and aging.", prompt: "Show current dashboard statistics and the aging report for invoices at least 30 days past due.", icon: TrendingUp },
+  { title: "Funding readiness", description: "Inspect invoices awaiting approval.", prompt: "Show the current funding queue and summarize the statuses of invoices pending approval.", icon: Landmark },
+  { title: "Risk assessment", description: "Check a named carrier or invoice.", prompt: "I want to review a specific carrier or invoice for risk. Ask me for the identifier you need, then explain only what the available record supports.", icon: Shield },
+  { title: "Operational priorities", description: "Find the work currently needing attention.", prompt: "Show current dashboard statistics and the funding queue so I can review operational priorities.", icon: ClipboardList },
 ];
 
 function ActivityList({ activities }: { activities: Activity[] }) {
@@ -171,7 +177,13 @@ function MessageBubble({
           ? "ff-earl-message-user whitespace-pre-wrap rounded-br-sm"
           : "ff-earl-message-assistant rounded-bl-sm",
       )}>
-        <div className="whitespace-pre-wrap">{msg.content}</div>
+        {isUser ? <div className="whitespace-pre-wrap">{msg.content}</div> :
+          <div className="ff-earl-prose">{earlResponseBlocks(msg.content).map((block, index) => block.type === "table" ?
+            <div key={index} className="ff-earl-table-scroll" role="region" aria-label="Response financial table" tabIndex={0}>
+              <table><thead><tr>{block.headers.map((heading, cell) => <th key={cell} scope="col">{heading}</th>)}</tr></thead>
+                <tbody>{block.rows.map((row, item) => <tr key={item}>{row.map((value, cell) => <td key={cell}>{value}</td>)}</tr>)}</tbody>
+              </table>
+            </div> : <div key={index} className="whitespace-pre-wrap">{block.content}</div>)}</div>}
         {!isUser && msg.activities && <ActivityList activities={msg.activities} />}
         {!isUser && msg.cards?.map((card, index) => (
           <StructuredCard
@@ -199,19 +211,37 @@ function MessageBubble({
   );
 }
 
-export default function AIAssistant() {
+const WorkspaceMessageBubble = memo(MessageBubble);
+
+function EarlWorkspace() {
   const { toast } = useAdminToast();
   const [, setLocation] = useLocation();
   const routeSearch = useSearch();
   const { permissions, user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
+  const [visitHistory, setVisitHistory] = useState<Array<{ id: number; label: string; messages: Message[]; draft: string }>>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [activeConversation, setActiveConversation] = useState(0);
+  const historySequence = useRef(0);
+  const identityRef = useRef<string | number | undefined>(user?.id);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const messageThreadRef = useRef<HTMLDivElement>(null);
   const latestStructuredCardRef = useRef<HTMLDivElement>(null);
   const latestAssistantMessageRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (identityRef.current === user?.id) return;
+    identityRef.current = user?.id;
+    setMessages([]);
+    setInput("");
+    setVisitHistory([]);
+    setActiveConversation(0);
+    setConfirmation(null);
+    historySequence.current = 0;
+  }, [user?.id]);
 
   useEffect(() => {
     const draft = new URLSearchParams(routeSearch).get("draft");
@@ -302,6 +332,7 @@ export default function AIAssistant() {
   function send(text?: string) {
     const content = (text ?? input).trim();
     if (!content || chatMutation.isPending || confirmMutation.isPending) return;
+    if (!activeConversation) setActiveConversation(++historySequence.current);
     const updated: Message[] = [...messages, { role: "user", content, timestamp: new Date().toISOString() }];
     setMessages(updated);
     setInput("");
@@ -318,8 +349,35 @@ export default function AIAssistant() {
 
   function reset() {
     if (chatMutation.isPending || confirmMutation.isPending) return;
+    const currentId = activeConversation || ++historySequence.current;
+    if (messages.length || input.trim()) setVisitHistory((current) => [
+      ...current.filter((item) => item.id !== currentId),
+      { id: currentId, label: messages.find((item) => item.role === "user")?.content.slice(0, 42) || "Draft conversation", messages: archiveEarlMessages(messages), draft: input },
+    ]);
     setMessages([]);
     setInput("");
+    setActiveConversation(0);
+  }
+
+  function openVisitConversation(id: number) {
+    if (isBusy || id === activeConversation) return;
+    const currentId = activeConversation || ((messages.length || input.trim()) ? ++historySequence.current : 0);
+    setVisitHistory((current) => {
+      const next = current.filter((item) => item.id !== currentId);
+      if (currentId && (messages.length || input.trim())) next.push({
+        id: currentId,
+        label: messages.find((item) => item.role === "user")?.content.slice(0, 42) || "Draft conversation",
+        messages: archiveEarlMessages(messages),
+        draft: input,
+      });
+      return next;
+    });
+    const target = visitHistory.find((item) => item.id === id);
+    if (!target) return;
+    setMessages(target.messages.map((item) => ({ ...item, confirmation: null })));
+    setInput(target.draft);
+    setActiveConversation(id);
+    setConfirmation(null);
   }
 
   const isEmpty = messages.length === 0;
@@ -327,51 +385,68 @@ export default function AIAssistant() {
   const userInitials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase() || "U";
 
   return (
-    <div className="ff-earl-page flex h-[100dvh] overflow-hidden bg-[#d4d0c8]">
+    <div id="ff-arctic-intelligence" className="ff-earl-page ff-arctic-intelligence flex h-full min-h-0 overflow-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Earl" />
         <AdminPageShell className="flex min-h-0 flex-1 overflow-hidden !p-0">
-        <Card className="ff-earl-chat m-4 flex min-h-0 flex-1 flex-col overflow-hidden md:m-6">
-          <div className="ff-earl-header flex flex-shrink-0 items-center justify-between border-b border-border px-6 py-4">
+        <Card className="ff-earl-chat m-3 flex min-h-0 flex-1 flex-col overflow-hidden md:m-5">
+          <div className="ff-earl-header flex flex-shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
             <div className="flex items-center gap-3">
               <div className="ff-earl-assistant-avatar flex h-10 w-10 items-center justify-center rounded-full">
                 <FactorFluxLogo showWordmark={false} markClassName="h-7 w-7" />
               </div>
               <div>
-                <h1 className="text-xl font-bold tracking-tight">Earl</h1>
-                <p className="text-xs text-muted-foreground">AI Assistant powered by Claude</p>
+                <h1 className="text-lg font-bold tracking-tight">Arctic Intelligence</h1>
+                <p className="text-xs text-muted-foreground">Earl · Claude-powered operations assistant</p>
               </div>
             </div>
-            {!isEmpty && (
-              <Button variant="outline" size="sm" onClick={reset} disabled={isBusy} className="gap-2 text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setHistoryOpen((open) => !open)} aria-label="Conversation history for this visit" aria-expanded={historyOpen} className="ff-earl-history-toggle gap-1.5">
+                <span className="ff-earl-history-label">Visit history</span><ChevronDown className={cn("h-3.5 w-3.5 transition-transform", historyOpen && "rotate-180")} />
+              </Button>
+              <Button variant="outline" size="sm" onClick={reset} disabled={isBusy} className="gap-2">
                 <RotateCcw className="h-4 w-4" /> New conversation
               </Button>
-            )}
+            </div>
           </div>
 
-          <div ref={messageThreadRef} className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-6 py-6">
+          <div className="ff-earl-workspace relative flex min-h-0 flex-1">
+          {historyOpen && <aside className="ff-earl-history px-4 py-4" aria-label="Conversation history for this visit">
+            <div className="flex items-center justify-between gap-2">
+              <div><p className="text-[10px] font-bold uppercase tracking-[.16em]">This visit only</p><p className="text-[11px]">Conversation history stays in memory and clears when you leave or change account.</p></div>
+              {visitHistory.length > 0 && <span className="ff-earl-history-count">{visitHistory.length}</span>}
+            </div>
+            {visitHistory.length === 0 && <p className="mt-5 text-xs">Previous conversations appear here when you start a new one.</p>}
+            {visitHistory.length > 0 && <div className="mt-4 flex flex-col gap-2">
+              {visitHistory.map((item) => <button key={item.id} type="button" onClick={() => openVisitConversation(item.id)} disabled={isBusy || item.id === activeConversation} className={cn("ff-earl-history-item", item.id === activeConversation && "is-active")}>{item.label}</button>)}
+            </div>}
+          </aside>}
+          <div ref={messageThreadRef} className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
             {isEmpty ? (
-              <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-8 text-center">
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center gap-6 text-center">
                 <div className="flex flex-col items-center gap-3">
-                  <div className="ff-earl-assistant-avatar flex h-16 w-16 items-center justify-center rounded-full">
-                    <FactorFluxLogo showWordmark={false} markClassName="h-10 w-10" />
+                  <div className="ff-earl-identity flex h-20 w-20 items-center justify-center">
+                    <EarlDiamond className="h-16 w-16" />
                   </div>
                   <div>
-                    <h2 className="text-lg font-semibold">Hi, I'm Earl!</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">I know FactorFlux inside and out — ask me anything about workflows, features, or troubleshooting.</p>
+                    <p className="ff-earl-kicker">FactorFlux intelligence</p>
+                    <h2 className="text-xl font-semibold">Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}, {user?.firstName || "there"}.</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">What would you like to accomplish today?</p>
                   </div>
                 </div>
                 <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-                  {STARTERS.map((q) => (
-                    <Button key={q} onClick={() => send(q)} disabled={isBusy} className="ff-earl-starter !min-h-12 w-full justify-start rounded-xl px-4 py-3 text-left text-sm transition-colors">{q}</Button>
+                  {STARTERS.map(({ title, description, prompt, icon: Icon }) => (
+                    <Button key={title} onClick={() => send(prompt)} disabled={isBusy} className="ff-earl-starter w-full justify-start gap-3 px-4 py-4 text-left">
+                      <Icon className="h-5 w-5 shrink-0" /><span><strong className="block text-sm font-semibold">{title}</strong><span className="mt-1 block text-xs font-normal opacity-75">{description}</span></span>
+                    </Button>
                   ))}
                 </div>
               </div>
             ) : (
               <div className="mx-auto max-w-2xl">
                 {messages.map((msg, i) => (
-                  <MessageBubble
+                  <WorkspaceMessageBubble
                     key={i}
                     msg={msg}
                     userInitials={userInitials}
@@ -386,12 +461,7 @@ export default function AIAssistant() {
                       <FactorFluxLogo showWordmark={false} markClassName="h-6 w-6" />
                     </div>
                     <div className="ff-earl-message ff-earl-message-assistant rounded-xl rounded-bl-sm px-4 py-3">
-                      <div className="flex items-center gap-1" aria-label="Earl is thinking">
-                        <span className="ff-earl-typing-dot" style={{ animationDelay: "0ms" }} />
-                        <span className="ff-earl-typing-dot" style={{ animationDelay: "150ms" }} />
-                        <span className="ff-earl-typing-dot" style={{ animationDelay: "300ms" }} />
-                        <span className="ml-2 text-xs text-slate-500">Earl is thinking...</span>
-                      </div>
+                      <div role="status" className="text-xs">Processing your request</div>
                     </div>
                   </div>
                 )}
@@ -399,9 +469,10 @@ export default function AIAssistant() {
             )}
           </div>
 
-          <div className="flex-shrink-0 border-t border-border bg-[#d4d0c8] px-6 py-4">
+          </div>
+          <div className="flex-shrink-0 border-t border-border px-4 py-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4">
             <div className="mx-auto flex max-w-2xl items-end gap-2">
-              <Textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} placeholder="Ask anything about FactorFlux… (Enter to send, Shift+Enter for new line)" className="ff-earl-input min-h-[44px] max-h-[160px] resize-none text-sm" rows={1} disabled={isBusy} />
+              <Textarea ref={textareaRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} aria-label="Message Earl" placeholder="Ask Earl about your operations…" className="ff-earl-input min-h-[52px] max-h-[160px] resize-none text-sm" rows={2} disabled={isBusy} />
               <div className="relative">
                 <Button
                   type="button"
@@ -438,14 +509,14 @@ export default function AIAssistant() {
                 <Send className="h-4 w-4" />
               </Button>
             </div>
-            <p className="mx-auto mt-2 max-w-2xl text-center text-[11px] text-muted-foreground">AI responses are for guidance only. Always verify critical information.</p>
+            <p className="mx-auto mt-2 max-w-2xl text-center text-[11px] text-muted-foreground">AI responses are guidance. Verify critical information before acting.</p>
           </div>
         </Card>
         </AdminPageShell>
       </div>
 
       <AlertDialog open={Boolean(confirmation)} onOpenChange={(open) => !open && !confirmMutation.isPending && setConfirmation(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent id="ff-earl-confirmation" className="ff-earl-confirmation">
           <AlertDialogHeader>
             <AlertDialogTitle>{confirmation?.title ?? "Confirm action"}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -470,4 +541,9 @@ export default function AIAssistant() {
       </AlertDialog>
     </div>
   );
+}
+
+export default function AIAssistant() {
+  const { user } = useAuth();
+  return <EarlWorkspace key={user?.id ?? "signed-out"} />;
 }

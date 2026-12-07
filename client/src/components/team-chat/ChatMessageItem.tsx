@@ -48,7 +48,7 @@ async function getAllReplies(channelId: string | number, messageId: string | num
 
 export function ChatMessageItem({
   message, currentUserId, currentUserRole, onChanged, compact = false, allowReply = true,
-  initiallyExpanded = false, highlightedMessageId, active = true,
+  initiallyExpanded = false, highlightedMessageId, active = true, grouped = false,
 }: {
   message: ChatMessage;
   currentUserId?: string | number;
@@ -59,6 +59,7 @@ export function ChatMessageItem({
   initiallyExpanded?: boolean;
   highlightedMessageId?: string | null;
   active?: boolean;
+  grouped?: boolean;
 }) {
   const isAuthor = String(message.senderId) === String(currentUserId);
   const canManage = ["manager", "admin"].includes((currentUserRole || "").toLowerCase());
@@ -204,6 +205,7 @@ export function ChatMessageItem({
     <article
       id={`chat-message-${message.id}`}
       data-testid={compact ? "chat-thread-reply" : "chat-root-message"}
+      data-message-grouped={grouped || undefined}
       className={cn(
         "group mb-2 min-w-0",
         !compact && "flex gap-1.5",
@@ -212,7 +214,7 @@ export function ChatMessageItem({
         isHighlighted && "rounded-sm bg-[#fff0b8] p-1",
       )}
     >
-      {!compact && <ChatAvatar name={message.senderName} profileImageUrl={message.senderProfileImageUrl} className={cn(isAuthor && "order-2")} />}
+      {!compact && <ChatAvatar name={message.senderName} profileImageUrl={message.senderProfileImageUrl} className={cn(isAuthor && "order-2", grouped && "invisible")} />}
       {compact && (
         <>
           <CornerDownRight className="mt-1 h-3 w-3 shrink-0 text-[#208894]" />
@@ -221,7 +223,7 @@ export function ChatMessageItem({
       )}
       <div className={cn("min-w-0", compact ? "w-full" : "max-w-[84%]", !compact && isAuthor && "text-right")}>
         <div className={cn("mb-0.5 flex flex-wrap items-baseline gap-1 text-[10px] text-[#888]", !compact && isAuthor && "justify-end")}>
-          <StaffName userId={message.senderId} className="font-bold text-[#444]" presenceClassName="text-[9px] text-[#667]">{message.senderName}</StaffName>
+          <StaffName userId={message.senderId} className={cn("font-bold text-[#444]", grouped && "sr-only")} showPresenceLabel={false} presenceClassName="text-[9px] text-[#667]">{message.senderName}</StaffName>
           <span>{timeLabel(message.createdAt)}</span>
           {message.editedAt && <span className="text-[#999]">(edited)</span>}
           {message.mentions?.some((mention) => String(mention.userId) === String(currentUserId)) && (
@@ -236,7 +238,7 @@ export function ChatMessageItem({
                     <MoreHorizontal className="h-4 w-4" />
                   </NeuButton>
                   {menuOpen && (
-                    <div className="absolute right-0 top-full z-30 mt-1 min-w-36 rounded-xl bg-[#e0e0e0] p-1 text-left shadow-[-5px_-5px_12px_#fff,5px_5px_12px_#b8b8b8]">
+                    <div className="ff-chat-message-menu absolute right-0 top-full z-30 mt-1 min-w-36 rounded-xl p-1 text-left">
                       {isAuthor && <button type="button" onClick={() => { setEditDraft(message.body); setEditing(true); setMenuOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[#444] hover:bg-[#27aab8]/10">Edit</button>}
                       {canDelete && <button type="button" onClick={() => { setConfirmDelete(true); setMenuOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-left text-xs text-[#8b4141] hover:bg-[#8b4141]/10">Delete</button>}
                     </div>

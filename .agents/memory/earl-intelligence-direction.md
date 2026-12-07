@@ -1,6 +1,6 @@
 ---
 name: Earl intelligence evolution boundaries
-description: User-defined unified Earl direction, planning-only approval boundary, and future private inference scope.
+description: Unified Earl boundaries, sensitive conversation history, and future private inference scope.
 ---
 
 Earl is the existing Claude-powered unified intelligence interface. Extend and reuse it; do not replace it, create another assistant, or duplicate AI infrastructure.
@@ -20,3 +20,9 @@ Preserve all existing Earl capabilities, including confirmation-gated writes and
 **Why:** The user explicitly clarified the distinction when approving the architecture audit and required financial safety, existing authorization, deterministic validation, complete audit trails, and human approval for consequential actions.
 
 **How to apply:** Extend existing infrastructure before introducing new components. Distinguish future read-only features from existing approved-action behavior without silently disabling or broadening current functionality. Keep inference off rendering/navigation paths, add no background polling, and preserve normal operations when AI is unavailable.
+
+Keep Earl's visit-only history explicitly labeled. Do not use browser storage for financial transcripts or approval tokens as a substitute for an authorized history service.
+
+**Why:** The UI modernization found no existing conversation-history API. An in-memory history was chosen to avoid silently adding sensitive client-side persistence or a new backend subsystem to a presentation request.
+
+**How to apply:** True persistent history needs server-side ownership, retention, and access controls. Archived conversations must never restore executable approval tokens; consequential actions need a fresh authorized confirmation.

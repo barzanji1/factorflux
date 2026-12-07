@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertCircle, ArrowLeft, Hash, MessageCircle, MoreHorizontal, Plus, Send, Smile, Users, X } from "lucide-react";
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { AlertCircle, ArrowLeft, Hash, MessageCircle, Plus, Search, Send, Smile, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useChatFontSize } from "@/hooks/useChatFontSize";
@@ -24,6 +24,10 @@ import { NeuBadge, NeuButton, NeuCard, NeuPageShell, NeuSelect } from "@/styles/
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementWorkspace } from "@/components/team-announcements";
 import { AgentPresence, StaffName } from "@/components/staff/AgentPresence";
+import "./chat-arctic.css";
+import { groupedChatMessage, conversationPreview } from "@/lib/arctic-communications";
+
+const WorkspaceMessage = memo(ChatMessageItem);
 
 type Channel = {
   id: string | number;
@@ -109,6 +113,10 @@ function ChatPanel({ active }: ChatPanelProps) {
   const [mentionUsers, setMentionUsers] = useState<ChatUser[]>([]);
   const [selectedId, setSelectedId] = useState<string | number | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [channelQuery, setChannelQuery] = useState("");
+  const [messageQuery, setMessageQuery] = useState("");
+  const [showMessageSearch, setShowMessageSearch] = useState(false);
   const [draft, setDraft] = useState("");
   const draftsByChannelRef = useRef<Record<string, string>>({});
   const [threadRootId, setThreadRootId] = useState<string | number | null>(null);
@@ -161,9 +169,12 @@ function ChatPanel({ active }: ChatPanelProps) {
   };
   const selectedDirectParticipant = directParticipant(selected);
   const selectedLabel = selected ? (selectedIsDirect ? selected.directName || selected.name : `#${selected.name}`) : "";
-  const visibleChannels = channels;
+  const visibleChannels = channels.filter(channel => `${channel.directName || channel.name}`.toLowerCase().includes(channelQuery.toLowerCase()));
+  const visibleMessages = messageQuery.trim() ? messages.filter(message =>
+    `${message.senderName} ${message.body}`.toLowerCase().includes(messageQuery.trim().toLowerCase())) : messages;
 
   const selectChannel = (channelId: string | number | null) => {
+    setMessageQuery("");
     if (selectedIdRef.current !== null) draftsByChannelRef.current[String(selectedIdRef.current)] = draft;
     setSelectedId(channelId);
     selectedIdRef.current = channelId;
@@ -277,6 +288,15 @@ function ChatPanel({ active }: ChatPanelProps) {
       );
       if (!mountedRef.current) return;
 
+      setPreviews(current => {
+        const next = { ...current };
+        for (const result of channelResults) {
+          const latest = result.messages.filter(message => message.parentMessageId == null)
+            .reduce<Message | undefined>((last, message) => !last || Number(message.id) > Number(last.id) ? message : last, undefined);
+          if (latest) next[String(result.channel.id)] = conversationPreview(latest.body);
+        }
+        return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+      });
       const messagesToNotify: Message[] = [];
       let receivedMention = false;
       channelResults.forEach(({ channel, messages: channelMessages }) => {
@@ -384,6 +404,9 @@ function ChatPanel({ active }: ChatPanelProps) {
       const result = await getJson<Message[]>(`/api/chat/channels/${channelId}/messages`);
       if (requestId !== messageRequestRef.current) return;
       setMessages((current) => JSON.stringify(current) === JSON.stringify(result) ? current : result);
+      const latestPreview = result.filter(message => message.parentMessageId == null).at(-1);
+      const preview = latestPreview ? conversationPreview(latestPreview.body) : "";
+      setPreviews(current => current[String(channelId)] === preview ? current : { ...current, [String(channelId)]: preview });
       const latestMessageId = result.at(-1)?.id;
       const channelKey = String(channelId);
       if (
@@ -404,6 +427,8 @@ function ChatPanel({ active }: ChatPanelProps) {
     }
   }, [active, selectedId, isConversationActivelyViewed]);
 
+  const onMessagesChanged = useCallback(() => { void loadMessages(); }, [loadMessages]);
+
   useEffect(() => { loadChannels(); const timer = window.setInterval(loadChannels, 3000); return () => window.clearInterval(timer); }, [loadChannels]);
   useEffect(() => {
     if (!active || selectedId === null) {
@@ -419,7 +444,8 @@ function ChatPanel({ active }: ChatPanelProps) {
     };
   }, [active, selectedId, loadMessages]);
   useEffect(() => {
-    if (active) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const scroller = bottomRef.current?.parentElement;
+    if (active && scroller) scroller.scrollTop = scroller.scrollHeight;
   }, [active, messages.length, selectedId]);
   useEffect(() => {
     getJson<ChatUser[]>("/api/chat/users").then(setUsers).catch(() => undefined);
@@ -442,7 +468,10 @@ function ChatPanel({ active }: ChatPanelProps) {
   useEffect(() => {
     if (!active || !highlightMessageId) return;
     const frame = window.requestAnimationFrame(() => {
-      document.getElementById(`chat-message-${highlightMessageId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const target = document.getElementById(`chat-message-${highlightMessageId}`);
+      const scroller = bottomRef.current?.parentElement;
+      if (target && scroller) scroller.scrollTop += target.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top - Math.max(0, (scroller.clientHeight - target.clientHeight) / 2);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [active, highlightMessageId, messages, threadRootId]);
@@ -640,17 +669,18 @@ function ChatPanel({ active }: ChatPanelProps) {
 
   return (
     <NeuPageShell
-      className="ff-team-chat relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden !bg-[#e0e0e0] p-3 text-[#333] [&_button]:!rounded-xl [&_select]:!rounded-xl sm:p-4"
+      id="ff-arctic-communications"
+      className="ff-team-chat ff-arctic-communications relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden p-3 sm:p-4"
       data-chat-font-size={fontSize}
       aria-label="Team Chat"
     >
       <header className="mb-3 flex w-full shrink-0 flex-wrap items-center gap-2 px-1">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e0e0e0] text-[#27aab8] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl">
           <MessageCircle className="h-4 w-4 shrink-0" />
         </span>
         {!selected && !mobileShowChannels && <NeuButton type="button" onClick={() => setMobileShowChannels(true)} aria-label="Show channels" className="!min-h-8 !px-2 md:hidden"><ArrowLeft className="h-4 w-4" />Channels</NeuButton>}
-        <span className="shrink-0 text-sm font-bold tracking-tight text-[#333]">Team Chat</span>
-        {selected && <span className="min-w-0 flex-1 truncate text-sm text-[#777]">/ {selectedLabel}</span>}
+        <span className="shrink-0 text-sm font-bold tracking-tight">Arctic Communications</span>
+        {selected && <span className="min-w-0 flex-1 truncate text-sm">/ {selectedLabel}</span>}
         <label className="sr-only" htmlFor="team-chat-font-size">Chat text size</label>
         <NeuSelect
           id="team-chat-font-size"
@@ -679,29 +709,49 @@ function ChatPanel({ active }: ChatPanelProps) {
       </header>
       {preferenceError && <NeuNotice severity="block" role="alert" className="mb-2 flex shrink-0 items-start gap-2 text-xs"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{preferenceError}</span></NeuNotice>}
       {notificationPreferenceError && <NeuNotice severity="block" role="alert" className="mb-2 flex shrink-0 items-start gap-2 text-xs"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>{notificationPreferenceError}</span></NeuNotice>}
-      <TeamAnnouncementWorkspace active={active} />
-      <div className="flex min-h-0 w-full flex-1 gap-4">
-        <NeuCard className={cn("flex w-full min-w-0 flex-col overflow-hidden p-3 md:w-[270px] md:shrink-0", mobileShowChannels ? "flex" : "hidden md:flex")}>
+      <details className="ff-announcement-compact mb-2 shrink-0">
+        <summary><span>Team Noticeboard</span><span className="ff-noticeboard-hint">Updates & announcements</span></summary>
+        <div className="ff-announcement-body"><TeamAnnouncementWorkspace active={active} /></div>
+      </details>
+      <div className="flex min-h-0 w-full flex-1 gap-3">
+        <NeuCard className={cn("ff-chat-rail flex w-full min-w-0 flex-col overflow-hidden p-3 md:w-[270px] md:shrink-0", mobileShowChannels ? "flex" : "hidden md:flex")}>
           <div className="mb-3 flex items-center justify-between gap-2 px-1">
-            <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-[#777]">Channels</h2>
+            <h2 className="text-xs font-bold uppercase tracking-[0.14em]">Conversations</h2>
             <div className="flex gap-2">
               <NeuButton type="button" onClick={() => setPickerOpen(true)} title="New direct message" aria-label="New direct message" className="!min-h-8 !rounded-lg !px-2 text-[11px] text-[#208894]"><Users className="h-3.5 w-3.5" /><span className="sr-only">New DM</span></NeuButton>
               <NeuButton type="button" onClick={() => { setChannelNameDraft(""); setChannelNameError(""); setChannelDialogOpen(true); }} aria-label="Create channel" title="Create channel" className="!min-h-8 !rounded-lg !px-2 text-[11px] text-[#208894]"><Plus className="h-3.5 w-3.5" /><span className="sr-only">Channel</span></NeuButton>
             </div>
           </div>
-          <div className="flex-1 space-y-3 overflow-y-auto p-1">
+          <label className="ff-chat-search"><Search className="h-3.5 w-3.5" aria-hidden="true" /><input value={channelQuery} onChange={event => setChannelQuery(event.target.value)} aria-label="Find a conversation" placeholder="Find a conversation" /></label>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
             {loadingChannels ? <div className="space-y-3 p-1" aria-label="Loading channels">{[1, 2, 3, 4].map((item) => <div key={item} className="h-11 animate-pulse rounded-xl bg-[#d7d7d7]" />)}</div>
               : error && !channels.length ? <div className="p-4 text-center text-xs text-[#7c3535]"><AlertCircle className="mx-auto mb-2 h-6 w-6" />{error}<NeuButton onClick={loadChannels} className="mt-3 !min-h-8 !rounded-lg !px-3 text-xs">Retry</NeuButton></div>
               : !visibleChannels.length ? <div className="p-3 text-center text-[10px] text-[#555]"><MessageCircle className="mx-auto mb-2 h-6 w-6 text-[#098b9f]" />No conversations</div>
-              : visibleChannels.map((channel) => {
-                const isDirect = channel.type === "direct" || Boolean(channel.directName);
-                 const label = isDirect ? channel.directName || channel.name : `#${channel.name}`;
-                      return <button key={channel.id} onClick={() => selectChannel(channel.id)} title={label} aria-label={label} data-testid={`chat-channel-${channel.id}`} className={cn("relative flex h-11 w-full items-center justify-start gap-2 rounded-xl px-2 text-left text-[#444] transition-[transform,box-shadow,color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#27aab8]", String(selectedId) === String(channel.id) ? "bg-[#e0e0e0] text-[#208894] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]" : "bg-[#e0e0e0] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1] hover:text-[#208894]")}>
-                    {isDirect ? <ChatAvatar name={label} profileImageUrl={channel.directProfileImageUrl} className="h-8 w-8 text-[10px]" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e0e0e0] text-[#27aab8] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"><Hash className="h-4 w-4" /></span>}
-                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{isDirect && directParticipant(channel) ? <StaffName userId={directParticipant(channel)?.id} showPresenceLabel={false}>{label}</StaffName> : label}</span>
-                    {channel.unreadCount > 0 && <NeuBadge tone="accent" className="absolute right-1 top-1 !bg-[#27aab8] !px-2 !py-0.5 !text-[10px] !text-white !shadow-none" aria-label={`${channel.unreadCount} unread`}>{channel.unreadCount > 9 ? "9+" : channel.unreadCount}</NeuBadge>}
-                </button>;
-              })}
+              : <>
+                <section aria-label="Channels">
+                  <h3 className="ff-channel-section-title">Channels</h3>
+                  {visibleChannels.filter((channel) => channel.type !== "direct" && !channel.directName).map((channel) => {
+                    const label = `#${channel.name}`;
+                    return <button key={channel.id} onClick={() => selectChannel(channel.id)} title={label} aria-label={label} data-testid={`chat-channel-${channel.id}`} className={cn("ff-channel-row", String(selectedId) === String(channel.id) && "is-selected")}>
+                      <span className="ff-channel-mark"><Hash className="h-4 w-4" /></span><span className="min-w-0 flex-1 truncate text-left"><span className="block truncate">{channel.name}</span><span className="ff-chat-preview">{previews[String(channel.id)] || "Shared conversation"}</span></span>
+                      {channel.unreadCount > 0 && <NeuBadge tone="accent" className="ff-unread-count" aria-label={`${channel.unreadCount} unread`}>{channel.unreadCount > 9 ? "9+" : channel.unreadCount}</NeuBadge>}
+                    </button>;
+                  })}
+                </section>
+                <section aria-label="Direct messages">
+                  <h3 className="ff-channel-section-title">Direct messages</h3>
+                  {visibleChannels.filter((channel) => channel.type === "direct" || Boolean(channel.directName)).map((channel) => {
+                    const label = channel.directName || channel.name;
+                    const participant = directParticipant(channel);
+                    return <button key={channel.id} onClick={() => selectChannel(channel.id)} title={label} aria-label={label} data-testid={`chat-channel-${channel.id}`} className={cn("ff-channel-row", String(selectedId) === String(channel.id) && "is-selected")}>
+                      <span className="relative"><ChatAvatar name={label} profileImageUrl={channel.directProfileImageUrl || participant?.profileImageUrl} className="h-8 w-8 text-[10px]" /></span>
+                      <span className="min-w-0 flex-1 truncate text-left">{participant ? <StaffName userId={participant.id} showPresenceLabel={false}>{label}</StaffName> : label}<span className="ff-chat-preview">{previews[String(channel.id)] || "Direct conversation"}</span></span>
+                      {channel.unreadCount > 0 && <NeuBadge tone="accent" className="ff-unread-count" aria-label={`${channel.unreadCount} unread`}>{channel.unreadCount > 9 ? "9+" : channel.unreadCount}</NeuBadge>}
+                    </button>;
+                  })}
+                </section>
+              </>
+                }
           </div>
         </NeuCard>
 
@@ -712,20 +762,22 @@ function ChatPanel({ active }: ChatPanelProps) {
              <NeuButton type="button" onClick={() => setMobileShowChannels(true)} aria-label="Back to channels" className="!min-h-8 !rounded-lg !px-2 text-xs md:hidden"><ArrowLeft className="h-4 w-4" /> Channels</NeuButton>
              {selectedIsDirect ? <ChatAvatar name={selectedLabel} profileImageUrl={selected.directProfileImageUrl} /> : <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e0e0e0] text-[#27aab8] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"><Hash className="h-3 w-3" /></span>}
               <div className="min-w-0"><h2 className="truncate text-sm font-bold text-[#333]">{selectedIsDirect && selectedDirectParticipant ? <StaffName userId={selectedDirectParticipant.id}>{selectedLabel}</StaffName> : selectedLabel}</h2></div>
-             <MoreHorizontal className="ml-auto h-4 w-4 text-[#888]" />
+             <NeuButton className="ml-auto !min-h-9 !w-9 !p-0" aria-label="Search this conversation" aria-expanded={showMessageSearch} onClick={() => { setShowMessageSearch(value => !value); setMessageQuery(""); }}><Search className="h-4 w-4" /></NeuButton>
           </header>
-            <div className="flex-1 overflow-y-auto px-2 py-2">
+            {showMessageSearch && <label className="ff-chat-search mb-2"><Search className="h-4 w-4" aria-hidden="true" /><input value={messageQuery} onChange={event => setMessageQuery(event.target.value)} aria-label="Search loaded messages" placeholder="Search loaded messages" /><span className="shrink-0 text-[10px]">{visibleMessages.length} messages</span></label>}
+            <div data-chat-message-scroll className="relative min-h-0 flex-1 overflow-y-auto px-2 py-2">
              {loadingMessages && !messages.length ? <div className="space-y-4" aria-label="Loading messages">{[1, 2, 3].map((item) => <div key={item} className={cn("h-12 animate-pulse rounded-xl bg-[#d7d7d7]", item % 2 === 0 ? "ml-auto max-w-[60%]" : "max-w-[55%]")} />)}</div>
-                : messages.length ? messages.map((message) => <ChatMessageItem
+                : visibleMessages.length ? visibleMessages.map((message, index) => <WorkspaceMessage
                   key={message.id}
                   message={message}
+                  grouped={!messageQuery && groupedChatMessage(visibleMessages[index - 1], message)}
                   currentUserId={user?.id}
                   currentUserRole={user?.role}
                   active={active}
-                  onChanged={() => { void loadMessages(); }}
+                  onChanged={onMessagesChanged}
                   initiallyExpanded={String(threadRootId) === String(message.id)}
                   highlightedMessageId={highlightMessageId}
-                />) : <div className="flex h-full flex-col items-center justify-center text-center text-[#707371]"><MessageCircle className="mb-3 h-10 w-10 text-[#8bbfc1]" /><p className="font-semibold">No messages here yet</p><p className="mt-1 text-xs">Send the first note to this conversation.</p></div>}
+                />) : <div className="flex h-full flex-col items-center justify-center text-center text-[#707371]"><MessageCircle className="mb-3 h-10 w-10 text-[#8bbfc1]" /><p className="font-semibold">{messageQuery ? "No matching messages" : "No messages here yet"}</p><p className="mt-1 text-xs">{messageQuery ? "Try another search within the loaded conversation." : "Send the first note to this conversation."}</p></div>}
             <div ref={bottomRef} />
           </div>
             <div className="mt-2 rounded-xl bg-[#e0e0e0] p-2 shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#fff]"><div className="relative flex items-center gap-2">

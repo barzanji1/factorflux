@@ -1,6 +1,6 @@
 ---
 name: Browser verification context
-description: Preview port and secure-origin requirements that can create false blank-page failures.
+description: Preview origins, pointer checks, browser isolation, and test-tool capability traps.
 ---
 
 Verify the configured application port and the browser's secure context before diagnosing a blank signed-in page as an application regression.
@@ -85,3 +85,9 @@ must not become an authentication outage.
 a separate noncritical link. Token-bearing entry pages should request neither
 third-party fonts nor telemetry. Include a provider-blocked production-build
 browser check when changing entry CSS.
+
+Treat documented browser-testing helpers as capabilities to verify, not guaranteed runtime availability.
+
+**Why:** The documented testing subagent configuration was rejected as an unknown kind in this workspace.
+
+**How to apply:** When that helper is unavailable, use an existing isolated Chromium harness for real pointer and keyboard checks. Keep app authentication intact, identify fictional API fixtures, and do not claim provider or physical-device coverage from emulation.
