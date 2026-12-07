@@ -67,6 +67,7 @@ import { readCarrierFinancial } from "./services/carrierFinancial";
 import { readBrokerFinancial } from "./services/brokerFinancial";
 import { readDocumentStats, documentListMetadata, readDocumentExtractionSummary, readDocumentPageIds } from "./services/documentAnalytics";
 import { registerDocumentFolderRoutes } from "./routes/documentFolders";
+import { readFactoringAnalytics } from "./services/factoringAnalytics";
 import { brokerConfirmationService, getConfirmationAgingRows, getConfirmationInvoiceScope, fundedAgeDays } from "./services/brokerConfirmationService";
 import { firestore } from "./firebase";
 import {
@@ -938,6 +939,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ["/api/downloads", "documents"],
     ["/api/download", "documents"],
     ["/api/document-folders", "documents"],
+    ["/api/factoring", "factoring"],
     ["/api/documents", "documents"],
     ["/api/invoices", "invoices"],
     ["/api/tasks", "tasks"],
@@ -1014,6 +1016,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerSmsRoutes(app, requireAuth);
   registerUserAccentThemeRoutes(app, requireAuth, storage);
   registerAgentDashboardRoutes(app, requireAuth);
+  app.get("/api/factoring/analytics", requireAuth, async (req: any, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!["admin", "manager", "employee"].includes(req.user?.role)) return res.status(403).json({ message: "Staff access required" });
+    if (Object.keys(req.query).length) return res.status(400).json({ message: "Financial scope is determined by your account permissions." });
+    try { res.json(await readFactoringAnalytics({ id: req.user.id, role: req.user.role })); }
+    catch { res.status(503).json({ message: "Verified factoring analytics are temporarily unavailable. The work queue remains available." }); }
+  });
   registerContractorPayrollRoutes(app, requireAuth);
   registerInvoiceBranchRoutes(app, requireAuth, canAccessBroker);
 

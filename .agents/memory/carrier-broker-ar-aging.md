@@ -30,3 +30,11 @@ Keep the three section totals separate rather than adding them into one financia
 **Why:** A charged-back invoice can also be short-paid, and reserve movements represent a different accounting category. Combining them double-counts receivables.
 
 **How to apply:** Preserve independent totals in both the screen and exports.
+
+## Earned fee evidence
+
+Do not equate gross factored invoice volume, assessed fees, or payout fee deductions with recognized earned-fee revenue without an approved recognition policy and authoritative booking source.
+
+**Why:** The user requires verified financial data and explicitly forbids fabricated revenue. An accounting recognition policy has not been supplied; existing “revenue” labels are not sufficient evidence of earned income.
+
+**How to apply:** Keep earned-fee views explicitly unavailable until that source and policy are established. Preserve actual cash collection and funded-volume reporting independently.

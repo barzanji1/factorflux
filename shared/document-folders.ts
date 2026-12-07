@@ -8,6 +8,7 @@ export type DocumentFolderSelection =
 export type DocumentFolderTotals = { fileCount: number; sizeBytes: number };
 export type DocumentFolder = DocumentFolderTotals & {
   id: number;
+  parentId?: number | null;
   name: string;
   createdAt: string;
   updatedAt: string;
@@ -18,5 +19,6 @@ export type DocumentFoldersResponse = {
   total: number;
   page: number;
   pageSize: number;
+  breadcrumbs?: { id: number; name: string }[];
   summary: { all: DocumentFolderTotals; unfiled: DocumentFolderTotals };
 };

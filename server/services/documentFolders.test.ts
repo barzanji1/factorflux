@@ -11,12 +11,21 @@ import { registerDocumentFolderRoutes } from "../routes/documentFolders";
 import { documentListMetadata, readDocumentPageIds } from "./documentAnalytics";
 
 after(() => pool.end());
-test("folder filing is transactional, scope-safe, persistent and independent of invoice/storage identity", async () => {
+const isolated = process.env.NODE_ENV === "test" && /^postgresql:\/\/incident_test@127\.0\.0\.1:\d+\/postgres$/.test(process.env.DATABASE_URL || "");
+test("folder filing is transactional, scope-safe, persistent and independent of invoice/storage identity", { skip: !isolated }, async () => {
   const rollback = new Error("ROLLBACK_FOLDER_FIXTURES");
   await assert.rejects(db.transaction(async tx => {
     // Exercise the actual additive migration, not only Drizzle's schema export.
     await tx.execute(sql`DROP TABLE document_folder_items,document_folders`);
+    const upgrade = (await readFile("migrations/0090_document_folder_hierarchy.sql", "utf8")).replace(/^BEGIN;|^COMMIT;/gm, "");
+    await tx.execute(sql.raw(upgrade));
+    assert.equal((await tx.execute(sql`SELECT to_regclass('document_folders') IS NOT NULL AND to_regclass('document_folder_items') IS NOT NULL AS ready`)).rows[0].ready, true);
+    await tx.execute(sql`DROP TABLE document_folder_items,document_folders`);
     await tx.execute(sql.raw(await readFile("migrations/0084_document_folders.sql", "utf8")));
+     const legacy = (await tx.execute(sql`INSERT INTO document_folders(name) VALUES('Migration-preserved folder') RETURNING id`)).rows[0].id;
+     await tx.execute(sql.raw(upgrade));
+     await tx.execute(sql.raw(upgrade));
+     assert.equal((await tx.execute(sql`SELECT name,parent_id FROM document_folders WHERE id=${legacy}`)).rows[0].parent_id, null);
     const baselineDocuments = Number((await tx.execute(sql`SELECT count(*)::int AS n FROM documents`)).rows[0].n);
     const tag = randomUUID();
     const admin = { id: `folder-admin-${tag}`, role: "admin" };
@@ -76,6 +85,18 @@ test("folder filing is transactional, scope-safe, persistent and independent of 
     await assert.rejects(service.list(admin, { limit: 1000 }));
     await assert.rejects(service.move(employee, { documentIds: [], folderId: null }));
     await assert.rejects(service.move(employee, { documentIds: [first.id], folderId: null, role: "admin" }));
+    const child = await service.create(employee, { name: "Nested receipt folder", parentId: folder.id });
+    const grandchild = await service.create(employee, { name: "Nested grandchild", parentId: child.id });
+    assert.equal((await service.list(employee, { parentId: folder.id })).folders[0].id, child.id);
+    assert.deepEqual((await service.list(employee, { parentId: grandchild.id })).breadcrumbs?.map(p => p.id), [folder.id, child.id, grandchild.id]);
+    await assert.rejects(service.moveFolder(employee, folder.id, { parentId: grandchild.id }), (e: any) => e.status === 400);
+    await assert.rejects(service.moveFolder(other, child.id, { parentId: null }), (e: any) => e.status === 404);
+    await assert.rejects(service.create(other, { name: "Unauthorized child", parentId: folder.id }), (e: any) => e.status === 403);
+    await service.moveFolder(employee, child.id, { parentId: null });
+    assert.equal((await createDocumentFolderService(tx as any).list(employee, {})).folders.some(f => f.id === child.id), true);
+    await service.moveFolder(employee, child.id, { parentId: folder.id });
+    assert.equal((await service.list(employee, { parentId: folder.id })).folders[0].parentId, folder.id);
+    assert.deepEqual(await tx.select().from(invoices).where(eq(invoices.id, owned.id)), before);
 
     // Use the same transaction for the production document-page reader.
     const execute = db.execute.bind(db);
@@ -126,4 +147,20 @@ test("folder filing is transactional, scope-safe, persistent and independent of 
     } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
     throw rollback;
   }), error => error === rollback);
+});
+
+test("missing folder migrations return an actionable setup error rather than a retry loop", async () => {
+  const service = { ...createDocumentFolderService(), async create() { throw { cause: { code: "42P01" } }; } };
+  const app = express(); app.use(express.json());
+  registerDocumentFolderRoutes(app, service, (req: any, _res, next) => { req.user = { id: "fixture", role: "admin" }; next(); });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>(r => server.once("listening", r));
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as any).port}/api/document-folders`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Fictional folder" }),
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json() as any;
+    assert.equal(body.code, "DOCUMENT_FOLDER_SETUP_REQUIRED"); assert.match(body.message, /administrator.*migration/);
+  } finally { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); }
 });

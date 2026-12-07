@@ -699,12 +699,14 @@ export const documents = pgTable("documents", {
 // Staff filing is separate from document storage and invoice ownership.
 export const documentFolders = pgTable("document_folders", {
   id: serial("id").primaryKey(),
+  parentId: integer("parent_id").references((): AnyPgColumn => documentFolders.id, { onDelete: "restrict" }),
   name: varchar("name", { length: 100 }).notNull(),
   createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, table => [
   uniqueIndex("document_folders_owner_name_key").on(table.createdBy, sql`lower(btrim(${table.name}))`),
+  index("document_folders_parent_idx").on(table.parentId, table.id),
 ]);
 
 export const documentFolderItems = pgTable("document_folder_items", {

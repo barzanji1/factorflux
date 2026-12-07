@@ -6,7 +6,10 @@ import { readFile, readdir, writeFile } from "node:fs/promises";
 import { presenceBrowser } from "./presence-browser.mjs";
 
 export async function verifyFolderBrowser(app, origin, documentId) {
-  const assets = "dist/public/assets";
+  const baseline = process.env.FOLDER_BROWSER_BASELINE_DIR;
+  const condition = baseline ? "before" : "after";
+  const assets = `${baseline ? `${baseline}/` : ""}dist/public/assets`;
+  const component = `./${baseline ? `${baseline}/` : ""}client/src/components/documents/folder-browser`;
   const styles = (await readdir(assets)).filter(name => /^(?:App|AppShell|index)-.*\.css$/.test(name));
   assert(styles.length, "Build the production CSS before browser verification");
   const css = (await Promise.all(styles.map(name => readFile(`${assets}/${name}`, "utf8")))).join("\n");
@@ -16,7 +19,7 @@ export async function verifyFolderBrowser(app, origin, documentId) {
         import React, {useState,useEffect} from 'react';
         import {createRoot} from 'react-dom/client';
         import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-        import {FolderBrowser} from './client/src/components/documents/folder-browser';
+        import {FolderBrowser} from ${JSON.stringify(component)};
         const originalFetch=window.fetch.bind(window);
         window.fetch=(url,options={})=>originalFetch(url,{...options,headers:{...options.headers,'x-test-actor':'admin'}});
         function Fixture(){
@@ -72,23 +75,41 @@ export async function verifyFolderBrowser(app, origin, documentId) {
     assert.equal(appearance.hasOrangeFolder, true);
     assert.equal(appearance.columns, 4);
     assert.equal(appearance.overflow, false);
-    await writeFile("generated-artifacts/backend-incident/document-folders-grid.jpg", await browser.screenshot());
+    await writeFile(`generated-artifacts/backend-incident/document-folders-${condition}-grid.jpg`, await browser.screenshot());
     await browser.evaluate(`document.querySelector('[aria-label="List view"]').click();true`);
     await browser.waitFor(`document.querySelector('[aria-label="List view"]').getAttribute('aria-pressed') === 'true'`);
     assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector('article button')).flexDirection`), "row", "List folder names must sit beside their icon");
     await browser.evaluate(`document.querySelector('[aria-label="Grid view"]').click();true`);
     await browser.setViewport(390, 844);
     assert.equal(await browser.evaluate(`document.documentElement.scrollWidth>innerWidth`), false);
-    await writeFile("generated-artifacts/backend-incident/document-folders-mobile.jpg", await browser.screenshot());
+    await writeFile(`generated-artifacts/backend-incident/document-folders-${condition}-mobile.jpg`, await browser.screenshot());
     await browser.evaluate(`document.querySelector('[aria-label="List view"]').click();true`);
     await browser.waitFor(`document.querySelector('[aria-label="List view"]').getAttribute('aria-pressed') === 'true'`);
     assert.equal(await browser.evaluate(`document.documentElement.scrollWidth>innerWidth`), false, "Phone list view must not overflow");
     assert.equal(await browser.evaluate(`(()=>{const name=document.querySelector('article button span[title]');return name.getBoundingClientRect().width>80})()`), true, "Phone list must leave room for folder names");
-    await writeFile("generated-artifacts/backend-incident/document-folders-mobile-list.jpg", await browser.screenshot());
+    await writeFile(`generated-artifacts/backend-incident/document-folders-${condition}-mobile-list.jpg`, await browser.screenshot());
     await browser.evaluate(`document.querySelector('[aria-label="Grid view"]').click();true`);
     await browser.setViewport(1280, 900);
     await browser.evaluate(`(()=>{[...document.querySelectorAll('article button')].find(b=>b.textContent.includes('Browser renamed')).click();return true})()`);
     await browser.waitFor(`window.__folderSelection?.kind === 'folder'`);
+    if (!baseline) {
+      await clickText("New folder");
+      await browser.waitFor(`document.querySelector('[role=dialog] input') !== null`);
+      await submitName("Browser nested");
+      await browser.waitFor(`document.querySelector('[role=dialog]') === null && [...document.querySelectorAll('article')].some(e=>e.textContent.includes('Browser nested'))`);
+      await browser.navigate(origin);
+      await browser.waitFor(`!!document.querySelector('article')`);
+      await browser.evaluate(`(()=>{[...document.querySelectorAll('article button')].find(b=>b.textContent.includes('Browser renamed')).click();return true})()`);
+      await browser.waitFor(`[...document.querySelectorAll('article')].some(e=>e.textContent.includes('Browser nested'))`);
+      await writeFile(`generated-artifacts/backend-incident/document-folders-after-nested.jpg`, await browser.screenshot());
+      await browser.evaluate(`document.querySelector('[aria-label="Rename Browser nested"]').click();true`);
+      await submitName("Browser nested renamed");
+      await browser.waitFor(`document.querySelector('[role=dialog]') === null && !!document.querySelector('[aria-label="Move folder Browser nested renamed"]')`);
+      await browser.evaluate(`document.querySelector('[aria-label="Move folder Browser nested renamed"]').click();true`);
+      await browser.waitFor(`!!document.querySelector('[role=dialog]')`);
+      await browser.evaluate(`(()=>{[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent.trim()==='Root').click();return true})()`);
+      await browser.waitFor(`document.querySelector('[role=dialog]') === null && document.querySelectorAll('article').length===0`);
+    }
     await clickText("Root");
     await browser.waitFor(`window.__folderSelection?.kind === 'root'`);
     await browser.evaluate(`window.__openTestMove();true`);
@@ -100,6 +121,6 @@ export async function verifyFolderBrowser(app, origin, documentId) {
     await clickText("All documents");
     await browser.waitFor(`window.__folderSelection?.kind === 'all'`);
     assert.deepEqual(browser.exceptions, []);
-    return { create: true, rename: true, move: true, unfile: true, locations: true, fourColumns: true, mobileOverflow: false, ...appearance };
+    return { condition, create: true, rename: true, move: true, unfile: true, locations: true, nestedPersistence: !baseline, folderMove: !baseline, fourColumns: true, mobileOverflow: false, ...appearance };
   } finally { await browser.close(); }
 }

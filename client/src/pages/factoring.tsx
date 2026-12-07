@@ -24,6 +24,7 @@ import { NeuButton } from "@/styles/neu";
 import { FundingStatCard } from "@/components/funding/funding-stat-card";
 import { FundingBadge } from "@/components/funding/funding-badge";
 import { FundingStatusBadge } from "@/components/funding/funding-status-badge";
+import FactoringAnalytics from "@/components/factoring/FactoringAnalytics";
 
 // ── Sticky-state hook (persists tab across navigations) ───────────────────────
 function useStickyState<T>(key: string, def: T) {
@@ -182,6 +183,7 @@ export default function Factoring() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/invoices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/factoring/analytics"] });
       setSelected(new Set());
     },
     onError: (e: Error) => toast({ title: "Action failed", description: e.message, variant: "destructive" }),
@@ -438,6 +440,7 @@ export default function Factoring() {
                 </div>
               )}
             </Card>
+            <FactoringAnalytics />
           </div>
         </NeuPageShell>
       </div>

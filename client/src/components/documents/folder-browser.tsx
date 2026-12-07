@@ -4,7 +4,7 @@ import type { DocumentFolder, DocumentFoldersResponse, DocumentFolderSelection }
 import { apiRequest } from "@/lib/queryClient";
 import { NeuButton, NeuInput } from "@/styles/neu/components";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertTriangle, ChevronLeft, ChevronRight, FolderPlus, Grid2X2, List, Loader2, Pencil, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, FolderPlus, Grid2X2, List, Loader2, Pencil, RefreshCw, Search, X, MoveRight } from "lucide-react";
 
 const PAGE_SIZE = 12;
 const FOLDER_QUERY_KEY = ["/api/document-folders"] as const;
@@ -39,8 +39,10 @@ function FolderGlyph({ className = "" }: { className?: string }) {
   );
 }
 
-async function loadFolders(page: number, q: string, sort: string, signal?: AbortSignal) {
+async function loadFolders(page: number, q: string, sort: string, signal?: AbortSignal, parentId: number | null = null, all = false) {
   const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE), sort });
+  if (parentId !== null) params.set("parentId", String(parentId));
+  if (all) params.set("all", "true");
   if (q.trim()) params.set("q", q.trim());
   const response = await fetch(`/api/document-folders?${params}`, { credentials: "include", signal });
   if (!response.ok) {
@@ -70,26 +72,37 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
   const [moveSearch, setMoveSearch] = useState("");
   const [movePage, setMovePage] = useState(1);
   const [moveError, setMoveError] = useState("");
+  const [moveFolderTarget, setMoveFolderTarget] = useState<DocumentFolder | null>(null);
+  const parentId = selection.kind === "folder" ? selection.id : null;
+  const showFolders = selection.kind === "root" || selection.kind === "folder";
+  const moving = moveDocumentId !== null || moveFolderTarget !== null;
 
   const foldersQuery = useQuery({
-    queryKey: [...FOLDER_QUERY_KEY, page, PAGE_SIZE, search.trim(), sort],
-    queryFn: ({ signal }) => loadFolders(page, search, sort, signal),
-    enabled: selection.kind === "root",
+    queryKey: [...FOLDER_QUERY_KEY, page, PAGE_SIZE, search.trim(), sort, parentId],
+    queryFn: ({ signal }) => loadFolders(page, search, sort, signal, parentId),
+    enabled: showFolders,
     staleTime: 15_000,
   });
   const moveChoicesQuery = useQuery({
     queryKey: [...FOLDER_QUERY_KEY, "move-targets", movePage, moveSearch.trim()],
-    queryFn: ({ signal }) => loadFolders(movePage, moveSearch, "name", signal),
-    enabled: moveDocumentId !== null,
+    queryFn: ({ signal }) => loadFolders(movePage, moveSearch, "name", signal, null, true),
+    enabled: moving,
   });
   const folderMutation = useMutation({
     mutationFn: async () => {
       const name = folderName.trim();
       if (!name || name.length > 100) throw new Error("Folder name must be between 1 and 100 characters.");
-      const response = await apiRequest(renameTarget ? "PATCH" : "POST", renameTarget ? `/api/document-folders/${renameTarget.id}` : "/api/document-folders", { name });
+      const response = await apiRequest(renameTarget ? "PATCH" : "POST", renameTarget ? `/api/document-folders/${renameTarget.id}` : "/api/document-folders", renameTarget ? { name } : { name, parentId });
       return response.json() as Promise<DocumentFolder>;
     },
-    onSuccess: async () => {
+    onSuccess: async created => {
+      if (!renameTarget) {
+        const previous = foldersQuery.data;
+        if (previous) queryClient.setQueryData([...FOLDER_QUERY_KEY, 1, PAGE_SIZE, "", "newest", parentId], {
+          ...previous, page: 1, total: previous.total + 1, folders: [created, ...previous.folders.filter(f => f.id !== created.id)].slice(0, PAGE_SIZE),
+        });
+        setSort("newest");
+      }
       setFormOpen(false);
       setRenameTarget(null);
       setFolderName("");
@@ -102,11 +115,16 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
   });
   const moveMutation = useMutation({
     mutationFn: async (folderId: number | null) => {
+      if (moveFolderTarget) {
+        await apiRequest("POST", `/api/document-folders/${moveFolderTarget.id}/move`, { parentId: folderId });
+        return;
+      }
       if (moveDocumentId === null) throw new Error("Choose a document to file.");
       await apiRequest("POST", "/api/document-folders/move", { documentIds: [moveDocumentId], folderId });
     },
     onSuccess: async () => {
       onMoveDialogChange(null);
+      setMoveFolderTarget(null);
       setMoveError("");
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: FOLDER_QUERY_KEY }),
@@ -122,6 +140,7 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
     setFormError("");
     setFormOpen(true);
   };
+  const selectFolder = (value: DocumentFolderSelection) => { setPage(1); setSearch(""); onSelect(value); };
   const openRename = (folder: DocumentFolder) => {
     setRenameTarget(folder);
     setFolderName(folder.name);
@@ -142,21 +161,22 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
             <button
               key={item.kind}
               type="button"
-              onClick={() => onSelect({ kind: item.kind })}
+              onClick={() => selectFolder({ kind: item.kind })}
               aria-current={selection.kind === item.kind ? "page" : undefined}
               className={`min-h-9 rounded-md border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c] ${selection.kind === item.kind ? "border-[#52708e] bg-[#243c55] text-white" : "border-[#30465c] bg-[#14283d] text-[#b9c9d8] hover:bg-[#20374e]"}`}
             >{item.label}</button>
           ))}
-          {selection.kind === "folder" && <span className="ml-1 max-w-48 truncate border-l border-[#39516a] pl-3 text-xs text-[#d3dee8]" aria-current="page">{selection.name}</span>}
+          {selection.kind === "folder" && (foldersQuery.data?.breadcrumbs ?? [{ id: selection.id, name: selection.name }]).map(folder =>
+            <button key={folder.id} type="button" onClick={() => selectFolder({ kind: "folder", id: folder.id, name: folder.name })} className="max-w-48 truncate border-l border-[#39516a] pl-3 text-xs text-[#d3dee8]" aria-current={folder.id === parentId ? "page" : undefined}>{folder.name}</button>)}
         </div>
-        {selection.kind === "root" && (
+        {showFolders && (
           <NeuButton onClick={openCreate} className="min-h-9 rounded-lg border border-[#41576c] !bg-[#172b40] px-3 text-xs !text-[#eff5fa] shadow-none hover:!bg-[#243c53]">
             <FolderPlus className="h-4 w-4 text-[#f29a50]" />New folder
           </NeuButton>
         )}
       </div>
 
-      {selection.kind === "root" && (
+      {showFolders && (
         <>
           <div className="flex flex-wrap items-center gap-2 border-b border-[#263d55] px-4 py-3">
             <label className="relative min-w-[180px] flex-1 sm:max-w-[260px]">
@@ -184,7 +204,7 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
             <div className="flex flex-col items-center px-4 py-12 text-center">
               <AlertTriangle className="h-7 w-7 text-[#f0a15e]" />
               <p className="mt-3 font-semibold text-white">Folders could not be loaded</p>
-              <p className="mt-1 text-sm text-[#a7b8c8]">Your documents are unchanged. Try again.</p>
+              <p className="mt-1 text-sm text-[#a7b8c8]">{messageFor(foldersQuery.error as Error)}</p>
               <NeuButton onClick={() => void foldersQuery.refetch()} className="mt-4 min-h-9 px-3 text-xs">Retry</NeuButton>
             </div>
           ) : foldersQuery.isLoading ? (
@@ -195,15 +215,16 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
             <div className={`grid gap-2 p-4 ${layout === "grid" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-1"}`}>
               {foldersQuery.data.folders.map(folder => (
                 <article key={folder.id} className={`group relative overflow-hidden rounded-lg border border-[#2b425a] bg-gradient-to-b from-[#172d43] to-[#102237] shadow-[0_5px_12px_rgba(3,12,22,.18)] transition-colors hover:border-[#4b6680] ${layout === "list" ? "flex flex-col items-stretch gap-3 px-4 py-3 sm:flex-row sm:items-center sm:gap-4" : ""}`}>
-                  <button type="button" onClick={() => onSelect({ kind: "folder", id: folder.id, name: folder.name })} className={`flex min-w-0 flex-1 items-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f39a4c] ${layout === "grid" ? "flex-col w-full min-h-[106px] justify-center px-3 pt-3" : "flex-row justify-start gap-3 pr-10 text-left sm:pr-0"}`}>
+                  <button type="button" onClick={() => selectFolder({ kind: "folder", id: folder.id, name: folder.name })} className={`flex min-w-0 flex-1 items-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f39a4c] ${layout === "grid" ? "flex-col w-full min-h-[106px] justify-center px-3 pt-3" : "flex-row justify-start gap-3 pr-20 text-left sm:pr-0"}`}>
                     <FolderGlyph className={layout === "grid" ? "mb-1 h-11 w-14 drop-shadow-[0_4px_3px_rgba(0,0,0,.28)]" : "h-9 w-12 shrink-0"} />
                     <span className={`max-w-full truncate text-xs font-bold tracking-[.015em] text-[#e1e9f1] ${layout === "grid" ? "w-full" : "flex-1"}`} title={folder.name}>{folder.name}</span>
                     {layout === "grid" && <span className="mt-1 text-[9px] uppercase tracking-[.14em] text-[#8499ad]">Folder</span>}
                   </button>
-                  <div className={`flex items-center justify-between border-t border-[#2b425a] px-3 py-2 pr-12 font-mono text-[10px] text-[#9cb0c2] ${layout === "list" ? "w-full shrink-0 sm:w-48 sm:border-l sm:border-t-0 sm:py-0" : ""}`}>
+                  <div className={`flex items-center justify-between border-t border-[#2b425a] px-3 py-2 pr-20 font-mono text-[10px] text-[#9cb0c2] ${layout === "list" ? "w-full shrink-0 sm:w-56 sm:border-l sm:border-t-0 sm:py-0" : ""}`}>
                     <span>{folder.fileCount} {folder.fileCount === 1 ? "file" : "files"}</span>
                     <span>{formatSize(folder.sizeBytes)}</span>
                   </div>
+                  {folder.canRename && <button type="button" aria-label={`Move folder ${folder.name}`} onClick={() => { setMoveFolderTarget(folder); setMoveError(""); setMoveSearch(""); setMovePage(1); }} className={`absolute right-11 flex h-8 w-8 items-center justify-center rounded-md border border-[#30465b] bg-[#12263a] text-[#b6c6d5] ${layout === "grid" ? "bottom-1" : "top-3 sm:top-1/2 sm:-translate-y-1/2"}`}><MoveRight className="h-3.5 w-3.5" /></button>}
                   {folder.canRename && <button type="button" onClick={() => openRename(folder)} aria-label={`Rename ${folder.name}`} className={`absolute right-2 flex h-8 w-8 items-center justify-center rounded-md border border-[#30465b] bg-[#12263a] text-[#b6c6d5] hover:bg-[#294159] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c] ${layout === "grid" ? "bottom-1" : "top-3 sm:top-1/2 sm:-translate-y-1/2"}`}><Pencil className="h-3.5 w-3.5" /></button>}
                 </article>
               ))}
@@ -250,10 +271,10 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
         </DialogContent>
       </Dialog>
 
-      <Dialog open={moveDocumentId !== null} onOpenChange={open => { if (!open && !moveMutation.isPending) { onMoveDialogChange(null); setMoveError(""); } }}>
+      <Dialog open={moving} onOpenChange={open => { if (!open && !moveMutation.isPending) { onMoveDialogChange(null); setMoveFolderTarget(null); setMoveError(""); } }}>
         <DialogContent className="border border-[#344b61] !bg-[#12263a] text-[#e7eef5] sm:rounded-xl">
           <DialogHeader>
-            <DialogTitle>Move document</DialogTitle>
+            <DialogTitle>{moveFolderTarget ? "Move folder" : "Move document"}</DialogTitle>
             <DialogDescription className="!text-[#a9bac9]">Choose a filing location. The document itself and its invoice link will not move.</DialogDescription>
           </DialogHeader>
           <label className="relative block">
@@ -264,12 +285,12 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
           {moveError && <p role="alert" className="text-sm text-[#ffb38b]">{moveError}</p>}
           <div className="max-h-64 space-y-1 overflow-y-auto" aria-label="Folder destinations">
             <button type="button" disabled={moveMutation.isPending} onClick={() => moveMutation.mutate(null)} className="flex min-h-10 w-full items-center justify-between rounded-lg border border-[#30465c] px-3 text-left text-sm hover:bg-[#20374e] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c]">
-              <span className="flex items-center gap-2"><X className="h-4 w-4 text-[#f29a50]" />Unfiled</span><span className="text-xs text-[#91a5b8]">{moveChoicesQuery.data?.summary.unfiled.fileCount ?? "—"} files</span>
+              <span className="flex items-center gap-2"><X className="h-4 w-4 text-[#f29a50]" />{moveFolderTarget ? "Root" : "Unfiled"}</span>{!moveFolderTarget && <span className="text-xs text-[#91a5b8]">{moveChoicesQuery.data?.summary.unfiled.fileCount ?? "—"} files</span>}
             </button>
             {moveChoicesQuery.isLoading ? <div className="space-y-2 p-2" aria-label="Loading destination folders">{[1, 2, 3].map(i => <div key={i} className="h-10 animate-pulse motion-reduce:animate-none rounded bg-[#1c334a]" />)}</div> :
               moveChoicesQuery.isError ? <div className="flex items-center justify-between p-2 text-sm text-[#ffb38b]"><span>Folder choices unavailable.</span><button type="button" onClick={() => void moveChoicesQuery.refetch()} className="underline">Retry</button></div> :
                 moveChoicesQuery.data?.folders.map(folder => (
-                  <button key={folder.id} type="button" disabled={moveMutation.isPending} onClick={() => moveMutation.mutate(folder.id)} className="flex min-h-10 w-full items-center justify-between rounded-lg border border-[#30465c] px-3 text-left text-sm hover:bg-[#20374e] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c]">
+                  <button key={folder.id} type="button" disabled={moveMutation.isPending || folder.id === moveFolderTarget?.id} onClick={() => moveMutation.mutate(folder.id)} className="flex min-h-10 w-full items-center justify-between rounded-lg border border-[#30465c] px-3 text-left text-sm hover:bg-[#20374e] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c]">
                     <span className="truncate">{folder.name}</span><span className="ml-3 shrink-0 text-xs text-[#91a5b8]">{folder.fileCount} files</span>
                   </button>
                 ))}

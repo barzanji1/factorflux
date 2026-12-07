@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db, pool } from "../db";
 import { readDashboardFinancial } from "./dashboardFinancial";
+import { readFactoringAnalytics } from "./factoringAnalytics";
 after(()=>pool.end());
 const isolated=process.env.NODE_ENV==="test"&&/^postgresql:\/\/incident_test@127\.0\.0\.1:\d+\/postgres$/.test(process.env.DATABASE_URL||"");
 test("Financial SQL reconciles scoped cash, write-offs, paid advances and Denver aging without invented collections", {skip:!isolated}, async()=>{
@@ -54,6 +55,14 @@ test("Financial SQL reconciles scoped cash, write-offs, paid advances and Denver
     assert.equal(a.capital.utilizationPercent,null);
     assert.equal(data.months.find(x=>x.month==="2026-12")!.collected,100);
     assert.equal(a.comparison.collectedChangePercent,-20);
+     const factoring = await readFactoringAnalytics(viewer, tx as unknown as typeof db, now);
+     assert.equal(factoring.totals.fundedVolume, 23300, "Gross funded history excludes future and unauthorized funding, not later chargebacks");
+     assert.equal(factoring.totals.collected, 1000, "Closed status and write-offs are never collected cash");
+     assert.equal(factoring.totals.outstanding, 9500);
+     assert.equal(factoring.brokers.reduce((sum, b) => sum + b.amount, 0), 9500);
+     assert.equal(factoring.distribution.reduce((sum, s) => sum + s.count, 0), 11);
+     assert.equal(factoring.totals.earnedFees, null, "Assessed payout fees are not fabricated earned revenue");
+     assert.equal(factoring.revenue.available, false);
     // Less than 24 elapsed hours, but a new Denver calendar day including DST.
     await tx.execute(sql`UPDATE invoices SET status='draft' WHERE assigned_to=${staff}`);
     await tx.execute(sql`UPDATE invoices SET status='funded',funded_at='2026-03-08 07:30' WHERE id=${f1}`);
