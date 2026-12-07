@@ -1349,6 +1349,7 @@ export const brokers = pgTable("brokers", {
   dataOrigin: varchar("data_origin"),
   paymentTerms: varchar("payment_terms", { enum: ["net15", "net30", "net45", "net60", "quickpay"] }).default("net30").notNull(),
   status: varchar("status", { enum: ["active", "inactive", "suspended"] }).default("active").notNull(),
+  requirePortalTicketApproval: boolean("require_portal_ticket_approval").default(false).notNull(),
   notes: text("notes"),
   assignedProcessor: varchar("assigned_processor").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
@@ -2242,11 +2243,59 @@ export const insertBrokerAuthorityAlertSchema = createInsertSchema(brokerAuthori
 export type BrokerAuthorityAlert = typeof brokerAuthorityAlerts.$inferSelect;
 export type InsertBrokerAuthorityAlert = z.infer<typeof insertBrokerAuthorityAlertSchema>;
 
-// ─── Document Validation Rules ────────────────────────────────────────────────
-// Admin-configurable checklist of documents required at each lifecycle stage.
+// ─── Document Validation Rules & Category Engine ─────────────────────────────
+// Admin-configurable checklist of documents required at each lifecycle stage,
+// scoped by carrier categories and responsible agent categories/assignments.
+export const carrierCategories = pgTable("carrier_categories", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  description: text("description"),
+  cargoType: varchar("cargo_type", { length: 40 }).unique(),
+  active: boolean("active").default(true).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const carrierCategoryAssignments = pgTable("carrier_category_assignments", {
+  id: serial("id").primaryKey(),
+  clientId: integer("client_id").references(() => clients.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => carrierCategories.id, { onDelete: "cascade" }).notNull(),
+  assignedBy: varchar("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("carrier_category_assignments_client_cat_unique").on(table.clientId, table.categoryId),
+  index("carrier_category_assignments_client_idx").on(table.clientId),
+  index("carrier_category_assignments_category_idx").on(table.categoryId),
+]);
+
+export const agentCategories = pgTable("agent_categories", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  description: text("description"),
+  active: boolean("active").default(true).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const agentCategoryAssignments = pgTable("agent_category_assignments", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => agentCategories.id, { onDelete: "cascade" }).notNull(),
+  assignedBy: varchar("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("agent_category_assignments_user_cat_unique").on(table.userId, table.categoryId),
+  index("agent_category_assignments_user_idx").on(table.userId),
+  index("agent_category_assignments_category_idx").on(table.categoryId),
+]);
+
 export const documentRules = pgTable("document_rules", {
   id: serial("id").primaryKey(),
-  documentType: varchar("document_type").notNull().unique(),
+  documentType: varchar("document_type").notNull(),
   label: varchar("label").notNull(),
   description: text("description"),
   required: boolean("required").default(true).notNull(),
@@ -2255,14 +2304,60 @@ export const documentRules = pgTable("document_rules", {
   }).default("start_review").notNull(),
   sortOrder: integer("sort_order").default(0),
   active: boolean("active").default(true).notNull(),
+  allCarrierCategories: boolean("all_carrier_categories").default(true).notNull(),
+  allEligibleAgents: boolean("all_eligible_agents").default(true).notNull(),
   createdBy: varchar("created_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  index("document_rules_document_type_idx").on(table.documentType),
+]);
+
+export const documentRuleCarrierCategories = pgTable("document_rule_carrier_categories", {
+  ruleId: integer("rule_id").references(() => documentRules.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => carrierCategories.id, { onDelete: "cascade" }).notNull(),
+}, (table) => [
+  uniqueIndex("document_rule_carrier_categories_pk").on(table.ruleId, table.categoryId),
+  index("document_rule_carrier_categories_cat_idx").on(table.categoryId),
+]);
+
+export const documentRuleAgentCategories = pgTable("document_rule_agent_categories", {
+  ruleId: integer("rule_id").references(() => documentRules.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => agentCategories.id, { onDelete: "cascade" }).notNull(),
+}, (table) => [
+  uniqueIndex("document_rule_agent_categories_pk").on(table.ruleId, table.categoryId),
+  index("document_rule_agent_categories_cat_idx").on(table.categoryId),
+]);
+
+export const documentRuleAgents = pgTable("document_rule_agents", {
+  ruleId: integer("rule_id").references(() => documentRules.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+}, (table) => [
+  uniqueIndex("document_rule_agents_pk").on(table.ruleId, table.userId),
+  index("document_rule_agents_user_idx").on(table.userId),
+]);
+
+export const ruleAuditLogs = pgTable("rule_audit_logs", {
+  id: serial("id").primaryKey(),
+  entityType: varchar("entity_type", { length: 40 }).notNull(),
+  entityId: varchar("entity_id", { length: 64 }).notNull(),
+  action: varchar("action", { length: 40 }).notNull(),
+  actorId: varchar("actor_id").references(() => users.id, { onDelete: "set null" }),
+  summary: text("summary").notNull(),
+  beforeJson: jsonb("before_json").$type<Record<string, unknown> | null>(),
+  afterJson: jsonb("after_json").$type<Record<string, unknown> | null>(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("rule_audit_logs_created_idx").on(table.createdAt, table.id),
+  index("rule_audit_logs_entity_idx").on(table.entityType, table.entityId),
+]);
 
 export const insertDocumentRuleSchema = createInsertSchema(documentRules).omit({ id: true, createdAt: true, updatedAt: true });
 export type DocumentRule = typeof documentRules.$inferSelect;
 export type InsertDocumentRule = z.infer<typeof insertDocumentRuleSchema>;
+export type CarrierCategory = typeof carrierCategories.$inferSelect;
+export type AgentCategory = typeof agentCategories.$inferSelect;
+export type RuleAuditLog = typeof ruleAuditLogs.$inferSelect;
 
 // ─── Invoice Document Reviews ─────────────────────────────────────────────────
 // Reviewer notes and approval status per invoice (written by managers/admins).
@@ -2838,6 +2933,33 @@ export const carrierSubmissions = pgTable("carrier_submissions", {
   instructionsSubject: varchar("instructions_subject"),
   instructionsDetails: text("instructions_details"),
   amount: decimal("amount", { precision: 12, scale: 2 }),
+  billingMethod: varchar("billing_method", { length: 32 }).default("flat_rate").notNull(),
+  hoursWorked: decimal("hours_worked", { precision: 8, scale: 2 }),
+  hourlyRate: decimal("hourly_rate", { precision: 12, scale: 2 }),
+  quantity: decimal("quantity", { precision: 12, scale: 2 }),
+  unitRate: decimal("unit_rate", { precision: 12, scale: 2 }),
+  grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }),
+  brokerFeePercent: decimal("broker_fee_percent", { precision: 6, scale: 3 }).default("0").notNull(),
+  brokerFeeFixed: decimal("broker_fee_fixed", { precision: 12, scale: 2 }).default("0").notNull(),
+  brokerFeeAmount: decimal("broker_fee_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  fuelSurchargePercent: decimal("fuel_surcharge_percent", { precision: 6, scale: 3 }).default("0").notNull(),
+  fuelSurchargeFixed: decimal("fuel_surcharge_fixed", { precision: 12, scale: 2 }).default("0").notNull(),
+  fuelSurchargeAmount: decimal("fuel_surcharge_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  netAmount: decimal("net_amount", { precision: 12, scale: 2 }),
+  originalSnapshotJson: jsonb("original_snapshot_json"),
+  revisionNumber: integer("revision_number").default(1).notNull(),
+  brokerApprovalRequired: boolean("broker_approval_required").default(false).notNull(),
+  brokerApprovalStatus: varchar("broker_approval_status", { length: 32 }).default("not_required").notNull(),
+  brokerReviewedBy: integer("broker_reviewed_by"),
+  brokerReviewedAt: timestamp("broker_reviewed_at", { withTimezone: true }),
+  brokerNotes: text("broker_notes"),
+  lastModifiedByRole: varchar("last_modified_by_role", { length: 32 }),
+  lastModifiedById: varchar("last_modified_by_id", { length: 120 }),
+  lastModifiedByName: varchar("last_modified_by_name", { length: 200 }),
+  lastModifiedAt: timestamp("last_modified_at", { withTimezone: true }),
+  correctionReason: text("correction_reason"),
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
+  idempotencyKey: varchar("idempotency_key", { length: 120 }),
   paymentType: varchar("payment_type", { enum: ["ACH", "check", "wire"] }).default("ACH"),
   fundingStatus: clientFundingStatus("funding_status").default("received").notNull(),
   step1ReceivedAt: timestamp("step_1_received_at", { withTimezone: true }).defaultNow().notNull(),
@@ -2845,7 +2967,7 @@ export const carrierSubmissions = pgTable("carrier_submissions", {
   step3FundedAt: timestamp("step_3_funded_at", { withTimezone: true }),
   stepChangedBy: varchar("step_changed_by").references(() => users.id, { onDelete: "set null" }),
   fundingInvoiceId: integer("funding_invoice_id").references(() => invoices.id, { onDelete: "set null" }),
-  status: varchar("status", { enum: ["submitted", "under_review", "approved", "funded", "rejected"] }).default("submitted").notNull(),
+  status: varchar("status", { enum: ["draft", "submitted", "under_review", "correction_requested", "approved", "funded", "rejected"] }).default("submitted").notNull(),
   notes: text("notes"),
   reviewedAt: timestamp("reviewed_at"),
   reviewedBy: varchar("reviewed_by").references(() => users.id, { onDelete: "set null" }),
@@ -2854,7 +2976,30 @@ export const carrierSubmissions = pgTable("carrier_submissions", {
 }, t => [
   index("carrier_submissions_client_funding_idx").on(t.portalUserId, t.fundingStatus, t.id),
   index("carrier_submissions_funding_invoice_idx").on(t.fundingInvoiceId),
+  index("carrier_submissions_broker_approval_idx").on(t.brokerId, t.brokerApprovalStatus, t.id),
 ]);
+
+export const submissionRevisions = pgTable("submission_revisions", {
+  id: serial("id").primaryKey(),
+  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }).notNull(),
+  revisionNumber: integer("revision_number").notNull(),
+  action: varchar("action", { length: 64 }).notNull(),
+  actorRole: varchar("actor_role", { length: 32 }).notNull(),
+  actorId: varchar("actor_id", { length: 120 }),
+  actorName: varchar("actor_name", { length: 200 }).notNull(),
+  companyName: varchar("company_name", { length: 255 }),
+  reason: text("reason"),
+  outcome: varchar("outcome", { length: 64 }),
+  changedFields: jsonb("changed_fields").default([]).notNull(),
+  previousTotals: jsonb("previous_totals"),
+  revisedTotals: jsonb("revised_totals"),
+  snapshotAfter: jsonb("snapshot_after"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [
+  index("submission_revisions_sub_rev_idx").on(t.submissionId, t.revisionNumber, t.id),
+]);
+
+export type SubmissionRevision = typeof submissionRevisions.$inferSelect;
 
 export const insertCarrierSubmissionSchema = createInsertSchema(carrierSubmissions).omit({
   id: true, submittedAt: true, createdAt: true,

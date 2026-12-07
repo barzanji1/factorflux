@@ -209,7 +209,28 @@ import {
   performTransition,
   getInvoiceDisplayStatus,
 } from "./services/lifecycleEngine";
-import { getDocumentCompleteness, checklistType } from "./services/docValidation";
+import { getDocumentCompleteness, evaluateSubmissionDocuments, checklistType } from "./services/docValidation";
+import { registerRulesEngineRoutes } from "./routes/rulesEngine";
+import {
+  BILLING_METHODS,
+  BillingValidationError,
+  calculatePortalBilling,
+  diffSubmissionSnapshots,
+  type BillingMethod,
+  type SubmissionFinancialSnapshot,
+} from "../shared/portal-billing";
+import {
+  PortalWorkflowError,
+  extractSnapshot,
+  getCarrierSubmissionWorkflowDetail,
+  getStaffSubmissionRevisions,
+  isSubmissionLocked,
+  lockSubmissionOnFunding,
+  recordInitialSubmissionRevision,
+  requestPostFundingAdjustment,
+  staffRequestSubmissionCorrections,
+  updateCarrierSubmissionWorkflow,
+} from "./services/portalWorkflow";
 import { refreshInvoiceDocumentRequirements } from "./services/invoiceDocumentWorkflow";
 import { getHoldRecipients, resolveCreationHold, recordCreationHold } from "./services/invoiceCreationHold";
 import { optionalLumperSchema, lumperTotalSchema, requireLumperReceipt } from "../shared/invoice-creation-options";
@@ -894,6 +915,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ["/api/payout-settings", "payments"],
     ["/api/carrier-chat", "chat"],
     ["/api/document-rules", "rules"],
+    ["/api/rules", "rules"],
     ["/api/load-documents", "documents"],
     ["/api/doc-field-candidates", "documents"],
     ["/api/workflow-config", "workflow_builder"],
@@ -3001,16 +3023,47 @@ ${message}
       if (!await employeeCanAccessInvoice(req, invoiceId)) {
         return res.status(403).json({ message: "You may only view your own submitted invoices" });
       }
-      const { alerts } = await runPreflightForInvoice({
-        carrierId: invoice.clientId,
-        brokerId: invoice.brokerId,
-        invoiceNumber: invoice.carrierInvoiceNumber,
-        loadNumber: invoice.loadNumber,
-        amount: Number(invoice.amount),
-        serviceDate: invoice.invoiceDate,
-        excludeInvoiceId: invoice.id,
+      const [{ alerts }, docCompleteness] = await Promise.all([
+        runPreflightForInvoice({
+          carrierId: invoice.clientId,
+          brokerId: invoice.brokerId,
+          invoiceNumber: invoice.carrierInvoiceNumber,
+          loadNumber: invoice.loadNumber,
+          amount: Number(invoice.amount),
+          serviceDate: invoice.invoiceDate,
+          excludeInvoiceId: invoice.id,
+        }),
+        getDocumentCompleteness(invoice.id),
+      ]);
+      const missingMandatory = [...docCompleteness.missingForReview, ...docCompleteness.missingForApproval];
+      const enrichedAlerts = [...alerts];
+      if (missingMandatory.length > 0) {
+        enrichedAlerts.push({
+          code: "MISSING_REQUIRED_DOCUMENTS",
+          severity: "block",
+          title: "Missing mandatory documents",
+          message: `Applicable category rules require: ${missingMandatory.join(", ")}`,
+          details: {
+            missingForReview: docCompleteness.missingForReview,
+            missingForApproval: docCompleteness.missingForApproval,
+            carrierCategories: docCompleteness.carrierCategories.map(c => c.name),
+          },
+        } as any);
+      }
+      res.json({
+        alerts: enrichedAlerts,
+        documentCompleteness: {
+          completenessPercent: docCompleteness.completenessPercent,
+          canStartReview: docCompleteness.canStartReview,
+          canApprove: docCompleteness.canApprove,
+          missingForReview: docCompleteness.missingForReview,
+          missingForApproval: docCompleteness.missingForApproval,
+          carrierCategories: docCompleteness.carrierCategories,
+          allEligibleAgents: docCompleteness.allEligibleAgents,
+          responsibleAgentCategories: docCompleteness.responsibleAgentCategories,
+          responsibleAgents: docCompleteness.responsibleAgents,
+        },
       });
-      res.json({ alerts });
     } catch (error) {
       console.error("Invoice preflight review failed:", error);
       res.status(500).json({ message: "Failed to review invoice preflight" });
@@ -3896,6 +3949,12 @@ ${message}
       if (user.role === "employee" && (currentInvoice.submittedBy !== user.id || !["draft", "rejected"].includes(currentInvoice.status))) {
         return res.status(403).json({ message: "Agents may edit only their own draft or correction-required invoices" });
       }
+      const reassignmentRequested =
+        (resolvedInvoiceData.assignedTo !== undefined && resolvedInvoiceData.assignedTo !== currentInvoice.assignedTo) ||
+        (resolvedInvoiceData.assignedFollowupAgentId !== undefined && resolvedInvoiceData.assignedFollowupAgentId !== currentInvoice.assignedFollowupAgentId);
+      if (reassignmentRequested && user.role === "employee") {
+        return res.status(403).json({ message: "Only managers and admins may reassign invoice responsibility" });
+      }
       if (resolvedInvoiceData.bankAccountId) {
         const account = await storage.getVaultEntry(resolvedInvoiceData.bankAccountId);
         if (!currentInvoice || !account || account.clientId !== currentInvoice.clientId || account.dataType !== "bank_account" || !account.isActive) {
@@ -3938,6 +3997,22 @@ ${message}
       };
 
       const invoice = await storage.updateInvoice(id, updatePayload);
+      if (reassignmentRequested) {
+        await db.insert(eventLedger).values({
+          entityType: "invoice",
+          entityId: id,
+          eventType: "invoice_agent_reassigned",
+          actorType: "user",
+          actorId: user.id,
+          payloadJson: {
+            fromAssignedTo: currentInvoice.assignedTo ?? null,
+            toAssignedTo: invoice.assignedTo ?? null,
+            fromFollowupAgentId: currentInvoice.assignedFollowupAgentId ?? null,
+            toFollowupAgentId: invoice.assignedFollowupAgentId ?? null,
+            label: "Responsible agent reassigned",
+          },
+        }).catch(() => {});
+      }
 
       res.json(withInvoiceDisplayStatus(invoice));
     } catch (error) {
@@ -4435,38 +4510,8 @@ ${message}
 
   registerChargebackResolutionRoutes(app, requireAuth, employeeCanAccessInvoice);
 
-  // ─── Document Rules (admin-configurable checklist) ───────────────────────
-  app.get("/api/document-rules", requireAuth, async (_req, res) => {
-    try { res.json(await storage.getDocumentRules()); }
-    catch (err) { res.status(500).json({ message: "Failed to fetch document rules" }); }
-  });
-
-  app.post("/api/document-rules", requireAuth, async (req: any, res) => {
-    if (req.user?.role !== "manager" && req.user?.role !== "admin")
-      return res.status(403).json({ message: "Manager or admin required" });
-    try {
-      const rule = await storage.createDocumentRule(req.body);
-      res.status(201).json(rule);
-    } catch (err) { res.status(500).json({ message: "Failed to create document rule" }); }
-  });
-
-  app.put("/api/document-rules/:id", requireAuth, async (req: any, res) => {
-    if (req.user?.role !== "manager" && req.user?.role !== "admin")
-      return res.status(403).json({ message: "Manager or admin required" });
-    try {
-      const rule = await storage.updateDocumentRule(parseInt(req.params.id), req.body);
-      res.json(rule);
-    } catch (err) { res.status(500).json({ message: "Failed to update document rule" }); }
-  });
-
-  app.delete("/api/document-rules/:id", requireAuth, async (req: any, res) => {
-    if (req.user?.role !== "admin")
-      return res.status(403).json({ message: "Admin required" });
-    try {
-      await storage.deleteDocumentRule(parseInt(req.params.id));
-      res.json({ success: true });
-    } catch (err) { res.status(500).json({ message: "Failed to delete document rule" }); }
-  });
+  // ─── Category-Based Document Rules & Agent Assignment Engine ─────────────
+  registerRulesEngineRoutes(app, requireAuth);
 
   // ─── Invoice document completeness status ─────────────────────────────────
   app.get("/api/invoices/:id/document-status", requireAuth, async (req, res) => {
@@ -4514,6 +4559,11 @@ ${message}
           reviewStatus:     docReview?.reviewStatus ?? null,
           reviewedAt:       docReview?.reviewedAt ?? null,
           confirmed:        docReview?.reviewStatus === "confirmed",
+          isGlobal:         rs.isGlobal ?? true,
+          matchedCategoryNames: rs.matchedCategoryNames ?? [],
+          allEligibleAgents: rs.allEligibleAgents ?? true,
+          responsibleAgentCategories: rs.responsibleAgentCategories ?? [],
+          responsibleAgents: rs.responsibleAgents ?? [],
         };
       });
       const [override] = await db.select().from(eventLedger)
@@ -12656,27 +12706,73 @@ RESPOND:
       const submissionSchema = z.object({
         loadNumber: z.string().trim().min(1),
         invoiceNumber: z.string().trim().optional(),
+        invoiceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         loadType: z.enum(LOAD_TYPES),
+        billingMethod: z.enum(BILLING_METHODS).default("flat_rate"),
+        hoursWorked: z.union([z.number(), z.string()]).optional(),
+        hourlyRate: z.union([z.number(), z.string()]).optional(),
+        quantity: z.union([z.number(), z.string()]).optional(),
+        unitRate: z.union([z.number(), z.string()]).optional(),
+        brokerFeePercent: z.union([z.number(), z.string()]).optional(),
+        brokerFeeFixed: z.union([z.number(), z.string()]).optional(),
+        fuelSurchargePercent: z.union([z.number(), z.string()]).optional(),
+        fuelSurchargeFixed: z.union([z.number(), z.string()]).optional(),
         brokerId: z.coerce.number().int().positive(),
         branchId: z.coerce.number().int().positive(),
         code: z.string().trim().min(1),
         lumper: z.enum(["yes", "no"]),
         driverName: z.string().trim().min(1),
         bankAccountId: z.coerce.number().int().positive(),
-        amount: z.coerce.number().positive(),
+        amount: z.coerce.number().nonnegative().optional(),
         paymentType: z.enum(["ACH", "wire"]),
         instructionsSubject: z.string().trim().optional(),
         instructionsDetails: z.string().trim().optional(),
+        saveAsDraft: z.union([z.boolean(), z.string()]).optional(),
+        idempotencyKey: z.string().trim().max(120).optional(),
         acknowledgements: z.union([z.string(), z.array(z.any())]).optional(),
       });
       const data = submissionSchema.parse(req.body);
+      const isDraft = data.saveAsDraft === true || data.saveAsDraft === "true";
+
+      // Server-authoritative integer-cent billing calculation (never trust client-submitted totals)
+      let calc;
+      try {
+        calc = calculatePortalBilling({
+          billingMethod: data.billingMethod as BillingMethod,
+          hoursWorked: data.hoursWorked,
+          hourlyRate: data.hourlyRate,
+          quantity: data.quantity,
+          unitRate: data.unitRate ?? data.amount,
+          flatAmount: data.amount ?? data.unitRate,
+          brokerFeePercent: data.brokerFeePercent,
+          brokerFeeFixed: data.brokerFeeFixed,
+          fuelSurchargePercent: data.fuelSurchargePercent,
+          fuelSurchargeFixed: data.fuelSurchargeFixed,
+        });
+      } catch (err) {
+        if (err instanceof BillingValidationError) {
+          return res.status(400).json({ message: err.message });
+        }
+        throw err;
+      }
+      const computedAmountNum = Number(calc.netAmount);
       const files: Express.Multer.File[] = (req.files as Express.Multer.File[]) || [];
       const docTypes: string[] = Array.isArray(req.body.documentTypes) ? req.body.documentTypes : (req.body.documentTypes ? [req.body.documentTypes] : []);
-      if (files.some(file => file.buffer.subarray(0, 5).toString() !== "%PDF-")) {
-        return res.status(400).json({ message: "Every upload must be a valid PDF file" });
+      const isValidUpload = (file: Express.Multer.File) => {
+        const b = file.buffer;
+        if (b.subarray(0, 5).toString() === "%PDF-") return true;
+        if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return true; // JPEG
+        if (b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return true; // PNG
+        return false;
+      };
+      if (files.some(file => !isValidUpload(file))) {
+        return res.status(400).json({ message: "Every upload must be a valid PDF, JPEG, or PNG file" });
       }
-      if (!docTypes.includes("rate_confirmation") || !docTypes.includes("bol")) {
+      if (!isDraft && (!docTypes.includes("rate_confirmation") || !docTypes.includes("bol")) && data.loadType !== "dump_truck_ticket") {
         return res.status(400).json({ message: "Rate Confirmation and Bill of Lading are required" });
+      }
+      if (!isDraft && data.loadType === "dump_truck_ticket" && files.length === 0) {
+        return res.status(400).json({ message: "Attach at least one supporting truck ticket or POD document" });
       }
       const [portalUser] = await db.select().from(carrierPortalUsers)
         .where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
@@ -12702,7 +12798,7 @@ RESPOND:
         brokerId: data.brokerId,
         invoiceNumber: data.invoiceNumber,
         loadNumber: data.loadNumber,
-        amount: data.amount,
+        amount: computedAmountNum,
         serviceDate: new Date(),
       });
       const portalDecision = getPreflightDecision(portalPreflight.alerts, acknowledgements, req.portalUser, false);
@@ -12738,13 +12834,13 @@ RESPOND:
           brokerId: data.brokerId,
           invoiceNumber: data.invoiceNumber,
           loadNumber: data.loadNumber,
-          amount: data.amount,
+          amount: computedAmountNum,
           serviceDate: new Date(),
         }, tx);
         const portalSubmissionNearAlerts = await getPortalSubmissionNearDuplicateAlerts({
           carrierId: portalUser.carrierId!,
           brokerId: data.brokerId,
-          amount: data.amount,
+          amount: computedAmountNum,
         }, tx);
         const lockedPreflight = { alerts: [...lockedPreflightBase.alerts, ...portalSubmissionNearAlerts] };
         const lockedDecision = getPreflightDecision(lockedPreflight.alerts, acknowledgements, req.portalUser, false);
@@ -12787,11 +12883,34 @@ RESPOND:
             }],
           });
         }
+        const requiresBrokerApproval = Boolean(broker.requirePortalTicketApproval);
+        const initialSnapshot: SubmissionFinancialSnapshot = {
+          invoiceNumber: data.invoiceNumber || null,
+          loadNumber: data.loadNumber,
+          invoiceDate: data.invoiceDate || null,
+          billingMethod: calc.billingMethod,
+          hoursWorked: calc.hoursWorked,
+          hourlyRate: calc.hourlyRate,
+          quantity: calc.quantity,
+          unitRate: calc.unitRate,
+          grossAmount: calc.grossAmount,
+          brokerFeePercent: calc.brokerFeePercent,
+          brokerFeeFixed: calc.brokerFeeFixed,
+          brokerFeeAmount: calc.brokerFeeAmount,
+          fuelSurchargePercent: calc.fuelSurchargePercent,
+          fuelSurchargeFixed: calc.fuelSurchargeFixed,
+          fuelSurchargeAmount: calc.fuelSurchargeAmount,
+          netAmount: calc.netAmount,
+          amount: calc.netAmount,
+          driverName: data.driverName,
+          paymentType: data.paymentType,
+        };
         const [createdSubmission] = await tx.insert(carrierSubmissions).values({
           portalUserId: req.portalUser.id,
           carrierId: portalUser.carrierId,
           loadNumber: data.loadNumber,
           invoiceNumber: data.invoiceNumber || null,
+          invoiceDate: data.invoiceDate || null,
           loadType: data.loadType as any,
           brokerId: broker.id,
           brokerName: broker.name,
@@ -12801,11 +12920,33 @@ RESPOND:
           lumper: data.lumper === "yes",
           driverName: data.driverName,
           bankAccountId: bankAccount.id,
-          amount: String(data.amount),
+          amount: calc.netAmount,
+          billingMethod: calc.billingMethod,
+          hoursWorked: calc.hoursWorked,
+          hourlyRate: calc.hourlyRate,
+          quantity: calc.quantity,
+          unitRate: calc.unitRate,
+          grossAmount: calc.grossAmount,
+          brokerFeePercent: calc.brokerFeePercent,
+          brokerFeeFixed: calc.brokerFeeFixed,
+          brokerFeeAmount: calc.brokerFeeAmount,
+          fuelSurchargePercent: calc.fuelSurchargePercent,
+          fuelSurchargeFixed: calc.fuelSurchargeFixed,
+          fuelSurchargeAmount: calc.fuelSurchargeAmount,
+          netAmount: calc.netAmount,
+          originalSnapshotJson: initialSnapshot,
+          revisionNumber: 1,
+          brokerApprovalRequired: requiresBrokerApproval,
+          brokerApprovalStatus: isDraft ? "not_required" : requiresBrokerApproval ? "pending" : "not_required",
+          lastModifiedByRole: "carrier",
+          lastModifiedById: String(req.portalUser.id),
+          lastModifiedByName: portalUser.companyName,
+          lastModifiedAt: new Date(),
+          idempotencyKey: data.idempotencyKey || null,
           paymentType: data.paymentType,
           instructionsSubject: data.instructionsSubject || null,
           instructionsDetails: data.instructionsDetails || null,
-          status: "submitted",
+          status: isDraft ? "draft" : "submitted",
         }).returning();
         if (uploadedDocuments.length) {
           await tx.insert(carrierSubmissionDocs).values(
@@ -12829,6 +12970,7 @@ RESPOND:
         });
         return createdSubmission;
       });
+      await recordInitialSubmissionRevision(sub, portalUser.companyName).catch(() => {});
       try {
         const activeAgents = await db.select({ id: users.id }).from(users).where(and(
           eq(users.status, "active"),
@@ -12867,9 +13009,63 @@ RESPOND:
         .where(and(eq(carrierSubmissions.id, id), eq(carrierSubmissions.portalUserId, req.portalUser.id))).limit(1);
       if (!sub) return res.status(404).json({ message: "Submission not found" });
       const docs = await db.select().from(carrierSubmissionDocs).where(eq(carrierSubmissionDocs.submissionId, id));
-      res.json({ ...sub, documents: docs });
+      res.json({ ...sub, isLocked: isSubmissionLocked(sub), documents: docs });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch submission" });
+    }
+  });
+
+  app.get("/api/portal/submissions/:id/workflow", requirePortalAuth, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid submission ID" });
+      const [portalUser] = await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
+      if (!portalUser?.carrierId) return res.status(409).json({ message: "Account not linked to carrier" });
+      res.json(await getCarrierSubmissionWorkflowDetail(
+        { portalUserId: portalUser.id, carrierId: portalUser.carrierId, companyName: portalUser.companyName, email: portalUser.email },
+        id,
+      ));
+    } catch (error: any) {
+      if (error instanceof PortalWorkflowError) return res.status(error.status).json({ message: error.message, ...(error.details ? { details: error.details } : {}) });
+      res.status(500).json({ message: "Failed to load submission details" });
+    }
+  });
+
+  app.patch("/api/portal/submissions/:id", requirePortalAuth, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid submission ID" });
+      const [portalUser] = await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
+      if (!portalUser?.carrierId) return res.status(409).json({ message: "Account not linked to carrier" });
+      const updated = await updateCarrierSubmissionWorkflow(
+        { portalUserId: portalUser.id, carrierId: portalUser.carrierId, companyName: portalUser.companyName, email: portalUser.email },
+        id,
+        req.body,
+      );
+      res.json(updated);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Invalid input" });
+      if (error instanceof PortalWorkflowError) return res.status(error.status).json({ message: error.message, ...(error.details ? { details: error.details } : {}) });
+      console.error("Carrier submission update error:", error);
+      res.status(500).json({ message: "Failed to update submission" });
+    }
+  });
+
+  app.post("/api/portal/submissions/:id/adjustment-request", requirePortalAuth, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid submission ID" });
+      const [portalUser] = await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
+      if (!portalUser?.carrierId) return res.status(409).json({ message: "Account not linked to carrier" });
+      res.status(201).json(await requestPostFundingAdjustment(
+        { role: "carrier", actorId: String(portalUser.id), actorName: portalUser.companyName, companyName: portalUser.companyName, carrierId: portalUser.carrierId },
+        id,
+        req.body?.reason,
+      ));
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Invalid input" });
+      if (error instanceof PortalWorkflowError) return res.status(error.status).json({ message: error.message });
+      res.status(500).json({ message: "Failed to submit adjustment request" });
     }
   });
 
@@ -13004,11 +13200,23 @@ RESPOND:
           return [entry.id, { id: entry.id, bankName: "Bank", nickname: entry.label, lastFour: "••••" }];
         }
       }));
-      const result = subs.map((s) => ({
-        ...s,
-        companyName: userMap[s.portalUserId]?.companyName ?? null,
-        bankAccount: s.bankAccountId ? bankMap[s.bankAccountId] ?? null : null,
-        documents: docs.filter((d) => d.submissionId === s.id),
+      const result = await Promise.all(subs.map(async (s) => {
+        const subDocs = docs.filter((d) => d.submissionId === s.id);
+        const ruleEvaluation = await evaluateSubmissionDocuments(s.carrierId ?? null, subDocs);
+        const currentSnapshot = extractSnapshot(s);
+        const originalSnapshot = (s.originalSnapshotJson as SubmissionFinancialSnapshot | null) ?? currentSnapshot;
+        const diffs = diffSubmissionSnapshots(originalSnapshot, currentSnapshot);
+        return {
+          ...s,
+          isLocked: isSubmissionLocked(s),
+          originalSnapshot,
+          currentSnapshot,
+          diffs,
+          companyName: userMap[s.portalUserId]?.companyName ?? null,
+          bankAccount: s.bankAccountId ? bankMap[s.bankAccountId] ?? null : null,
+          documents: subDocs,
+          ruleEvaluation,
+        };
       }));
       res.json(result);
     } catch (error) {
@@ -13017,16 +13225,62 @@ RESPOND:
     }
   });
 
+  app.get("/api/carrier-portal/submissions/:id/revisions", carrierPortalSubmissionPermission, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid submission ID" });
+      res.json(await getStaffSubmissionRevisions(id));
+    } catch (error) {
+      res.status(500).json({ message: "Failed to load submission revision history" });
+    }
+  });
+
+  app.post("/api/carrier-portal/submissions/:id/request-corrections", carrierPortalSubmissionPermission, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid submission ID" });
+      res.json(await staffRequestSubmissionCorrections(req.user, id, req.body?.reason));
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Invalid input" });
+      if (error instanceof PortalWorkflowError) return res.status(error.status).json({ message: error.message });
+      res.status(500).json({ message: "Failed to request corrections" });
+    }
+  });
+
   app.patch("/api/carrier-portal/submissions/:id", carrierPortalSubmissionPermission, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id, 10);
       const { status, notes } = req.body;
-      const validStatuses = ["submitted", "under_review", "approved", "funded", "rejected"];
+      const validStatuses = ["draft", "submitted", "under_review", "correction_requested", "approved", "funded", "rejected"];
       if (status && !validStatuses.includes(status)) return res.status(400).json({ message: "Invalid status" });
 
       // Fetch existing submission + portal user email before update
       const [existing] = await db.select().from(carrierSubmissions).where(eq(carrierSubmissions.id, id)).limit(1);
       if (!existing) return res.status(404).json({ message: "Submission not found" });
+
+      if (status && status !== existing.status && ["approved", "funded"].includes(status)) {
+        if (existing.brokerApprovalRequired && existing.brokerApprovalStatus !== "approved") {
+          return res.status(409).json({
+            message: "Broker approval is required before this submission can be approved or funded.",
+            brokerApprovalStatus: existing.brokerApprovalStatus,
+          });
+        }
+      }
+
+      if (status && status !== existing.status && ["under_review", "approved", "funded"].includes(status)) {
+        const subDocs = await db.select().from(carrierSubmissionDocs).where(eq(carrierSubmissionDocs.submissionId, id));
+        const evaluation = await evaluateSubmissionDocuments(existing.carrierId ?? null, subDocs);
+        const missing = status === "under_review"
+          ? evaluation.missingForReview
+          : [...evaluation.missingForReview, ...evaluation.missingForApproval];
+        if (missing.length > 0) {
+          return res.status(400).json({
+            message: `Cannot advance submission to ${status.replace("_", " ")}: missing required documents (${missing.join(", ")})`,
+            missingDocuments: missing,
+            ruleEvaluation: evaluation,
+          });
+        }
+      }
 
       const updated = await saveSubmissionStatusHistory(id, {
           ...(status && { status }),
@@ -13035,6 +13289,11 @@ RESPOND:
           reviewedBy: existing.reviewedBy ?? req.user.id,
         }, req.user.id);
       if (!updated) return res.status(404).json({ message: "Submission not found" });
+
+      if (status === "funded" && existing.status !== "funded") {
+        const staffName = [req.user?.firstName, req.user?.lastName].filter(Boolean).join(" ").trim() || req.user?.email || "TPF Staff";
+        await lockSubmissionOnFunding(id, req.user.id, staffName, existing.fundingInvoiceId).catch(() => {});
+      }
 
       // Notify carrier when status changes to a notable state
       if (status && status !== existing.status && ["approved", "funded", "rejected", "under_review"].includes(status)) {

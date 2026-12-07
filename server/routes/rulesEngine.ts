@@ -1,0 +1,227 @@
+import type { Express, RequestHandler } from "express";
+import { z } from "zod";
+import {
+  SUPPORTED_DOCUMENT_TYPES,
+  applyCategoryCsvImport,
+  createAgentCategory,
+  createCarrierCategory,
+  createEnrichedDocumentRule,
+  deleteDocumentRuleWithAudit,
+  listAgentCategories,
+  listAssignableAgents,
+  listAssignableCarriers,
+  listCarrierCategories,
+  listEnrichedDocumentRules,
+  listRuleAuditLogs,
+  previewCategoryCsvImport,
+  setAgentCategoryMembers,
+  setCarrierCategoryMembers,
+  updateAgentCategory,
+  updateCarrierCategory,
+  updateEnrichedDocumentRule,
+} from "../services/rulesEngine";
+
+function handleRouteError(res: any, err: any, fallback: string) {
+  if (err instanceof z.ZodError) {
+    return res.status(400).json({ message: err.errors[0]?.message || "Invalid input", errors: err.errors });
+  }
+  if (typeof err?.status === "number") {
+    return res.status(err.status).json({ message: err.message });
+  }
+  if (err?.code === "23505") {
+    return res.status(409).json({ message: "A record with this identifier already exists" });
+  }
+  console.error(fallback, err);
+  return res.status(500).json({ message: fallback });
+}
+
+function requireManagerOrAdmin(req: any, res: any): boolean {
+  if (req.user?.role !== "manager" && req.user?.role !== "admin") {
+    res.status(403).json({ message: "Manager or admin required" });
+    return false;
+  }
+  return true;
+}
+
+export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHandler) {
+  // ─── Document Rules (enriched with categories & agent assignments) ─────────
+  app.get("/api/document-rules", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listEnrichedDocumentRules());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to fetch document rules");
+    }
+  });
+
+  app.post("/api/document-rules", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      const rule = await createEnrichedDocumentRule(req.body, req.user.id);
+      res.status(201).json(rule);
+    } catch (err) {
+      handleRouteError(res, err, "Failed to create document rule");
+    }
+  });
+
+  app.put("/api/document-rules/:id", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid rule ID" });
+    try {
+      const rule = await updateEnrichedDocumentRule(id, req.body, req.user.id);
+      res.json(rule);
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update document rule");
+    }
+  });
+
+  app.delete("/api/document-rules/:id", requireAuth, async (req: any, res) => {
+    if (req.user?.role !== "admin") {
+      return res.status(403).json({ message: "Admin required" });
+    }
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid rule ID" });
+    try {
+      await deleteDocumentRuleWithAudit(id, req.user.id);
+      res.json({ success: true });
+    } catch (err) {
+      handleRouteError(res, err, "Failed to delete document rule");
+    }
+  });
+
+  // ─── Supported Document Types ─────────────────────────────────────────────
+  app.get("/api/rules/supported-document-types", requireAuth, (_req, res) => {
+    res.json(SUPPORTED_DOCUMENT_TYPES);
+  });
+
+  // ─── Carrier Categories ───────────────────────────────────────────────────
+  app.get("/api/rules/carrier-categories", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listCarrierCategories());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load carrier categories");
+    }
+  });
+
+  app.post("/api/rules/carrier-categories", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      res.status(201).json(await createCarrierCategory(req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to create carrier category");
+    }
+  });
+
+  app.put("/api/rules/carrier-categories/:id", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid carrier category ID" });
+    try {
+      res.json(await updateCarrierCategory(id, req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update carrier category");
+    }
+  });
+
+  app.put("/api/rules/carrier-categories/:id/members", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid carrier category ID" });
+    try {
+      const schema = z.object({ clientIds: z.array(z.number().int().positive()) });
+      const { clientIds } = schema.parse(req.body);
+      res.json(await setCarrierCategoryMembers(id, clientIds, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update carrier category assignments");
+    }
+  });
+
+  // ─── Agent Categories ─────────────────────────────────────────────────────
+  app.get("/api/rules/agent-categories", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listAgentCategories());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load agent categories");
+    }
+  });
+
+  app.post("/api/rules/agent-categories", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      res.status(201).json(await createAgentCategory(req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to create agent category");
+    }
+  });
+
+  app.put("/api/rules/agent-categories/:id", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid agent category ID" });
+    try {
+      res.json(await updateAgentCategory(id, req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update agent category");
+    }
+  });
+
+  app.put("/api/rules/agent-categories/:id/members", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid agent category ID" });
+    try {
+      const schema = z.object({ userIds: z.array(z.string().trim().min(1)) });
+      const { userIds } = schema.parse(req.body);
+      res.json(await setAgentCategoryMembers(id, userIds, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update agent category assignments");
+    }
+  });
+
+  // ─── Assignable Agents & Carriers ─────────────────────────────────────────
+  app.get("/api/rules/assignable-agents", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listAssignableAgents());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load assignable agents");
+    }
+  });
+
+  app.get("/api/rules/assignable-carriers", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listAssignableCarriers());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load assignable carriers");
+    }
+  });
+
+  // ─── Validated CSV Import (Preview + Apply) ───────────────────────────────
+  app.post("/api/rules/csv-import/preview", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      res.json(await previewCategoryCsvImport(req.body));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to preview CSV import");
+    }
+  });
+
+  app.post("/api/rules/csv-import/apply", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      res.json(await applyCategoryCsvImport(req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to apply CSV import");
+    }
+  });
+
+  // ─── Audit History ────────────────────────────────────────────────────────
+  app.get("/api/rules/audit-logs", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      const limit = Number(req.query.limit) || 50;
+      res.json(await listRuleAuditLogs(limit));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load rule audit history");
+    }
+  });
+}

@@ -56,6 +56,8 @@ try {
   await client.query(await readFile(resolve(source, "migrations/0085_external_access.sql"), "utf8"));
   await client.query(await readFile(resolve(source, "migrations/0089_unified_notifications.sql"), "utf8"));
   await client.query(await readFile(resolve(source, "migrations/0090_document_folder_hierarchy.sql"), "utf8"));
+  await client.query(await readFile(resolve(source, "migrations/0091_category_rules_engine.sql"), "utf8"));
+  await client.query(await readFile(resolve(source, "migrations/0092_portal_workflow_integration.sql"), "utf8"));
   // Exercise the actual pending production migration against fresh empty
   // tables, not just Drizzle's tables-only approximation of its constraints.
   await client.query("DROP TABLE service_ticket_email_outbox,service_ticket_status_history,service_tickets,service_ticket_assignments CASCADE");

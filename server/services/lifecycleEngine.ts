@@ -117,15 +117,20 @@ const guardHasAmount: Guard = async ({ invoice }) =>
 const guardHasRequiredDocs: Guard = (ctx) => guardDocsForReview(ctx);
 const guardHasApprovalDocs: Guard = (ctx) => guardDocsForApproval(ctx);
 
-/** Funding is never permitted without the two core freight documents. */
+/** Funding is never permitted without the two core freight documents and all applicable mandatory category rules. */
 const guardHasFundingDocs: Guard = async ({ invoiceId }) => {
-  const types = await getInvoiceDocumentTypes(invoiceId);
-  const missing = [
+  const [types, completeness] = await Promise.all([
+    getInvoiceDocumentTypes(invoiceId),
+    getDocumentCompleteness(invoiceId),
+  ]);
+  const missingCore = [
     !types.has("rate_confirmation") ? "rate confirmation" : null,
     !(types.has("bill_of_lading") || types.has("bol")) ? "bill of lading" : null,
-  ].filter(Boolean);
-  return missing.length
-    ? { code: "missing_funding_docs", message: `Cannot fund without: ${missing.join(", ")}`, severity: "error" }
+  ].filter(Boolean) as string[];
+  const missingRules = [...completeness.missingForReview, ...completeness.missingForApproval];
+  const combined = Array.from(new Set([...missingCore, ...missingRules]));
+  return combined.length
+    ? { code: "missing_funding_docs", message: `Cannot fund without: ${combined.join(", ")}`, severity: "error" }
     : null;
 };
 

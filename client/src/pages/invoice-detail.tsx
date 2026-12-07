@@ -1001,6 +1001,29 @@ export default function InvoiceDetail() {
                                 Ready for Approval
                               </div>
                             </div>
+                            {(docStatus.carrierCategories?.length > 0 || !docStatus.allEligibleAgents) && (
+                              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2.5 text-[11px] dark:border-slate-700/60">
+                                {docStatus.carrierCategories?.length > 0 && (
+                                  <span className="text-slate-500 dark:text-slate-400">
+                                    Carrier Categories:{" "}
+                                    <strong className="text-slate-800 dark:text-slate-100">
+                                      {docStatus.carrierCategories.map((c: any) => c.name).join(", ")}
+                                    </strong>
+                                  </span>
+                                )}
+                                {!docStatus.allEligibleAgents && (docStatus.responsibleAgentCategories?.length > 0 || docStatus.responsibleAgents?.length > 0) && (
+                                  <span className="text-slate-500 dark:text-slate-400">
+                                    · Responsible:{" "}
+                                    <strong className="text-slate-800 dark:text-slate-100">
+                                      {[
+                                        ...(docStatus.responsibleAgentCategories ?? []).map((c: any) => c.name),
+                                        ...(docStatus.responsibleAgents ?? []).map((a: any) => a.name),
+                                      ].join(", ")}
+                                    </strong>
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
 
                           {/* Missing docs warnings */}

@@ -1,9 +1,9 @@
 /**
  * Document Validation Service
  * ────────────────────────────────────────────────────────────────────────────
- * Checks which required documents are present for an invoice at each
- * lifecycle stage. Also seeds the default freight-factoring document rules
- * on first run. Guards exported here are used by the lifecycle engine.
+ * Checks which required documents are present for an invoice or portal
+ * submission at each lifecycle stage, resolving applicable category-based
+ * and global rules with overlap deduplication.
  */
 
 import { db } from "../db";
@@ -11,13 +11,15 @@ import {
   documentRules,
   invoiceDocReviews,
   documents,
+  invoices,
 } from "../../shared/schema";
-import { eq, asc, desc } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { documentClassification } from "../../shared/document-display";
 import type {
   DocumentRule,
   InvoiceDocReview,
 } from "../../shared/schema";
+import { resolveRulesForCarrier } from "./rulesEngine";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,6 +32,12 @@ export interface DocRuleStatus {
     status: string;
     createdAt: Date | null;
   };
+  matchedRuleIds?: number[];
+  matchedCategoryNames?: string[];
+  isGlobal?: boolean;
+  allEligibleAgents?: boolean;
+  responsibleAgentCategories?: Array<{ id: number; name: string }>;
+  responsibleAgents?: Array<{ id: string; name: string; role: string }>;
 }
 
 export interface DocCompleteness {
@@ -40,6 +48,10 @@ export interface DocCompleteness {
   canStartReview: boolean;
   canApprove: boolean;
   reviews: InvoiceDocReview[];
+  carrierCategories: Array<{ id: number; name: string; slug: string }>;
+  allEligibleAgents: boolean;
+  responsibleAgentCategories: Array<{ id: number; name: string }>;
+  responsibleAgents: Array<{ id: string; name: string; role: string }>;
 }
 
 export function checklistType(type: string): string {
@@ -52,11 +64,12 @@ export function checklistType(type: string): string {
 
 // ─── Core function ────────────────────────────────────────────────────────────
 
-export async function getDocumentCompleteness(invoiceId: number, executor: Pick<typeof db, "select"> = db): Promise<DocCompleteness> {
-  const [rules, docs, reviews] = await Promise.all([
-    executor.select().from(documentRules)
-      .where(eq(documentRules.active, true))
-      .orderBy(asc(documentRules.sortOrder)),
+export async function getDocumentCompleteness(
+  invoiceId: number,
+  executor: Pick<typeof db, "select"> = db,
+): Promise<DocCompleteness> {
+  const [[inv], docs, reviews] = await Promise.all([
+    executor.select({ id: invoices.id, clientId: invoices.clientId }).from(invoices).where(eq(invoices.id, invoiceId)).limit(1),
     executor.select({
       id: documents.id,
       documentType: documents.documentType,
@@ -73,14 +86,22 @@ export async function getDocumentCompleteness(invoiceId: number, executor: Pick<
       .orderBy(desc(invoiceDocReviews.createdAt)),
   ]);
 
+  const resolution = await resolveRulesForCarrier(inv?.clientId ?? null, executor);
+
   const docsByType = new Map<string, (typeof docs)[number]>(
     docs.map(d => [checklistType(documentClassification(d)), d]),
   );
 
-  const ruleStatuses: DocRuleStatus[] = rules.map(rule => ({
-    rule,
-    uploaded: docsByType.has(checklistType(rule.documentType)),
-    document: docsByType.get(checklistType(rule.documentType)),
+  const ruleStatuses: DocRuleStatus[] = resolution.requirements.map(req => ({
+    rule: req.rule,
+    uploaded: docsByType.has(req.canonicalType),
+    document: docsByType.get(req.canonicalType),
+    matchedRuleIds: req.matchedRuleIds,
+    matchedCategoryNames: req.matchedCategoryNames,
+    isGlobal: req.isGlobal,
+    allEligibleAgents: req.allEligibleAgents,
+    responsibleAgentCategories: req.responsibleAgentCategories,
+    responsibleAgents: req.responsibleAgents,
   }));
 
   const required = ruleStatuses.filter(r => r.rule.required);
@@ -104,6 +125,55 @@ export async function getDocumentCompleteness(invoiceId: number, executor: Pick<
     canStartReview: missingForReview.length === 0,
     canApprove: missingForReview.length === 0 && missingForApproval.length === 0,
     reviews,
+    carrierCategories: resolution.carrierCategories,
+    allEligibleAgents: resolution.allEligibleAgents,
+    responsibleAgentCategories: resolution.responsibleAgentCategories,
+    responsibleAgents: resolution.responsibleAgents,
+  };
+}
+
+/**
+ * Evaluates a Portal Submission's uploaded documents against the carrier's
+ * applicable category-based and global rules.
+ */
+export async function evaluateSubmissionDocuments(
+  carrierId: number | null | undefined,
+  submissionDocs: Array<{ docType?: string | null; documentType?: string | null; originalName?: string | null }>,
+  executor: Pick<typeof db, "select"> = db,
+) {
+  const resolution = await resolveRulesForCarrier(carrierId ?? null, executor);
+  const presentTypes = new Set(
+    submissionDocs
+      .map(d => d.docType || d.documentType || "")
+      .filter(Boolean)
+      .map(t => checklistType(t)),
+  );
+
+  const requirements = resolution.requirements.map(req => ({
+    documentType: req.rule.documentType,
+    label: req.rule.label,
+    required: req.rule.required,
+    requiredForStage: req.rule.requiredForStage,
+    present: presentTypes.has(req.canonicalType),
+    isGlobal: req.isGlobal,
+    matchedCategoryNames: req.matchedCategoryNames,
+    responsibleAgents: req.responsibleAgents,
+    responsibleAgentCategories: req.responsibleAgentCategories,
+  }));
+
+  const missingForReview = requirements.filter(r => r.required && r.requiredForStage === "start_review" && !r.present).map(r => r.label);
+  const missingForApproval = requirements.filter(r => r.required && r.requiredForStage === "approve" && !r.present).map(r => r.label);
+
+  return {
+    carrierCategories: resolution.carrierCategories,
+    allEligibleAgents: resolution.allEligibleAgents,
+    responsibleAgentCategories: resolution.responsibleAgentCategories,
+    responsibleAgents: resolution.responsibleAgents,
+    requirements,
+    missingForReview,
+    missingForApproval,
+    canStartReview: missingForReview.length === 0,
+    canApprove: missingForReview.length === 0 && missingForApproval.length === 0,
   };
 }
 
@@ -149,7 +219,8 @@ export async function seedDocumentRules(): Promise<void> {
   const [existing] = await db.select({ id: documentRules.id }).from(documentRules).limit(1);
   if (existing) {
     // Commercial invoices and PODs remain visible checklist items, but they
-    // must not block review, approval, or required-document completeness.
+    // must not block review, approval, or required-document completeness
+    // on the default global rules.
     await db.update(documentRules)
       .set({ required: false })
       .where(eq(documentRules.documentType, "invoice"));
@@ -168,6 +239,8 @@ export async function seedDocumentRules(): Promise<void> {
       requiredForStage: "start_review",
       sortOrder: 1,
       active: true,
+      allCarrierCategories: true,
+      allEligibleAgents: true,
     },
     {
       documentType: "bill_of_lading",
@@ -177,6 +250,8 @@ export async function seedDocumentRules(): Promise<void> {
       requiredForStage: "start_review",
       sortOrder: 2,
       active: true,
+      allCarrierCategories: true,
+      allEligibleAgents: true,
     },
     {
       documentType: "invoice",
@@ -186,6 +261,8 @@ export async function seedDocumentRules(): Promise<void> {
       requiredForStage: "approve",
       sortOrder: 3,
       active: true,
+      allCarrierCategories: true,
+      allEligibleAgents: true,
     },
     {
       documentType: "proof_of_delivery",
@@ -195,6 +272,8 @@ export async function seedDocumentRules(): Promise<void> {
       requiredForStage: "approve",
       sortOrder: 4,
       active: true,
+      allCarrierCategories: true,
+      allEligibleAgents: true,
     },
   ]);
 

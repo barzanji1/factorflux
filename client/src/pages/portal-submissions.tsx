@@ -84,10 +84,12 @@ interface PortalUser {
   emailSent?: boolean;
 }
 
-const STATUS_OPTS = ["submitted", "under_review", "approved", "funded", "rejected"];
+const STATUS_OPTS = ["draft", "submitted", "under_review", "correction_requested", "approved", "funded", "rejected"];
 const STATUS_TONE: Record<string, "neutral" | "accent" | "success" | "warning"> = {
+  draft: "neutral",
   submitted: "accent",
   under_review: "warning",
+  correction_requested: "warning",
   approved: "success",
   funded: "success",
   rejected: "neutral",
@@ -782,6 +784,10 @@ export default function PortalSubmissionsPage() {
                   ["Payment", detail.paymentType],
                   ["Submitted", detail.submittedAt ? new Date(detail.submittedAt).toLocaleString() : "—"],
                   ["Load type", detail.loadType],
+                  ["Billing method", (detail as any).billingMethod ? String((detail as any).billingMethod).replaceAll("_", " ") : "flat rate"],
+                  ["Hours / Rate", (detail as any).hoursWorked ? `${(detail as any).hoursWorked} hrs × $${(detail as any).hourlyRate ?? "—"}` : "—"],
+                  ["Revision", `Rev ${(detail as any).revisionNumber ?? 1}${(detail as any).lastModifiedByName ? ` · ${(detail as any).lastModifiedByName} (${(detail as any).lastModifiedByRole || "user"})` : ""}`],
+                  ["Broker approval", (detail as any).brokerApprovalStatus ? String((detail as any).brokerApprovalStatus).replaceAll("_", " ") : "not required"],
                 ].map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <p className="text-xs text-[#888]">{label}</p>
@@ -789,6 +795,53 @@ export default function PortalSubmissionsPage() {
                   </div>
                 ))}
               </NeuCard>
+
+              {((detail as any).diffs?.length > 0 || (detail as any).brokerNotes || (detail as any).correctionReason) && (
+                <NeuCard className="space-y-2.5 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-700">
+                      Revised Submission Comparison (Rev {(detail as any).revisionNumber ?? 1})
+                    </p>
+                    {(detail as any).lastModifiedByName && (
+                      <span className="text-xs text-[#666]">
+                        Modified by {(detail as any).lastModifiedByName} ({(detail as any).lastModifiedByRole})
+                      </span>
+                    )}
+                  </div>
+                  {(detail as any).brokerNotes && (
+                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                      <strong>Broker Note:</strong> {(detail as any).brokerNotes}
+                    </p>
+                  )}
+                  {(detail as any).correctionReason && (detail as any).correctionReason !== (detail as any).brokerNotes && (
+                    <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-800">
+                      <strong>Correction Note:</strong> {(detail as any).correctionReason}
+                    </p>
+                  )}
+                  {(detail as any).diffs?.length > 0 && (
+                    <div className="overflow-x-auto rounded-lg border border-amber-200/80 bg-white">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-amber-50/70 text-[11px] text-amber-900">
+                          <tr>
+                            <th className="px-3 py-1.5">Field</th>
+                            <th className="px-3 py-1.5">Original</th>
+                            <th className="px-3 py-1.5">Revised</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {(detail as any).diffs.map((d: any) => (
+                            <tr key={d.field}>
+                              <td className="px-3 py-1.5 font-medium text-slate-700">{d.label}</td>
+                              <td className="px-3 py-1.5 font-mono text-slate-500 line-through">{d.originalValue ?? "—"}</td>
+                              <td className="px-3 py-1.5 font-mono font-bold text-slate-900">{d.revisedValue ?? "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </NeuCard>
+              )}
 
               {(detail.instructionsSubject || detail.instructionsDetails) && (
                 <NeuCard className="p-4">
@@ -836,6 +889,33 @@ export default function PortalSubmissionsPage() {
               )}
 
               <NeuCard className="space-y-3 p-4">
+                {(detail as any).ruleEvaluation && (
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold uppercase tracking-[0.08em] text-[#555]">Applicable Document Rules</span>
+                      {(detail as any).ruleEvaluation.carrierCategories?.length > 0 && (
+                        <span className="text-[11px] font-semibold text-[#27aab8]">
+                          Categories: {(detail as any).ruleEvaluation.carrierCategories.map((c: any) => c.name).join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    {((detail as any).ruleEvaluation.missingForReview?.length > 0 || (detail as any).ruleEvaluation.missingForApproval?.length > 0) ? (
+                      <p className="font-semibold text-amber-700">
+                        Missing mandatory docs: {[...(detail as any).ruleEvaluation.missingForReview, ...(detail as any).ruleEvaluation.missingForApproval].join(", ")}
+                      </p>
+                    ) : (
+                      <p className="font-semibold text-emerald-700">All applicable mandatory category documents are attached.</p>
+                    )}
+                    {!(detail as any).ruleEvaluation.allEligibleAgents && (
+                      <p className="text-[11px] text-[#555]">
+                        Responsible: {[
+                          ...((detail as any).ruleEvaluation.responsibleAgentCategories ?? []).map((c: any) => c.name),
+                          ...((detail as any).ruleEvaluation.responsibleAgents ?? []).map((a: any) => a.name),
+                        ].join(", ") || "Assigned team"}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#888]">Review record</p><div className="mt-2">{reviewIndicator(detail)}</div></div>
                   {detail.reviewedBy && <p className="text-xs text-[#888]">Reviewed by {detail.reviewedBy}</p>}
@@ -858,6 +938,32 @@ export default function PortalSubmissionsPage() {
                   />
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">
+                  {!(detail as any).isLocked && (
+                    <NeuButton
+                      onClick={async () => {
+                        const reason = editNotes.trim() || window.prompt("Enter the correction note to send to the carrier:");
+                        if (!reason || reason.trim().length < 3) return;
+                        try {
+                          const res = await fetch(`/api/carrier-portal/submissions/${detail.id}/request-corrections`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            credentials: "include",
+                            body: JSON.stringify({ reason: reason.trim() }),
+                          });
+                          const body = await res.json().catch(() => ({}));
+                          if (!res.ok) throw new Error(body.message || "Could not request corrections");
+                          queryClient.invalidateQueries({ queryKey: ["/api/carrier-portal/submissions"] });
+                          toast({ title: "Correction request sent to carrier" });
+                          setDetail(null);
+                        } catch (err: any) {
+                          toast({ title: err?.message || "Failed to request corrections", variant: "destructive" });
+                        }
+                      }}
+                      className="min-h-9 px-3 py-1.5 text-xs"
+                    >
+                      Request corrections
+                    </NeuButton>
+                  )}
                   <NeuButton variant="accent" onClick={() => updateMutation.mutate({ id: detail.id, status: editStatus, notes: editNotes })} disabled={updateMutation.isPending} className="min-h-9 px-3 py-1.5 text-xs">
                     {updateMutation.isPending ? "Saving…" : editStatus === "approved" ? "Approve submission" : editStatus === "rejected" ? "Reject submission" : "Save changes"}
                   </NeuButton>

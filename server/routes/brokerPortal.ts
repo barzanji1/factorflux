@@ -16,6 +16,14 @@ import { ConfirmationError } from "../services/brokerConfirmationService";
 import { registerServiceTicketRoutes } from "./serviceTickets";
 import { accessCors, isTrustedAccessOrigin } from "../services/accessSession";
 import { customerSmsPreferenceHandlers } from "./customerSmsConsent";
+import {
+  PortalWorkflowError,
+  getBrokerTicketDocumentSignedUrl,
+  getBrokerTicketSubmissionDetail,
+  listBrokerTicketSubmissions,
+  requestPostFundingAdjustment,
+  reviewBrokerTicketSubmission,
+} from "../services/portalWorkflow";
 
 const COOKIE = "tpf_broker_session";
 type BrokerRequest = Request & { broker: BrokerIdentity };
@@ -48,9 +56,9 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     catch (error) {
       if (res.headersSent) return;
       if (error instanceof z.ZodError) { res.status(400).json({ message: error.issues[0]?.message ?? "Invalid input." }); return; }
-      if (error instanceof BrokerPortalError || error instanceof ConfirmationError) {
+      if (error instanceof BrokerPortalError || error instanceof ConfirmationError || error instanceof PortalWorkflowError) {
         if (error.status === 429) res.setHeader("Retry-After", "3600");
-        res.status(error.status).json({ message: error.message }); return;
+        res.status(error.status).json({ message: error.message, ...(error instanceof PortalWorkflowError && error.details ? { details: error.details } : {}) }); return;
       }
       if (error instanceof multer.MulterError) { res.status(400).json({ message: "Upload one PDF, JPEG, or PNG up to 15 MB." }); return; }
       console.error("[brokerPortal] Request failed:", error instanceof Error ? error.name : "UnknownError");
@@ -166,6 +174,52 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     const id = portalId.parse(req.params.id); await ownBrokerInvoice(req.broker, id);
     await portalRateLimit("note/user", String(req.broker.id), 60);
     res.status(201).json(await addBrokerNote(id, req.body, { brokerUserId: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName }));
+  }));
+
+  // ─── Carrier Ticket Submissions Review & Approval (Broker-Scoped) ─────────
+  app.get("/api/broker/ticket-submissions", auth, wrap(async (req, res) => {
+    res.json(await listBrokerTicketSubmissions(
+      { id: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName, companyName: req.broker.companyName, email: req.broker.email },
+      { status: req.query.status, search: req.query.search, page: req.query.page },
+    ));
+  }));
+  app.get("/api/broker/ticket-submissions/:id", auth, wrap(async (req, res) => {
+    res.json(await getBrokerTicketSubmissionDetail(
+      { id: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName, companyName: req.broker.companyName, email: req.broker.email },
+      portalId.parse(req.params.id),
+    ));
+  }));
+  app.post("/api/broker/ticket-submissions/:id/review", auth, wrap(async (req, res) => {
+    await portalRateLimit("ticket-review/user", String(req.broker.id), 120);
+    res.json(await reviewBrokerTicketSubmission(
+      { id: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName, companyName: req.broker.companyName, email: req.broker.email },
+      portalId.parse(req.params.id),
+      req.body,
+    ));
+  }));
+  app.post("/api/broker/ticket-submissions/:id/adjustment-request", auth, wrap(async (req, res) => {
+    await portalRateLimit("ticket-adjust/user", String(req.broker.id), 30);
+    res.status(201).json(await requestPostFundingAdjustment(
+      { role: "broker", actorId: String(req.broker.id), actorName: req.broker.contactName, companyName: req.broker.companyName, brokerId: req.broker.brokerId },
+      portalId.parse(req.params.id),
+      req.body?.reason,
+    ));
+  }));
+  app.get("/api/broker/ticket-submissions/:id/documents/:documentId/view", auth, wrap(async (req, res) => {
+    res.redirect(302, await getBrokerTicketDocumentSignedUrl(
+      { id: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName, companyName: req.broker.companyName, email: req.broker.email },
+      portalId.parse(req.params.id),
+      portalId.parse(req.params.documentId),
+      "inline",
+    ));
+  }));
+  app.get("/api/broker/ticket-submissions/:id/documents/:documentId/download", auth, wrap(async (req, res) => {
+    res.redirect(302, await getBrokerTicketDocumentSignedUrl(
+      { id: req.broker.id, brokerId: req.broker.brokerId, name: req.broker.contactName, companyName: req.broker.companyName, email: req.broker.email },
+      portalId.parse(req.params.id),
+      portalId.parse(req.params.documentId),
+      "attachment",
+    ));
   }));
   // A Phase 2 UI can use these new staff-only reply endpoints. No existing
   // internal page or route is changed, and broker cookies cannot authorize them.

@@ -13,6 +13,8 @@ export const brokerKeys = {
   detail: (id: string) => ["broker-portal", "invoice", id] as const,
   documents: (id: string) => ["broker-portal", "documents", id] as const,
   notes: (id: string, page: number) => ["broker-portal", "notes", id, page] as const,
+  tickets: (status: string, search: string, page: number) => ["broker-portal", "tickets", status, search, page] as const,
+  ticketDetail: (id: number | null) => ["broker-portal", "ticket", id] as const,
 };
 
 export class BrokerPortalError extends Error {
@@ -107,6 +109,29 @@ export function useBrokerNotes(id: string, page: number, enabled: boolean) {
     queryFn: () => brokerRequest<BrokerPortalNotesPage>(`/api/broker/invoices/${encodeURIComponent(id)}/notes?page=${page}`),
     enabled: enabled && !!id,
     refetchInterval: visiblePoll,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useBrokerTicketSubmissions(status: string, search: string, page: number, enabled: boolean) {
+  return useQuery<any>({
+    queryKey: brokerKeys.tickets(status, search, page),
+    queryFn: () => {
+      const qs = new URLSearchParams({ status, page: String(page) });
+      if (search.trim()) qs.set("search", search.trim());
+      return brokerRequest<any>(`/api/broker/ticket-submissions?${qs.toString()}`);
+    },
+    enabled,
+    refetchInterval: visiblePoll,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useBrokerTicketDetail(id: number | null, enabled: boolean) {
+  return useQuery<any>({
+    queryKey: brokerKeys.ticketDetail(id),
+    queryFn: () => brokerRequest<any>(`/api/broker/ticket-submissions/${id}`),
+    enabled: enabled && id !== null,
     refetchOnWindowFocus: true,
   });
 }

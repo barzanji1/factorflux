@@ -13,6 +13,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { displayLoadType } from "@shared/load-types";
+import { BILLING_METHODS, calculatePortalBilling, type BillingMethod } from "@shared/portal-billing";
+const BILLING_METHOD_LABELS: Record<BillingMethod, string> = {
+  flat_rate: "Flat Rate",
+  hourly: "Hourly (Quarter-Hour)",
+  per_load: "Per Load",
+  per_ton: "Per Ton",
+  per_mile: "Per Mile",
+};
 import { NeuNotice } from "@/components/shared/NeuNotice";
 
 interface PortalUser { id: number; status: string; carrierId?: number | null; cargoType?: string | null; }
@@ -72,6 +80,16 @@ export default function PortalSubmit() {
   const [preflightError, setPreflightError] = useState("");
   const [acknowledgements, setAcknowledgements] = useState<Record<string, { acknowledged: boolean; reason: string }>>({});
   const [preflightLoading, setPreflightLoading] = useState(false);
+  const [billingMethod, setBillingMethod] = useState<BillingMethod>("flat_rate");
+  const [hoursWorked, setHoursWorked] = useState("");
+  const [hourlyRate, setHourlyRate] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [unitRate, setUnitRate] = useState("");
+  const [brokerFeePercent, setBrokerFeePercent] = useState("");
+  const [brokerFeeFixed, setBrokerFeeFixed] = useState("");
+  const [fuelSurchargePercent, setFuelSurchargePercent] = useState("");
+  const [fuelSurchargeFixed, setFuelSurchargeFixed] = useState("");
+  const [billingError, setBillingError] = useState<string | null>(null);
   const preflightRequest = useRef(0);
   const fileInputRefs = useRef<Record<DocType, HTMLInputElement | null>>({} as any);
 
@@ -171,6 +189,18 @@ export default function PortalSubmit() {
       if (!hasRateConfirmation || !hasBol) throw new Error("Rate Confirmation and Bill of Lading are required.");
       const fd = new FormData();
       Object.entries(data).forEach(([key, value]) => fd.append(key, value == null ? "" : String(value)));
+      fd.append("billingMethod", billingMethod);
+      if (billingMethod === "hourly") {
+        fd.append("hoursWorked", hoursWorked);
+        fd.append("hourlyRate", hourlyRate);
+      } else if (billingMethod !== "flat_rate") {
+        fd.append("quantity", quantity);
+        fd.append("unitRate", unitRate);
+      }
+      if (brokerFeePercent) fd.append("brokerFeePercent", brokerFeePercent);
+      if (brokerFeeFixed) fd.append("brokerFeeFixed", brokerFeeFixed);
+      if (fuelSurchargePercent) fd.append("fuelSurchargePercent", fuelSurchargePercent);
+      if (fuelSurchargeFixed) fd.append("fuelSurchargeFixed", fuelSurchargeFixed);
       fd.append("acknowledgements", JSON.stringify(
         preflightAlerts.filter(alert => alert.severity === "ack" && acknowledgements[alert.code]?.acknowledged)
           .map(alert => ({ code: alert.code, reason: acknowledgements[alert.code]?.reason || "" }))
@@ -330,8 +360,187 @@ export default function PortalSubmit() {
                 <FormField control={form.control} name="driverName" render={({ field }) => (
                   <FormItem><FormLabel>Driver *</FormLabel><FormControl><Input {...field} placeholder="Driver name" /></FormControl><FormMessage /></FormItem>
                 )} />
+                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Billing Method & Calculation
+                    </label>
+                    <select
+                      value={billingMethod}
+                      onChange={e => {
+                        const next = e.target.value as BillingMethod;
+                        setBillingMethod(next);
+                        setBillingError(null);
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                    >
+                      {BILLING_METHODS.map(m => (
+                        <option key={m} value={m}>{BILLING_METHOD_LABELS[m]}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {billingMethod === "hourly" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Hours Worked (quarter-hour: .00, .25, .50, .75) *
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.25"
+                          min="0.25"
+                          value={hoursWorked}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setHoursWorked(val);
+                            try {
+                              if (val && hourlyRate) {
+                                const calc = calculatePortalBilling({
+                                  billingMethod: "hourly",
+                                  hoursWorked: val,
+                                  hourlyRate,
+                                  brokerFeePercent,
+                                  brokerFeeFixed,
+                                  fuelSurchargePercent,
+                                  fuelSurchargeFixed,
+                                });
+                                form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+                                setBillingError(null);
+                              }
+                            } catch (err: any) {
+                              setBillingError(err?.message || "Use quarter-hour increments (.00, .25, .50, .75)");
+                            }
+                          }}
+                          placeholder="e.g. 21.75"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">Hourly Rate ($) *</label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={hourlyRate}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setHourlyRate(val);
+                            try {
+                              if (hoursWorked && val) {
+                                const calc = calculatePortalBilling({
+                                  billingMethod: "hourly",
+                                  hoursWorked,
+                                  hourlyRate: val,
+                                  brokerFeePercent,
+                                  brokerFeeFixed,
+                                  fuelSurchargePercent,
+                                  fuelSurchargeFixed,
+                                });
+                                form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+                                setBillingError(null);
+                              }
+                            } catch (err: any) {
+                              setBillingError(err?.message || "Invalid hourly billing values");
+                            }
+                          }}
+                          placeholder="e.g. 200.00"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {billingMethod !== "hourly" && billingMethod !== "flat_rate" && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          {billingMethod === "per_ton" ? "Tons *" : billingMethod === "per_mile" ? "Miles *" : "Loads *"}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={quantity}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setQuantity(val);
+                            try {
+                              if (val && unitRate) {
+                                const calc = calculatePortalBilling({
+                                  billingMethod,
+                                  quantity: val,
+                                  unitRate,
+                                  brokerFeePercent,
+                                  brokerFeeFixed,
+                                  fuelSurchargePercent,
+                                  fuelSurchargeFixed,
+                                });
+                                form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+                                setBillingError(null);
+                              }
+                            } catch (err: any) {
+                              setBillingError(err?.message || "Invalid quantity/rate");
+                            }
+                          }}
+                          placeholder="0.00"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">Unit Rate ($) *</label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={unitRate}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setUnitRate(val);
+                            try {
+                              if (quantity && val) {
+                                const calc = calculatePortalBilling({
+                                  billingMethod,
+                                  quantity,
+                                  unitRate: val,
+                                  brokerFeePercent,
+                                  brokerFeeFixed,
+                                  fuelSurchargePercent,
+                                  fuelSurchargeFixed,
+                                });
+                                form.setValue("amount", Number(calc.netAmount), { shouldValidate: true });
+                                setBillingError(null);
+                              }
+                            } catch (err: any) {
+                              setBillingError(err?.message || "Invalid quantity/rate");
+                            }
+                          }}
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-500">Broker Fee (%)</label>
+                      <Input type="number" step="0.01" min="0" value={brokerFeePercent} onChange={e => setBrokerFeePercent(e.target.value)} placeholder="0" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-500">Broker Fee ($)</label>
+                      <Input type="number" step="0.01" min="0" value={brokerFeeFixed} onChange={e => setBrokerFeeFixed(e.target.value)} placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-500">Fuel Surcharge (%)</label>
+                      <Input type="number" step="0.01" min="0" value={fuelSurchargePercent} onChange={e => setFuelSurchargePercent(e.target.value)} placeholder="0" />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] text-slate-500">Fuel Surcharge ($)</label>
+                      <Input type="number" step="0.01" min="0" value={fuelSurchargeFixed} onChange={e => setFuelSurchargeFixed(e.target.value)} placeholder="0.00" />
+                    </div>
+                  </div>
+                  {billingError && <p className="text-xs font-medium text-red-600">{billingError}</p>}
+                </div>
+
                 <FormField control={form.control} name="amount" render={({ field }) => (
-                  <FormItem><FormLabel>Invoice Amount *</FormLabel><FormControl><Input {...field} type="number" step="0.01" placeholder="0.00" onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>{billingMethod === "flat_rate" ? "Invoice Amount *" : "Calculated Net Amount *"}</FormLabel><FormControl><Input {...field} type="number" step="0.01" placeholder="0.00" readOnly={billingMethod !== "flat_rate"} onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="paymentType" render={({ field }) => (
                   <FormItem>
