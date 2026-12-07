@@ -166,13 +166,31 @@ test("Broker Activity: money snapshots, filters, reports, isolated alerts, prefe
     for (const path of ["/api/internal/broker-activity", "/api/internal/broker-activity/stats", "/api/internal/broker-activity/report", "/api/internal/broker-activity/report/csv", "/api/internal/broker-activity/brokers", "/api/internal/notifications", "/api/internal/notifications/unread-count", "/api/internal/settings/broker-notifications"]) {
       assert.equal((await get(path)).status, 200, path);
       assert.equal((await get(path, manager)).status, 200, path);
-      assert.equal((await get(path, employee)).status, 403, path);
+      assert.equal((await get(path, employee)).status, path.startsWith("/api/internal/notifications") ? 200 : 403, path);
       assert.equal((await fetch(url + path)).status, 401, path);
     }
     assert.equal((await get("/api/internal/broker-activity?dateFrom=oops")).status, 400);
     assert.equal((await fetch(`${url}/api/internal/notifications/${adminAlerts[0].id}/read`, { method: "POST", headers: { "x-fixture-user": manager } })).status, 404);
     assert.equal((await fetch(`${url}/api/internal/notifications/${adminAlerts[0].id}/read`, { method: "POST", headers: { "x-fixture-user": admin } })).status, 200);
     assert.equal((await query("SELECT read FROM notifications WHERE id=$1", [adminAlerts[0].id])).rows[0].read, true);
+    const personal = (await query("INSERT INTO notifications(user_id,title,message,type) VALUES($1,'Fictional','Private notification','info') RETURNING id", [employee])).rows[0].id;
+    const readPersonal = (headers: Record<string, string> = {}, id = personal) => fetch(`${url}/api/internal/notifications/${id}/read`, {
+      method: "POST", headers: { "x-fixture-user": employee, ...headers },
+    });
+    assert.equal((await readPersonal({ origin: "https://preview.example.test", "sec-fetch-site": "same-origin" })).status, 200,
+      "A browser's same-origin metadata survives a proxy Host rewrite");
+    assert.equal((await readPersonal({ origin: "https://attacker.example.test", "sec-fetch-site": "cross-site" })).status, 403);
+    assert.equal((await readPersonal({ origin: "https://attacker.example.test" })).status, 403);
+    assert.equal((await readPersonal({ origin: "capacitor://localhost" })).status, 200);
+    assert.equal((await readPersonal({}, adminAlerts[0].id)).status, 404);
+    assert.equal((await readPersonal()).status, 200, "Read acknowledgement is idempotent");
+    await query("UPDATE notifications SET read=false WHERE id=$1", [personal]);
+    assert.equal((await (await get("/api/internal/notifications/unread-count", employee)).json()).count, 1);
+    assert.equal((await fetch(url + "/api/internal/notifications/read-all", { method: "POST", headers: { "x-fixture-user": employee } })).status, 200);
+    assert.equal((await (await get("/api/internal/notifications/unread-count", employee)).json()).count, 0);
+    assert.equal((await query("SELECT read FROM notifications WHERE id=$1", [personal])).rows[0].read, true);
+    await query("UPDATE users SET status='inactive' WHERE id=$1", [employee]);
+    assert.equal((await readPersonal()).status, 403);
     const invalidOrigin = await fetch(url + "/api/internal/settings/broker-notifications", { method: "PUT", headers: { "x-fixture-user": admin, origin: "https://attacker.example.test", "Content-Type": "application/json" }, body: JSON.stringify({ inApp: false, email: true }) });
     assert.equal(invalidOrigin.status, 403);
     await query("UPDATE users SET role='employee' WHERE id=$1", [manager]);

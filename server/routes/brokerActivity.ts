@@ -1,6 +1,7 @@
 import type { Express, RequestHandler, Request, Response } from "express";
 import { z } from "zod";
 import { pool } from "../db";
+import { isTrustedAccessOrigin } from "../services/accessSession";
 import {
   activityFilters, brokerActivityBrokers, brokerActivityPage, brokerActivityStats, brokerNotificationPrefs,
   brokerResponseCsv, brokerResponseReport, positiveId, updateBrokerNotificationPrefs, type ActivityScope,
@@ -48,7 +49,22 @@ export function registerBrokerActivityRoutes(app: Express, auth: RequestHandler)
   };
   const activity = "/api/internal/broker-activity", notifications = "/api/internal/notifications", settings = "/api/internal/settings/broker-notifications";
   app.use(activity, auth, managers);
-  app.use(notifications, auth, managers);
+  // Personal inbox access is not a Broker Activity management permission.
+  // Authorize against the current staff record, never a cached session role.
+  app.use(notifications, auth, async (req: any, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    try {
+      const user = (await pool.query("SELECT role,status,is_test_account FROM users WHERE id=$1", [req.user.id])).rows[0];
+      if (!user || user.status !== "active" || !["admin", "manager", "employee", "agent"].includes(user.role)) {
+        return void res.status(403).json({ message: "Active staff access required." });
+      }
+      if (!["GET", "HEAD"].includes(req.method) && !isTrustedAccessOrigin(req)) {
+        return void res.status(403).json({ message: "Cross-site requests are not allowed." });
+      }
+      req.brokerActivityScope = { userId: req.user.id, isTest: !!user.is_test_account };
+      next();
+    } catch { res.status(503).json({ message: "Notification access could not be verified." }); }
+  });
   app.use(settings, auth, managers);
   app.get(activity, wrap(async (req, res) => res.json(await brokerActivityPage(req.brokerActivityScope, activityFilters.parse(req.query)))));
   app.get(`${activity}/stats`, wrap(async (req, res) => res.json(await brokerActivityStats(req.brokerActivityScope, activityFilters.parse(req.query)))));
