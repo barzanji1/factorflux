@@ -1,0 +1,22 @@
+.ff-workflow-strip {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.5rem;
+  border-top:2px solid var(--ff-backoffice-line-strong);
+  background:var(--ff-backoffice-panel-raised);
+  color:var(--ff-backoffice-copy);
+  padding:.625rem 1.5rem;
+  font-size:.75rem;
+  line-height:1rem;
+  font-weight:600;
+}
+.ff-workflow-strip > svg:first-child { color:var(--ff-status-info-accent); }
+.ff-workflow-strip .ff-workflow-separator,
+.ff-workflow-strip .ff-workflow-description { color:var(--ff-backoffice-muted); }
+.ff-workflow-strip .ff-workflow-description { margin-left:auto; font-weight:400; }
+.ff-workflow-strip .ff-workflow-status { text-transform:capitalize; }
+.ff-workflow-status:is([data-workflow-status="submitted"],[data-workflow-status="in_review"],[data-workflow-status="under_review"],[data-workflow-status="funded"]) { color:var(--ff-status-info-accent); }
+.ff-workflow-status:is([data-workflow-status="approved"],[data-workflow-status="paid"],[data-workflow-status="settled"]) { color:var(--ff-backoffice-success); }
+.ff-workflow-status:is([data-workflow-status="docs_pending"],[data-workflow-status="on_hold"],[data-workflow-status="held"]) { color:var(--ff-backoffice-warning); }
+.ff-workflow-status:is([data-workflow-status="rejected"],[data-workflow-status="cancelled"],[data-workflow-status="charged_back"]) { color:var(--ff-backoffice-danger); }

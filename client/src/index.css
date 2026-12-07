@@ -786,7 +786,7 @@ body {
   box-shadow: inset 3px 3px 6px #c8c8c8, inset -3px -3px 6px #fff;
 }
 
-*:focus-visible {
+*:focus-visible:not([data-ff-surface="menu"]):not([role="menu"]):not([role="listbox"]):not([data-radix-popper-content-wrapper]) {
   outline: 2px solid #098b9f;
   outline-offset: 2px;
 }

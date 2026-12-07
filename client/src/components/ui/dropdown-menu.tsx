@@ -52,7 +52,7 @@ const DropdownMenuSubContent = React.forwardRef<
     ref={ref}
     className={cn(
       [
-        "z-50 min-w-[10rem] overflow-hidden rounded-xl border border-[hsl(var(--border))]",
+        "z-50 min-w-[10rem] overflow-hidden rounded-xl border border-[hsl(var(--border))] outline-none",
         "bg-popover p-2 text-popover-foreground shadow-sm",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
         "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
@@ -81,7 +81,7 @@ const DropdownMenuContent = React.forwardRef<
       className={cn(
         [
         "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem]",
-          "overflow-y-auto overflow-x-hidden rounded-sm border border-border",
+          "overflow-y-auto overflow-x-hidden rounded-sm border border-border outline-none",
           "bg-popover p-1 text-popover-foreground shadow-sm",
           "data-[state=open]:animate-in data-[state=closed]:animate-out",
           "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",

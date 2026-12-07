@@ -27,7 +27,7 @@ import {
   ArrowLeft, CheckCircle2, Circle, FileText, DollarSign, AlertTriangle,
   CreditCard, Clock, TrendingUp, User, Building2, Calendar,
   ExternalLink, FileCheck, ReceiptText, Banknote, ShieldAlert, Activity,
-  ChevronRight, ArrowRight, Lock, TriangleAlert, Zap, XCircle, Info,
+  ArrowRight, Lock, TriangleAlert, Zap, XCircle, Info,
   PlayCircle, ClipboardCheck, MessageSquare, Pencil, ShieldCheck,
   Eye, Download, Loader2, Upload,
 } from "lucide-react";
@@ -46,6 +46,7 @@ import {
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { forwardRef, type ComponentProps } from "react";
 import "./invoice-detail.css";
+import { WorkflowStatusStrip } from "@/components/invoices/WorkflowStatusStrip";
 
 // Radix Select is deliberately retained for its current controlled Select value contract.
 // NeuSelect is native HTML and would alter keyboard/portal semantics.
@@ -810,14 +811,8 @@ export default function InvoiceDetail() {
                       <p className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">{fmtCurrency(detail.amount)}</p>
                     </div>
                     </div>
-                   <div className="flex items-center gap-2 border-t-2 border-[#808080] bg-[#dff5f6] px-6 py-2.5 text-xs font-semibold text-[#155e63]">
-                     <Activity className="h-3.5 w-3.5" />
-                     <span>Current workflow</span>
-                     <ChevronRight className="h-3.5 w-3.5" />
-                     <span className="capitalize">{(detail.displayStatus || detail.status || "in progress").replace(/_/g, " ")}</span>
-                     <span className="ml-auto font-normal text-[#5a5a5a]">{STAGE_META[currentStage]?.description}</span>
-                   </div>
-                   <div className="grid grid-cols-2 gap-3 border-t border-[#c9c9c9] p-4 sm:grid-cols-4">
+                   <WorkflowStatusStrip status={detail.displayStatus || detail.status || "in progress"} description={STAGE_META[currentStage]?.description} />
+                   <div className="grid grid-cols-2 gap-3 border-t border-[var(--ff-backoffice-line)] p-4 sm:grid-cols-4">
                     {[
                       { label: "Advance",   value: detail.payout ? fmtCurrency(detail.payout.advanceAmount) : "—", tint: "violet" },
                       { label: "Fee",       value: detail.payout ? fmtCurrency(detail.payout.feeAmount)     : "—", tint: "amber"  },

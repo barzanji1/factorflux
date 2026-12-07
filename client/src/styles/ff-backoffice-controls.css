@@ -936,8 +936,8 @@
     background: color-mix(in srgb, var(--ff-backoffice-danger) 16%, var(--ff-backoffice-panel)) !important;
     color: var(--ff-backoffice-ink) !important;
   }
-  .ff-financial-dashboard-shell :focus-visible,
-  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]) :focus-visible {
+  .ff-financial-dashboard-shell :focus-visible:not([data-ff-surface="menu"]):not([role="menu"]):not([role="listbox"]):not([data-radix-popper-content-wrapper]),
+  body:has(.ff-financial-dashboard-shell) :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]) :focus-visible:not([data-ff-surface="menu"]):not([role="menu"]):not([role="listbox"]):not([data-radix-popper-content-wrapper]) {
     outline: 2px solid var(--ff-backoffice-cyan) !important;
     outline-offset: 2px;
   }

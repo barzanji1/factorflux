@@ -91,3 +91,9 @@ Treat documented browser-testing helpers as capabilities to verify, not guarante
 **Why:** The documented testing subagent configuration was rejected as an unknown kind in this workspace.
 
 **How to apply:** When that helper is unavailable, use an existing isolated Chromium harness for real pointer and keyboard checks. Keep app authentication intact, identify fictional API fixtures, and do not claim provider or physical-device coverage from emulation.
+
+Include keyboard-to-pointer transitions when checking composite-menu focus.
+
+**Why:** Moving the pointer does not necessarily reset keyboard input modality. Roving focus can make a menu container match `:focus-visible` while crossing item gaps, although a fresh mouse-only session looks stable.
+
+**How to apply:** Open the menu with the keyboard, then repeatedly move the pointer across items, header space, and separators. Sample the outer outline and geometry while separately verifying that keyboard-focused items retain visible focus.
