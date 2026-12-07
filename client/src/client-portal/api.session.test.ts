@@ -34,6 +34,30 @@ test("offline session verification shows retry rather than treating it as logout
   mock.method(globalThis, "fetch", async () => { throw new TypeError("Mock offline"); });
   await assert.rejects(getSession(), error => error instanceof ApiError && error.status === 0);
 });
+test("a fresh cookie session wins over a different account's legacy stored bearer", async () => {
+  values.set("ff-client-session", JSON.stringify({ token: "fictional-account-a", client: { id: 1, carrierId: 2 } }));
+  const requests: string[] = [];
+  mock.method(globalThis, "fetch", async (url: any, init: any) => {
+    requests.push(String(url)); assert.deepEqual(init.headers, {});
+    return Response.json({ id: 41, carrierId: 91, companyName: "Fictional Cookie Account B" });
+  });
+  assert.equal((await getSession())?.client.id, 41);
+  assert.deepEqual(requests, ["/api/client/profile"]);
+  assert.equal(values.has("ff-client-session"), false);
+});
+test("bearer-only installations upgrade only after the cookie probe returns unauthenticated", async () => {
+  values.set("ff-client-session", JSON.stringify({ token: "fictional-existing-bearer", client: { id: 1, carrierId: 2 } }));
+  let requests = 0;
+  mock.method(globalThis, "fetch", async (url: any, init: any) => {
+    requests++;
+    if (requests === 1) { assert.equal(url, "/api/client/profile"); return new Response(null, { status: 401 }); }
+    assert.equal(url, "/api/client/session"); assert.equal(init.method, "POST");
+    assert.equal(init.headers.Authorization, "Bearer fictional-existing-bearer");
+    return Response.json({ client: { id: 41, carrierId: 91, companyName: "Fictional Upgraded Account" } });
+  });
+  assert.equal((await getSession())?.client.id, 41);
+  assert.equal(requests, 2);
+});
 test("unauthorized sessions clear cached credentials while server failures remain retryable", async () => {
   values.set("ff-client-portal", "1");
   mock.method(globalThis, "fetch", async () => new Response(null, { status: 401 }));

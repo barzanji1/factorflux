@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { z } from "zod";
 import { pool } from "../db";
+import { revokeSessionDevices, sessionBinding } from "../services/unifiedNotifications";
 import { storage } from "../storage";
 import { ClientApiError, clientId, clientPage, clientTransaction } from "../services/clientApiCommon";
 import { createClientAuth, consumeClientRegistrationAttempt, requireClientJwt } from "../services/clientApiAuth";
@@ -117,6 +118,7 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   router.get("/sms-preferences", smsPreferences.get);
   router.post("/sms-preferences", accessOrigin, smsPreferences.post);
   router.post("/logout", accessOrigin, wrap(async (req, res) => {
+    await revokeSessionDevices(sessionBinding(req.sessionID));
     const bearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
     if (bearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(bearer)]);
     await new Promise<void>((resolve, reject) => req.session.destroy((error: unknown) => error ? reject(error) : resolve()));

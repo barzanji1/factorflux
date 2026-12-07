@@ -1,5 +1,7 @@
 import type { Express } from "express";
 import { registerChargebackResolutionRoutes } from "./routes/chargebackResolutions";
+import { registerNotificationCenter } from "./routes/notificationCenter";
+import { saveFuelAdvanceHistory, saveSubmissionStatusHistory } from "./services/operationalStatusHistory";
 import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
 import { saveSession } from "./services/accessSession";
@@ -492,6 +494,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const requireAuth = authenticateCurrentUser;
   registerUnifiedAuth(app, requireAuth);
+  registerNotificationCenter(app);
   registerExternalAccessRoutes(app, requireAuth);
   // This authenticated, staff-only router owns a read-only session guard.
   // Register before the general guard, which refreshes stored identity data.
@@ -7318,7 +7321,7 @@ Trucking Pros Financial Team
           authorizedAgent: req.user.id,
           paid: body.status === "paid",
         });
-        const [legacyAdvance] = await db.insert(fuelAdvances).values(legacyData).returning();
+        const legacyAdvance = await saveFuelAdvanceHistory(null, legacyData, req.user.id);
         return res.status(201).json(legacyAdvance);
       }
       const number = (name: string, required = false) => {
@@ -7365,7 +7368,7 @@ Trucking Pros Financial Team
         fuelAdvanceData.rateConName = sanitizeOriginalName(req.file.originalname);
         fuelAdvanceData.rateConType = "application/pdf";
       }
-      const [newFuelAdvance] = await db.insert(fuelAdvances).values(fuelAdvanceData).returning();
+      const newFuelAdvance = await saveFuelAdvanceHistory(null, fuelAdvanceData, req.user.id);
       inserted = true;
       const [joined] = await db.select({
         fuelAdvance: fuelAdvances, carrierJoinedName: clients.name, brokerName: brokers.name,
@@ -7430,11 +7433,7 @@ Trucking Pros Financial Team
         updateData.owed = ((advanceCents + feeCents) / 100).toFixed(2);
       }
 
-      const [updatedFuelAdvance] = await db
-        .update(fuelAdvances)
-        .set({ ...updateData, updatedAt: new Date() })
-        .where(eq(fuelAdvances.id, id))
-        .returning();
+      const updatedFuelAdvance = await saveFuelAdvanceHistory(id, { ...updateData, updatedAt: new Date() }, (req as any).user.id);
 
       if (!updatedFuelAdvance) {
         return res.status(404).json({ message: "Fuel advance not found" });
@@ -13011,15 +13010,12 @@ RESPOND:
       const [existing] = await db.select().from(carrierSubmissions).where(eq(carrierSubmissions.id, id)).limit(1);
       if (!existing) return res.status(404).json({ message: "Submission not found" });
 
-      const [updated] = await db.update(carrierSubmissions)
-        .set({
+      const updated = await saveSubmissionStatusHistory(id, {
           ...(status && { status }),
           ...(notes !== undefined && { notes }),
           reviewedAt: existing.reviewedAt ?? new Date(),
           reviewedBy: existing.reviewedBy ?? req.user.id,
-        })
-        .where(eq(carrierSubmissions.id, id))
-        .returning();
+        }, req.user.id);
       if (!updated) return res.status(404).json({ message: "Submission not found" });
 
       // Notify carrier when status changes to a notable state

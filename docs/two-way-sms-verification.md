@@ -1,5 +1,10 @@
 # Carrier and broker SMS — implementation and verification
 
+**Current push status:** The unified worker now bridges committed incoming-SMS
+desktop notifications to enrolled staff devices. Live activation remains off.
+See [unified notification verification](unified-notifications-verification.md).
+The phase-one scope below describes the original independent SMS implementation.
+
 ## Delivered scope
 
 Core SMS runs independently of unified push notifications. No shared authentication,

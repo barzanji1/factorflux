@@ -210,6 +210,7 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     const sent: any[] = [];
     while (await deliverClientPush(async message => { sent.push(message); return "mock-only-not-sent"; }, a.id)) { /* Drain only this fixture's jobs. */ }
     assert.equal(sent.length, 5); assert.ok(sent.every(m => m.data.submissionId === String(submissionId)));
+    assert.ok(sent.every(m => !/\$|930\.12/.test(m.notification.body)), "Lock-screen previews never reuse financial inbox content");
     assert.equal((await client("/api/client/push-token", tokenA, "DELETE", { token: device })).status, 200);
     assert.equal((await query("SELECT active FROM client_push_tokens WHERE portal_user_id=$1 AND token=$2", [a.id, device])).rows[0].active, false,
       "Authenticated device cleanup must deactivate server delivery before the session is revoked");

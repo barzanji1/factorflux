@@ -1,4 +1,7 @@
 import type { Express, Request, Response, RequestHandler } from "express";
+import { pool } from "../db";
+import { notificationCenterRouter } from "./notificationCenter";
+import { revokeSessionDevices, sessionBinding } from "../services/unifiedNotifications";
 import multer from "multer";
 import { z } from "zod";
 import {
@@ -77,6 +80,14 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: 8 * 60 * 60 * 1000 });
     return sessionResult(actor, token);
   };
+  // Keep the existing broker authentication and CSRF policy on every write.
+  app.use("/api/broker/notification-center", auth, (req: any, _res, next) => {
+    req.notificationCsrf = portalCsrf(readToken(req)); next();
+  }, notificationCenterRouter(async (req: BrokerRequest) => {
+    const row = (await pool.query("SELECT auth_version FROM broker_portal_users WHERE id=$1", [req.broker.id])).rows[0];
+    return { role: "broker", id: String(req.broker.id), companyId: req.broker.brokerId, version: row.auth_version,
+      binding: `broker:${sessionBinding(readToken(req))}` };
+  }));
   registerServiceTicketRoutes(app, "/api/broker/service-tickets", auth, req => ({
     role: "broker", id: String(req.broker.id), brokerId: req.broker.brokerId,
   }), "broker");
@@ -120,6 +131,7 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
   app.get("/api/broker/sms-preferences", auth, smsPreferences.get);
   app.post("/api/broker/sms-preferences", auth, smsPreferences.post);
   app.post("/api/broker/logout", auth, wrap(async (req, res) => {
+    await revokeSessionDevices(`broker:${sessionBinding(readToken(req))}`);
     await revokeBrokerSession(readToken(req));
     await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
     res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });

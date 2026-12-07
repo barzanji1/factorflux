@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type 
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload, ClipboardList } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
+import { NotificationCenter } from "@/components/notifications/notification-center";
+import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
+import { disableUnifiedPush } from "@/lib/unified-push";
 import { StaffName } from "@/components/staff/AgentPresence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -427,16 +430,18 @@ function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote &
 
 function AuthenticatedPortal({ path, navigate, account, session }: { path: string; navigate: Navigate; account: BrokerPortalAccount; session: BrokerPortalSession }) {
   const queryClient = useQueryClient();
+  useUnifiedPushSession(`broker:${account.id}`, to => navigate(to));
   const logout = useMutation({
-    mutationFn: () => brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken)),
-    onSettled: () => { queryClient.clear(); localStorage.removeItem("ff-access-role"); window.location.replace("/login"); },
+    mutationFn: async () => { await disableUnifiedPush(); await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken)); },
+    onSuccess: () => { queryClient.clear(); localStorage.removeItem("ff-access-role"); window.location.replace("/login"); },
+    onError: () => window.alert("Sign-out could not be completed safely. Please retry."),
   });
   const loggingOut = logout.isPending;
   const onLogout = () => logout.mutate();
   const match = path.match(/^\/broker\/invoices\/([^/]+)\/?$/);
   if (match) return <InvoiceDetail id={decodeURIComponent(match[1])} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut} />;
   if (path === "/broker/tickets") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main></PortalFrame>;
-  if (path === "/broker/preferences") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose whether TPF may send optional account-related text messages.</p></div></div><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main></PortalFrame>;
+  if (path === "/broker/preferences") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose your communication preferences.</p></div></div><NotificationCenter key={account.id} accountKey={`broker:${account.id}`} showInbox /><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main></PortalFrame>;
   if (path === "/broker/login" || path === "/broker/register" || path === "/broker/verify") {
     navigate("/broker/dashboard", true);
     return <PortalFrame account={account}><div className="bp-page"><LoadingBlock /></div></PortalFrame>;

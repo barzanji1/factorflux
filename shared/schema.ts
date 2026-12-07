@@ -1009,6 +1009,7 @@ export const notifications = pgTable("notifications", {
   message: text("message").notNull(),
   type: varchar("type", { enum: ["info", "success", "warning", "error"] }).default("info").notNull(),
   read: boolean("read").default(false).notNull(),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
   entityType: varchar("entity_type"),
   entityId: integer("entity_id"),
   actionUrl: varchar("action_url"),
@@ -2898,34 +2899,58 @@ export const clientSubmissionNotes = pgTable("client_submission_notes", {
 
 export const clientPushTokens = pgTable("client_push_tokens", {
   id: serial("id").primaryKey(),
-  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }).notNull(),
+  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }),
+  staffUserId: varchar("staff_user_id").references(() => users.id, { onDelete: "cascade" }),
+  brokerUserId: integer("broker_user_id").references(() => brokerPortalUsers.id, { onDelete: "cascade" }),
+  environment: varchar("environment").default("legacy").notNull(),
+  firebaseProject: varchar("firebase_project"),
+  sessionBinding: varchar("session_binding"),
+  installationId: uuid("installation_id"),
+  authVersion: integer("auth_version").default(0).notNull(),
   token: text("token").notNull().unique(),
   platform: varchar("platform").notNull(),
   active: boolean("active").default(true).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-}, t => [index("client_push_tokens_user_idx").on(t.portalUserId, t.active)]);
+}, t => [
+  index("client_push_tokens_user_idx").on(t.portalUserId, t.active),
+  index("client_push_staff_idx").on(t.staffUserId, t.environment, t.active),
+  index("client_push_broker_idx").on(t.brokerUserId, t.environment, t.active),
+  index("client_push_installation_idx").on(t.environment, t.installationId).where(sql`${t.active}`),
+  check("client_push_single_owner", sql`num_nonnulls(${t.portalUserId},${t.staffUserId},${t.brokerUserId})=1`),
+]);
 
 export const clientNotifications = pgTable("client_notifications", {
   id: serial("id").primaryKey(),
   eventKey: varchar("event_key").notNull(),
-  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }).notNull(),
-  carrierId: integer("carrier_id").references(() => clients.id, { onDelete: "cascade" }).notNull(),
-  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }).notNull(),
+  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }),
+  carrierId: integer("carrier_id").references(() => clients.id, { onDelete: "cascade" }),
+  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }),
+  brokerUserId: integer("broker_user_id").references(() => brokerPortalUsers.id, { onDelete: "cascade" }),
+  brokerId: integer("broker_id").references(() => brokers.id, { onDelete: "cascade" }),
+  destination: varchar("destination"),
+  acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
   title: varchar("title").notNull(),
   body: text("body").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   readAt: timestamp("read_at", { withTimezone: true }),
 }, t => [
   uniqueIndex("client_notifications_portal_user_id_event_key_key").on(t.portalUserId, t.eventKey),
+  uniqueIndex("client_notification_broker_event_key").on(t.brokerUserId, t.eventKey),
+  index("client_notification_broker_inbox").on(t.brokerUserId, t.id.desc()),
   index("client_notifications_inbox_idx").on(t.portalUserId, t.carrierId, t.id.desc()),
 ]);
 
 export const clientPushDeliveries = pgTable("client_push_deliveries", {
   id: serial("id").primaryKey(),
   dedupeKey: varchar("dedupe_key").notNull().unique(),
-  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }).notNull(),
-  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }).notNull(),
+  portalUserId: integer("portal_user_id").references(() => carrierPortalUsers.id, { onDelete: "cascade" }),
+  submissionId: integer("submission_id").references(() => carrierSubmissions.id, { onDelete: "cascade" }),
+  unified: boolean("unified").default(false).notNull(),
+  environment: varchar("environment"),
+  sourceKey: varchar("source_key"),
+  destination: varchar("destination"),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
   tokenId: integer("token_id").references(() => clientPushTokens.id, { onDelete: "cascade" }).notNull(),
   title: varchar("title").notNull(),
   body: text("body").notNull(),
@@ -2936,7 +2961,32 @@ export const clientPushDeliveries = pgTable("client_push_deliveries", {
   leaseToken: uuid("lease_token"),
   lastErrorCode: varchar("last_error_code"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-}, t => [index("client_push_delivery_queue_idx").on(t.state, t.nextAttemptAt)]);
+}, t => [
+  index("client_push_delivery_queue_idx").on(t.state, t.nextAttemptAt),
+  index("unified_push_ready").on(t.environment, t.state, t.nextAttemptAt).where(sql`${t.unified}`),
+]);
+
+export const notificationProjectionReceipts = pgTable("notification_projection_receipts", {
+  sourceKey: varchar("source_key").primaryKey(),
+  projectedAt: timestamp("projected_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const notificationChannelPreferences = pgTable("notification_channel_preferences", {
+  principal: varchar("principal").primaryKey(),
+  pushEnabled: boolean("push_enabled").default(true).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const notificationRevokedBindings = pgTable("notification_revoked_bindings", {
+  binding: varchar("binding").primaryKey(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }).defaultNow().notNull(),
+});
+export const notificationDeliveryAttempts = pgTable("notification_delivery_attempts", {
+  id: serial("id").primaryKey(),
+  deliveryId: integer("delivery_id").notNull().references(() => clientPushDeliveries.id, { onDelete: "cascade" }),
+  leaseToken: uuid("lease_token").unique().notNull(),
+  outcome: varchar("outcome").notNull(),
+  errorCode: varchar("error_code"),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [index("notification_attempt_history_idx").on(t.deliveryId, t.id)]);
 
 export const clientUploadIntents = pgTable("client_upload_intents", {
   s3Key: text("s3_key").primaryKey(),

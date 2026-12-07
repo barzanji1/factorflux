@@ -213,7 +213,8 @@ async function smsBindings(q: Q, phone: string, config: SmsConfig) {
 }
 async function notifySms(q: Q, config: SmsConfig, message: any) {
   // Existing desktop bell history only. Generic safe text, no phone, content,
-  // financial amounts, or FCM calls. The future push bridge is deliberately absent.
+  // financial amounts, or FCM calls here. Unified push projects committed inbox
+  // records asynchronously; SMS transactions never depend on push delivery.
   const candidates = await q.query("SELECT id FROM users WHERE status='active' AND role IN ('admin','manager','employee')");
   for (const candidate of candidates.rows) {
     try {

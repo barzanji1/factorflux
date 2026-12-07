@@ -80,10 +80,13 @@ test("notification acknowledgements preserve origin, role and ownership checks b
       assert.equal((await post({ "Sec-Fetch-Site": "same-origin", Origin: "https://staff.example.test" }, 82)).status, 404);
       assert.deepEqual(writes.at(-1), [82, "test-reader"]);
     });
-    await t.test("missing sessions and unauthorized or inactive roles cannot write", async () => {
+    await t.test("active staff can acknowledge their own notifications without report permissions", async () => {
+      role = "employee"; assert.equal((await post({})).status, 200);
+      role = "admin";
+    });
+    await t.test("missing sessions and inactive staff cannot write", async () => {
       const before = writes.length;
       assert.equal((await post({ "x-test-auth": "missing" })).status, 401);
-      role = "employee"; assert.equal((await post({})).status, 403);
       role = "admin"; status = "suspended"; assert.equal((await post({})).status, 403);
       assert.equal(writes.length, before);
     });

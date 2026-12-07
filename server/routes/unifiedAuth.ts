@@ -7,6 +7,7 @@ import { credentialRealms } from "../services/externalAccess";
 import { accessCors, accessOrigin, currentExternal, establishExternal, regenerateSession, saveSession } from "../services/accessSession";
 import { brokerPortalAuth, brokerIdentity } from "../services/brokerPortalAuth";
 import { authorizedBinding } from "../services/clientApiAuth";
+import { revokeSessionDevices, sessionBinding } from "../services/unifiedNotifications";
 
 export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
   app.use(async (req, res, next) => {
@@ -78,6 +79,7 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
     res.status(403).json({ message: "Registration is invitation-only. Contact your TPF representative." }));
   app.post("/api/auth/logout", accessOrigin, async (req, _res, next) => {
     try {
+      await revokeSessionDevices(sessionBinding(req.sessionID));
       const external = (req.session as any)?.externalUser;
       if (external?.role === "broker") await pool.query("DELETE FROM broker_portal_sessions WHERE portal_user_id=$1", [external.id]);
       delete (req.session as any).externalUser;

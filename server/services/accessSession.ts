@@ -9,7 +9,11 @@ export function isTrustedAccessOrigin(req: Request) {
   if (origin && nativeOrigins.has(origin)) return true;
   if (req.get("sec-fetch-site") === "cross-site") return false;
   if (!origin) return true; // Native HTTP is not a browser's ambient-cookie request.
-  try { return new URL(origin).host === req.get("host") || req.get("sec-fetch-site") === "same-origin"; }
+  try {
+    const source = new URL(origin);
+    if (!["http:", "https:"].includes(source.protocol)) return false;
+    return source.host === req.get("host") || req.get("sec-fetch-site") === "same-origin";
+  }
   catch { return false; }
 }
 export const accessOrigin: RequestHandler = (req, res, next) => {

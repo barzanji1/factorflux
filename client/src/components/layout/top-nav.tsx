@@ -1,3 +1,4 @@
+import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { useHeaderHosted, type StaffHeaderProps } from "./sidebar-host";
@@ -121,6 +122,15 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
   const { user: authUser, logout } = useAuth();
   const { toast } = useToast();
   const [location, setLocation] = useLocation();
+  useUnifiedPushSession(authUser?.id ? `staff:${authUser.id}` : null, setLocation);
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ["/api/notifications"] });
+      void queryClient.invalidateQueries({ queryKey: ["/api/notifications/unread-count"] });
+    };
+    window.addEventListener("factorflux:notification", refresh);
+    return () => window.removeEventListener("factorflux:notification", refresh);
+  }, [authUser?.id]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchResults, setShowSearchResults] = useState(false);
@@ -176,9 +186,9 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
         && !previousIds.has(notification.id),
       )
       .forEach(item => {
-        const browserNotification = item.entityType === "chat_mention"
-          ? new window.Notification(item.title, { body: item.message })
-          : new window.Notification(item.message);
+        const browserNotification = new window.Notification("Trucking Pros Financial", {
+          body: "You have an account update. Sign in to review it.", tag: `staff-notification-${item.id}`,
+        });
         browserNotification.onclick = () => {
           window.focus();
           handleNotificationClick(item);
@@ -756,7 +766,7 @@ function TopNavContent({ title, subtitle, group, neu = true, actions }: TopNavPr
                   <Settings className="mr-2 h-4 w-4" /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={logout} className="cursor-pointer rounded-xl px-3 py-2.5 text-red-600 dark:text-red-400 focus:text-red-600">
+                <DropdownMenuItem onClick={() => void logout().catch(() => toast({ title: "Sign-out could not be completed safely", description: "Please retry while connected.", variant: "destructive" }))} className="cursor-pointer rounded-xl px-3 py-2.5 text-red-600 dark:text-red-400 focus:text-red-600">
                   <LogOut className="mr-2 h-4 w-4" /> Sign Out
                 </DropdownMenuItem>
               </DropdownMenuContent>

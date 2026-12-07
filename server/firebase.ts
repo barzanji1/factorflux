@@ -19,6 +19,7 @@ if (!raw) {
       getApps().length > 0
         ? getApps()[0]
         : initializeApp({
+            projectId: serviceAccount.project_id,
             credential: cert({
               projectId: serviceAccount.project_id,
               clientEmail: serviceAccount.client_email,

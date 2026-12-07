@@ -33,7 +33,7 @@ interface AuthContextType {
   refreshPermissions: () => Promise<void>;
   hasPermission: (key: string) => boolean;
   login: (username: string, password: string) => Promise<boolean | "external">;
-  logout: () => void;
+  logout: () => Promise<void>;
   checkAuth: () => Promise<void>;
 }
 
@@ -256,9 +256,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    const { disableUnifiedPush } = await import("@/lib/unified-push");
+    await disableUnifiedPush();
+    const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    if (!response.ok) throw new Error("Sign-out could not be completed safely. Please retry.");
     clearSession();
-    fetch("/api/auth/logout", { method: "POST" }).catch(console.error);
   }, [clearSession]);
 
   useEffect(() => {

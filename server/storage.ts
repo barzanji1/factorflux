@@ -1249,12 +1249,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updatePayout(id: number, updates: Partial<InsertPayout>): Promise<Payout> {
-    const [row] = await db
-      .update(payouts)
-      .set({ ...updates, updatedAt: new Date() })
-      .where(eq(payouts.id, id))
-      .returning();
-    return row;
+    return db.transaction(async tx => {
+      const [previous] = await tx.select().from(payouts).where(eq(payouts.id, id)).for("update");
+      const [row] = await tx.update(payouts).set({ ...updates, updatedAt: new Date() })
+        .where(eq(payouts.id, id)).returning();
+      if (row && previous && row.paymentStatus !== previous.paymentStatus) {
+        // Canonical audit capture only: no recipients, inboxes or providers in
+        // a financial transaction. The asynchronous projector can recover it.
+        await tx.insert(eventLedger).values({
+          entityType: "payout", entityId: id, eventType: "payout_status_changed",
+          actorType: row.advancePaidBy ? "user" : "system", actorId: row.advancePaidBy || "system",
+          payloadJson: { invoiceId: row.invoiceId, from: previous.paymentStatus, to: row.paymentStatus },
+        });
+      }
+      return row;
+    });
   }
 
   // Collections operations

@@ -6,7 +6,7 @@ import session from "express-session";
 import { pool } from "../db";
 import { createExternalAccess, deactivateExternal, tokenHash, credentialRealms } from "./externalAccess";
 import { registerUnifiedAuth } from "../routes/unifiedAuth";
-import { requireClientJwt } from "./clientApiAuth";
+import { requireClientJwt, createClientAuth } from "./clientApiAuth";
 import { brokerIdentity } from "./brokerPortalAuth";
 import { currentExternal } from "./accessSession";
 import type { RequestHandler } from "express";
@@ -150,6 +150,14 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
       const cookie = response.headers.getSetCookie().find(value => value.startsWith("connect.sid="))!.split(";")[0];
       assert.equal((await (await request("/api/auth/session", undefined, cookie)).json()).role, "carrier");
       assert.equal((await (await request("/api/client/profile", undefined, cookie)).json()).carrierId, carrier);
+      const legacy = createClientAuth(async () => false);
+      const oldBearer = await legacy.login({ email: second.invitation.email, password });
+      const cookieWins = await request("/api/client/profile", undefined, cookie, { Authorization: `Bearer ${oldBearer.token}` });
+      assert.equal(cookieWins.status, 200);
+      assert.equal((await cookieWins.json()).id, first.id, "Fresh cookie identity cannot be replaced by another account's native bearer");
+      const bearerOnly = await request("/api/client/profile", undefined, undefined, { Authorization: `Bearer ${oldBearer.token}` });
+      assert.equal(bearerOnly.status, 200);
+      assert.equal((await bearerOnly.json()).id, second.id, "Legitimate bearer-only upgrades remain supported");
       assert.equal((await request("/api/staff/financial", undefined, cookie)).status, 401);
       assert.equal((await request("/api/auth/login", { username: first.invitation.email, password, role: "admin" }, undefined, { Origin: "https://evil.invalid", "Sec-Fetch-Site": "cross-site" })).status, 403);
       for (const path of ["/api/client/register", "/api/broker/register", "/api/portal/register", "/api/carrier/register", "/api/carrier-registration"]) {

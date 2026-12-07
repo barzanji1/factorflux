@@ -142,7 +142,7 @@ export function createClientAuth(sendVerification: VerificationSender = verifica
 
 export const requireClientJwt: RequestHandler = async (req: any, res, next) => {
   try {
-    if (req.session?.externalUser?.role === "carrier" && !req.get("authorization")) {
+    if (req.session?.externalUser?.role === "carrier") {
       if (!["GET", "HEAD"].includes(req.method) && !isTrustedAccessOrigin(req)) throw new ClientApiError(401, "Cross-site update rejected.");
       const user = await currentExternal(req, "carrier");
       if (!user.client_email_verified_at || !await authorizedBinding(user)) throw new ClientApiError(401, "Carrier verification required.");

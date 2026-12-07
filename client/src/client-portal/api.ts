@@ -45,11 +45,15 @@ async function readStored(): Promise<Session | null> {
     }
     const headers: Record<string, string> = {};
     if (typeof legacy?.token !== "string") legacy = null;
-    if (legacy?.token) headers.Authorization = `Bearer ${legacy.token}`;
-    // Upgrade an existing bearer once; all new persistence is HTTP-only cookies.
-    const response = await fetch(apiUrl(legacy?.token ? "/api/client/session" : "/api/client/profile"), {
-      method: legacy?.token ? "POST" : "GET", headers, credentials: "include", cache: "no-store",
-    });
+    // A fresh cookie login always wins over obsolete native Preferences.
+    // Only upgrade a bearer when there is no authenticated cookie session.
+    let response = await fetch(apiUrl("/api/client/profile"), { headers: {}, credentials: "include", cache: "no-store" });
+    if (response.status === 401 && legacy?.token) {
+      headers.Authorization = `Bearer ${legacy.token}`;
+      response = await fetch(apiUrl("/api/client/session"), {
+        method: "POST", headers, credentials: "include", cache: "no-store",
+      });
+    }
     if (!response.ok) {
       if (response.status !== 401 && response.status !== 403) throw new ApiError("Unable to verify your customer session.", response.status);
       await clearSession();
@@ -123,7 +127,11 @@ export async function logout() {
   const { completeClientSignOut, unregisterNativePush } = await import("@/lib/client-native");
   await completeClientSignOut({
     // DELETE /push-token still needs the authenticated cookie being revoked.
-    unregisterDevice: async () => { if (nativeRuntime()) await unregisterNativePush(request); },
+    unregisterDevice: async () => {
+      const { disableUnifiedPush } = await import("@/lib/unified-push");
+      await disableUnifiedPush();
+      if (nativeRuntime()) await unregisterNativePush(request);
+    },
     revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
     clearLocal: clearSession,
     navigate: () => window.location.replace("/login"),

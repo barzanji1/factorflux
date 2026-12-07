@@ -1,3 +1,4 @@
+/client/public/ff-push-sw.js
 node_modules
 dist
 /generated-artifacts/

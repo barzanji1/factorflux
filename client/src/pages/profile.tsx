@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 import { StaffName } from "@/components/staff/AgentPresence";
 import { updateUserProfileSchema, type UpdateUserProfile } from "@shared/schema";
 import { apiRequest } from "@/lib/queryClient";
@@ -182,6 +183,10 @@ export default function Profile() {
         />
         <AdminPageShell className="flex-1 overflow-y-auto !min-h-0 p-6">
           <div className="max-w-4xl mx-auto space-y-6">
+        <Card>
+          <CardHeader><CardTitle>Notifications</CardTitle><CardDescription>Device delivery and persistent account updates.</CardDescription></CardHeader>
+          <CardContent><NotificationCenter key={authUser?.id} accountKey={`staff:${authUser?.id}`} /></CardContent>
+        </Card>
         {/* Profile Header */}
         <Card>
           <CardHeader>

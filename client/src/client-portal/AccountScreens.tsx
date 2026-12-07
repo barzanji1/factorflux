@@ -4,11 +4,12 @@ import { Bell, LogOut } from "lucide-react";
 import { fmtDate, logout, type NotificationItem } from "./api";
 import { useMarkRead, useNotifications, useProfile } from "./hooks";
 import { useNativePush } from "./useNativePush";
+import { NotificationCenter } from "@/components/notifications/notification-center";
 import { EmptyState, ErrorBox, LoadingRows, ProfileField, Topline, cx } from "./shared";
 import { CustomerSmsPreferences } from "../sms-public/CustomerSmsPreferences";
 import { apiUrl } from "@/lib/native-platform";
 
-export function NotificationsPage({push}:{push:ReturnType<typeof useNativePush>}) {
+export function NotificationsPage({push,accountKey}:{push:ReturnType<typeof useNativePush>;accountKey:string}) {
   const [page,setPage]=useState(1);const query=useNotifications(page);const mark=useMarkRead();
   const [,navigate]=useLocation();
   const [readError,setReadError]=useState("");
@@ -21,6 +22,7 @@ export function NotificationsPage({push}:{push:ReturnType<typeof useNativePush>}
     if(item.submissionId)navigate(`/portal/submissions/${item.submissionId}`);
   }
   return <><Topline eyebrow="Inbox" title="Notifications" subtitle={query.data?`${query.data.unreadCount} unread updates`:"Updates about your submissions."} refresh={()=>void query.refetch()}/>
+    <div className="cp-card cp-panel" style={{marginBottom:14}}><NotificationCenter key={accountKey} accountKey={accountKey} /></div>
     {readError&&<div className="cp-error" role="alert">{readError}</div>}
     {push.native&&<div className="cp-card cp-panel" style={{marginBottom:14}}><div className="cp-inline" style={{justifyContent:"space-between"}}><div><strong style={{color:"var(--cp-navy)"}}>Stay in the loop</strong><div className="cp-help" style={{marginTop:4}}>Enable device notifications for review and funding updates.</div></div><button className="cp-btn gold" onClick={()=>void push.enable()}>Enable notifications</button></div>{push.message&&<div className="cp-success">{push.message}</div>}{push.error&&<div className="cp-error">{push.error}</div>}</div>}
     <div ref={listRef} onTouchStart={pullStart} onTouchEnd={pullEnd}>{query.isLoading?<LoadingRows/>:query.isError?<ErrorBox error={query.error} retry={()=>void query.refetch()}/>:query.data?.items.length?<div className="cp-list">{query.data.items.map(item=><button className={cx("cp-card cp-notice-row",!item.readAt&&"unread")} style={{textAlign:"left",width:"100%"}} key={item.id} onClick={()=>void open(item)}><div className="cp-notice-mark"><Bell size={17}/></div><div style={{minWidth:0,flex:1}}><h3>{item.title}</h3><p>{item.body}</p><span className="cp-note-date">{fmtDate(item.createdAt)}</span></div>{!item.readAt&&<span aria-label="Unread" style={{width:8,height:8,borderRadius:"50%",background:"var(--cp-amber)",marginTop:5}}/>}</button>)}</div>:<EmptyState icon={Bell} title="All caught up" text="Important updates about review, funding and team replies will appear here."/>}</div>

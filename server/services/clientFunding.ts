@@ -61,7 +61,7 @@ export async function queueClientPush(tx: PoolClient, userId: number, submission
     ON CONFLICT(portal_user_id,event_key) DO NOTHING`, [userId, submissionId, eventKey, body]);
   await tx.query(`INSERT INTO client_push_deliveries(dedupe_key,portal_user_id,submission_id,token_id,title,body)
     SELECT $3||'/'||t.id,$1,$2,t.id,'Trucking Pros Financial',$4 FROM client_push_tokens t
-    WHERE t.portal_user_id=$1 AND t.active ON CONFLICT(dedupe_key) DO NOTHING`, [userId, submissionId, eventKey, body]);
+    WHERE t.portal_user_id=$1 AND t.active AND t.environment='legacy' ON CONFLICT(dedupe_key) DO NOTHING`, [userId, submissionId, eventKey, body]);
 }
 const stepChange = z.object({
   fundingStatus: z.enum(FUNDING_STEPS), expectedStatus: z.enum(FUNDING_STEPS),
