@@ -956,18 +956,23 @@ export default function DocumentRules() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav
-          title="Operational Rules & Agent Access"
+          title="Rules & Access"
           subtitle="Admin Workspace"
           group="Admin"
         />
 
         <div className="ff-rules-arctic custom-scrollbar flex-1 overflow-auto">
           <div className="mx-auto w-full max-w-[1360px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
-            {/* Concise Scope Subtitle & Upper-Right Primary Action */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="min-w-0 text-sm leading-relaxed text-slate-300">
-                Manage staff operational access points, granular authorization levels, responsibility routing, and carrier/broker category scope.
-              </p>
+            {/* Single Primary Page Header & Upper-Right Action */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-bold tracking-tight text-white">
+                  Operational Rules &amp; Agent Access
+                </h1>
+                <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                  Manage staff operational access points, granular authorization levels, responsibility routing, and carrier/broker category scope.
+                </p>
+              </div>
               {isManager && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
                   {(tab === "operational" || tab === "agent_assignments") && (
