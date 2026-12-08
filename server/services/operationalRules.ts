@@ -5,7 +5,11 @@ import {
   ROLE_DEFAULT_PERMISSIONS,
   agentCategories,
   agentCategoryAssignments,
+  brokerCategories,
+  brokerCategoryAssignments,
   carrierCategories,
+  carrierCategoryAssignments,
+  clients,
   invoices,
   operationalRuleAccessPoints,
   operationalRuleAgentCategories,
@@ -57,6 +61,8 @@ export async function ensureOperationalRulesTables(): Promise<void> {
           portfolio_scope VARCHAR(32) NOT NULL DEFAULT 'all',
           all_carrier_categories BOOLEAN NOT NULL DEFAULT true,
           carrier_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+          all_broker_categories BOOLEAN NOT NULL DEFAULT true,
+          broker_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
           requires_management_approval BOOLEAN NOT NULL DEFAULT false,
           active BOOLEAN NOT NULL DEFAULT true,
           priority INTEGER NOT NULL DEFAULT 100,
@@ -65,8 +71,30 @@ export async function ensureOperationalRulesTables(): Promise<void> {
           created_at TIMESTAMP NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMP NOT NULL DEFAULT NOW()
         );
+        ALTER TABLE operational_rules ADD COLUMN IF NOT EXISTS all_broker_categories BOOLEAN NOT NULL DEFAULT true;
+        ALTER TABLE operational_rules ADD COLUMN IF NOT EXISTS broker_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
         CREATE INDEX IF NOT EXISTS operational_rules_active_priority_idx
           ON operational_rules(active, priority, id);
+
+        CREATE TABLE IF NOT EXISTS broker_categories (
+          id SERIAL PRIMARY KEY,
+          name VARCHAR(120) NOT NULL,
+          slug VARCHAR(120) NOT NULL UNIQUE,
+          description TEXT,
+          active BOOLEAN NOT NULL DEFAULT true,
+          created_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMP DEFAULT NOW(),
+          updated_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS broker_category_assignments (
+          id SERIAL PRIMARY KEY,
+          broker_id INTEGER NOT NULL REFERENCES brokers(id) ON DELETE CASCADE,
+          category_id INTEGER NOT NULL REFERENCES broker_categories(id) ON DELETE CASCADE,
+          assigned_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+          created_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS broker_category_assignments_broker_cat_unique
+          ON broker_category_assignments(broker_id, category_id);
 
         CREATE TABLE IF NOT EXISTS operational_rule_agents (
           id SERIAL PRIMARY KEY,
@@ -176,7 +204,7 @@ async function hydrateOperationalRules(
   if (ruleRows.length === 0) return [];
   const ruleIds = ruleRows.map(r => r.id);
 
-  const [agentLinks, catLinks, apLinks, allUsers, allAgentCats, allAgentCatMembers, allCarrierCats] = await Promise.all([
+  const [agentLinks, catLinks, apLinks, allUsers, allAgentCats, allAgentCatMembers, allCarrierCats, allBrokerCats] = await Promise.all([
     db.select().from(operationalRuleAgents).where(inArray(operationalRuleAgents.ruleId, ruleIds)),
     db.select().from(operationalRuleAgentCategories).where(inArray(operationalRuleAgentCategories.ruleId, ruleIds)),
     db.select().from(operationalRuleAccessPoints).where(inArray(operationalRuleAccessPoints.ruleId, ruleIds)),
@@ -184,6 +212,7 @@ async function hydrateOperationalRules(
     db.select().from(agentCategories),
     db.select().from(agentCategoryAssignments),
     db.select().from(carrierCategories),
+    db.select().from(brokerCategories).catch(() => [] as Array<typeof brokerCategories.$inferSelect>),
   ]);
 
   const userMap = new Map(allUsers.map(u => [u.id, u]));
@@ -193,6 +222,7 @@ async function hydrateOperationalRules(
   }
   const agentCatMap = new Map(allAgentCats.map(c => [c.id, c]));
   const carrierCatMap = new Map(allCarrierCats.map(c => [c.id, c]));
+  const brokerCatMap = new Map(allBrokerCats.map(c => [c.id, c]));
 
   const agentsByRule = new Map<number, string[]>();
   for (const l of agentLinks) {
@@ -219,6 +249,7 @@ async function hydrateOperationalRules(
     const assignedAgentIds = agentsByRule.get(r.id) ?? [];
     const assignedCatIds = catsByRule.get(r.id) ?? [];
     const carrierCatIds = Array.isArray(r.carrierCategoryIds) ? r.carrierCategoryIds : [];
+    const brokerCatIds = Array.isArray(r.brokerCategoryIds) ? r.brokerCategoryIds : [];
     const rawAps = apsByRule.get(r.id) ?? [];
 
     return {
@@ -232,6 +263,12 @@ async function hydrateOperationalRules(
       carrierCategories: carrierCatIds
         .map(id => carrierCatMap.get(id))
         .filter((c): c is typeof allCarrierCats[number] => Boolean(c))
+        .map(c => ({ id: c.id, name: c.name, active: c.active })),
+      allBrokerCategories: r.allBrokerCategories ?? true,
+      brokerCategoryIds: brokerCatIds,
+      brokerCategories: brokerCatIds
+        .map(id => brokerCatMap.get(id))
+        .filter((c): c is typeof allBrokerCats[number] => Boolean(c))
         .map(c => ({ id: c.id, name: c.name, active: c.active })),
       agentIds: assignedAgentIds,
       agents: assignedAgentIds
@@ -288,6 +325,7 @@ export async function createOperationalRule(
   const uniqueAgentIds = Array.from(new Set(input.agentIds));
   const uniqueAgentCatIds = Array.from(new Set(input.agentCategoryIds));
   const uniqueCarrierCatIds = Array.from(new Set(input.carrierCategoryIds));
+  const uniqueBrokerCatIds = Array.from(new Set(input.brokerCategoryIds));
 
   // Verify referenced staff agents exist and are active
   if (uniqueAgentIds.length > 0) {
@@ -317,8 +355,10 @@ export async function createOperationalRule(
         description: input.description ?? null,
         responsibilityType: input.responsibilityType,
         portfolioScope: input.portfolioScope,
-        allCarrierCategories: input.portfolioScope === "all" ? true : input.allCarrierCategories,
-        carrierCategoryIds: input.portfolioScope === "carrier_categories" && !input.allCarrierCategories ? uniqueCarrierCatIds : [],
+        allCarrierCategories: input.allCarrierCategories,
+        carrierCategoryIds: input.allCarrierCategories ? [] : uniqueCarrierCatIds,
+        allBrokerCategories: input.allBrokerCategories,
+        brokerCategoryIds: input.allBrokerCategories ? [] : uniqueBrokerCatIds,
         requiresManagementApproval: input.requiresManagementApproval,
         active: input.active,
         priority: input.priority,
@@ -398,9 +438,13 @@ export async function updateOperationalRule(
   }
 
   const nextScope = patch.portfolioScope ?? beforeEnriched.portfolioScope;
-  const nextAllCarrierCats = nextScope === "all" ? true : (patch.allCarrierCategories ?? beforeEnriched.allCarrierCategories);
-  const nextCarrierCatIds = nextScope === "carrier_categories" && !nextAllCarrierCats
+  const nextAllCarrierCats = patch.allCarrierCategories ?? beforeEnriched.allCarrierCategories;
+  const nextCarrierCatIds = !nextAllCarrierCats
     ? Array.from(new Set(patch.carrierCategoryIds ?? beforeEnriched.carrierCategoryIds))
+    : [];
+  const nextAllBrokerCats = patch.allBrokerCategories ?? beforeEnriched.allBrokerCategories;
+  const nextBrokerCatIds = !nextAllBrokerCats
+    ? Array.from(new Set(patch.brokerCategoryIds ?? beforeEnriched.brokerCategoryIds))
     : [];
 
   await db.transaction(async (tx) => {
@@ -413,6 +457,8 @@ export async function updateOperationalRule(
         portfolioScope: nextScope,
         allCarrierCategories: nextAllCarrierCats,
         carrierCategoryIds: nextCarrierCatIds,
+        allBrokerCategories: nextAllBrokerCats,
+        brokerCategoryIds: nextBrokerCatIds,
         requiresManagementApproval: patch.requiresManagementApproval ?? existing.requiresManagementApproval,
         active: patch.active ?? existing.active,
         priority: patch.priority ?? existing.priority,
@@ -631,6 +677,7 @@ export async function listAgentAssignmentOverviews(): Promise<{
     allAgentCats,
     allAgentCatMembers,
     allCarrierCats,
+    allBrokerCats,
     openTaskCounts,
     pendingInvoiceCounts,
     openFollowUpCounts,
@@ -652,6 +699,7 @@ export async function listAgentAssignmentOverviews(): Promise<{
     db.select().from(agentCategories),
     db.select().from(agentCategoryAssignments),
     db.select().from(carrierCategories),
+    db.select().from(brokerCategories).catch(() => [] as Array<typeof brokerCategories.$inferSelect>),
     db
       .select({ userId: tasks.assignedTo, count: sql<number>`count(*)::int` })
       .from(tasks)
@@ -690,6 +738,7 @@ export async function listAgentAssignmentOverviews(): Promise<{
   }
 
   const carrierCatMap = new Map(allCarrierCats.map(c => [c.id, c]));
+  const brokerCatMap = new Map(allBrokerCats.map(c => [c.id, c]));
   const taskMap = new Map(openTaskCounts.filter(r => r.userId).map(r => [r.userId!, Number(r.count) || 0]));
   const invoiceMap = new Map(pendingInvoiceCounts.filter(r => r.userId).map(r => [r.userId!, Number(r.count) || 0]));
   const followUpMap = new Map(openFollowUpCounts.filter(r => r.userId).map(r => [r.userId!, Number(r.count) || 0]));
@@ -761,6 +810,11 @@ export async function listAgentAssignmentOverviews(): Promise<{
         .filter((c): c is typeof allCarrierCats[number] => Boolean(c))
         .map(c => ({ id: c.id, name: c.name })),
       allCarrierCategories: effective.allCarrierCategories,
+      brokerCategories: effective.brokerCategoryIds
+        .map(bid => brokerCatMap.get(bid))
+        .filter((c): c is typeof allBrokerCats[number] => Boolean(c))
+        .map(c => ({ id: c.id, name: c.name })),
+      allBrokerCategories: effective.allBrokerCategories,
       portfolioScope: effective.portfolioScope,
       pendingWork: {
         openTasks,
@@ -789,4 +843,127 @@ export async function listAgentAssignmentOverviews(): Promise<{
       supportedAccessPoints: OPERATIONAL_ACCESS_POINTS.length,
     },
   };
+}
+
+// ─── Server-Side Carrier & Broker Category Scope Enforcement ──────────────────
+
+export interface AgentCategoryScope {
+  allCarriers: boolean;
+  allowedCarrierCategoryIds: number[];
+  allBrokers: boolean;
+  allowedBrokerCategoryIds: number[];
+}
+
+/**
+ * Resolves an agent's active carrier and broker category scope independently.
+ * - Admins always have full scope across all carriers and brokers.
+ * - Agents with no active operational rules retain baseline unrestricted scope.
+ * - Agents with active operational rules restricted to specific carrier or broker
+ *   categories are enforced server-side to only those categories (independently).
+ */
+export async function getAgentCategoryScope(userId: string, role?: string): Promise<AgentCategoryScope> {
+  if (!userId || role === "admin") {
+    return { allCarriers: true, allowedCarrierCategoryIds: [], allBrokers: true, allowedBrokerCategoryIds: [] };
+  }
+  try {
+    await ensureOperationalRulesTables();
+    const res = await pool.query<{
+      all_carrier_categories: boolean;
+      carrier_category_ids: number[] | null;
+      all_broker_categories: boolean;
+      broker_category_ids: number[] | null;
+    }>(
+      `
+      SELECT r.all_carrier_categories, r.carrier_category_ids,
+             r.all_broker_categories, r.broker_category_ids
+      FROM operational_rules r
+      WHERE r.active = true
+        AND (
+          EXISTS (SELECT 1 FROM operational_rule_agents ra WHERE ra.rule_id = r.id AND ra.user_id = $1)
+          OR EXISTS (
+            SELECT 1
+            FROM operational_rule_agent_categories rac
+            JOIN agent_categories ac ON ac.id = rac.category_id AND ac.active = true
+            JOIN agent_category_assignments aca ON aca.category_id = ac.id AND aca.user_id = $1
+            WHERE rac.rule_id = r.id
+          )
+        )
+      `,
+      [userId],
+    );
+
+    if (res.rows.length === 0) {
+      return { allCarriers: true, allowedCarrierCategoryIds: [], allBrokers: true, allowedBrokerCategoryIds: [] };
+    }
+
+    let allCarriers = false;
+    let allBrokers = false;
+    const carrierCatIds = new Set<number>();
+    const brokerCatIds = new Set<number>();
+
+    for (const row of res.rows) {
+      if (row.all_carrier_categories) {
+        allCarriers = true;
+      } else if (Array.isArray(row.carrier_category_ids)) {
+        for (const id of row.carrier_category_ids) {
+          if (Number.isInteger(id)) carrierCatIds.add(id);
+        }
+      }
+      if (row.all_broker_categories !== false) {
+        allBrokers = true;
+      } else if (Array.isArray(row.broker_category_ids)) {
+        for (const id of row.broker_category_ids) {
+          if (Number.isInteger(id)) brokerCatIds.add(id);
+        }
+      }
+    }
+
+    return {
+      allCarriers,
+      allowedCarrierCategoryIds: Array.from(carrierCatIds).sort((a, b) => a - b),
+      allBrokers,
+      allowedBrokerCategoryIds: Array.from(brokerCatIds).sort((a, b) => a - b),
+    };
+  } catch (err: any) {
+    if (err?.code === "42P01") {
+      return { allCarriers: true, allowedCarrierCategoryIds: [], allBrokers: true, allowedBrokerCategoryIds: [] };
+    }
+    throw err;
+  }
+}
+
+export async function isCarrierAllowedForUser(userId: string, role: string | undefined, clientId: number): Promise<boolean> {
+  const scope = await getAgentCategoryScope(userId, role);
+  if (scope.allCarriers) return true;
+  if (scope.allowedCarrierCategoryIds.length === 0) return false;
+
+  const [explicit, clientRow, cargoCats] = await Promise.all([
+    db.select({ categoryId: carrierCategoryAssignments.categoryId })
+      .from(carrierCategoryAssignments)
+      .where(eq(carrierCategoryAssignments.clientId, clientId)),
+    db.select({ cargoType: clients.cargoType }).from(clients).where(eq(clients.id, clientId)).limit(1),
+    db.select({ id: carrierCategories.id, cargoType: carrierCategories.cargoType })
+      .from(carrierCategories)
+      .where(inArray(carrierCategories.id, scope.allowedCarrierCategoryIds)),
+  ]);
+
+  const allowedSet = new Set(scope.allowedCarrierCategoryIds);
+  if (explicit.some(e => allowedSet.has(e.categoryId))) return true;
+  const ct = clientRow[0]?.cargoType;
+  if (ct && cargoCats.some(c => c.cargoType === ct)) return true;
+  return false;
+}
+
+export async function isBrokerAllowedForUser(userId: string, role: string | undefined, brokerId: number): Promise<boolean> {
+  const scope = await getAgentCategoryScope(userId, role);
+  if (scope.allBrokers) return true;
+  if (scope.allowedBrokerCategoryIds.length === 0) return false;
+
+  const assignments = await db
+    .select({ categoryId: brokerCategoryAssignments.categoryId })
+    .from(brokerCategoryAssignments)
+    .where(eq(brokerCategoryAssignments.brokerId, brokerId));
+
+  const allowedSet = new Set(scope.allowedBrokerCategoryIds);
+  return assignments.some(a => allowedSet.has(a.categoryId));
 }

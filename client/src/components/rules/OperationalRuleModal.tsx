@@ -40,6 +40,7 @@ export function OperationalRuleModal({
   agents,
   agentCategories,
   carrierCategories,
+  brokerCategories = [],
   accessPoints = OPERATIONAL_ACCESS_POINTS,
   preselectedAgentId,
   onSubmit,
@@ -51,6 +52,7 @@ export function OperationalRuleModal({
   agents: AgentSummary[];
   agentCategories: CategorySummary[];
   carrierCategories: CategorySummary[];
+  brokerCategories?: CategorySummary[];
   accessPoints?: readonly OperationalAccessPointDefinition[];
   preselectedAgentId?: string | null;
   onSubmit: (payload: Record<string, unknown>) => void;
@@ -62,7 +64,12 @@ export function OperationalRuleModal({
   const [selectedAgentCatIds, setSelectedAgentCatIds] = useState<number[]>([]);
   const [selectedAccess, setSelectedAccess] = useState<Record<string, SelectedAccessPoint>>({});
   const [portfolioScope, setPortfolioScope] = useState<PortfolioScope>("all");
+  const [allCarrierCategories, setAllCarrierCategories] = useState(true);
   const [selectedCarrierCatIds, setSelectedCarrierCatIds] = useState<number[]>([]);
+  const [allBrokerCategories, setAllBrokerCategories] = useState(true);
+  const [selectedBrokerCatIds, setSelectedBrokerCatIds] = useState<number[]>([]);
+  const [carrierCatQuery, setCarrierCatQuery] = useState("");
+  const [brokerCatQuery, setBrokerCatQuery] = useState("");
   const [responsibilityType, setResponsibilityType] = useState<ResponsibilityType>("primary_owner");
   const [requiresManagementApproval, setRequiresManagementApproval] = useState(false);
   const [active, setActive] = useState(true);
@@ -76,6 +83,8 @@ export function OperationalRuleModal({
     setValidationError(null);
     setAgentQuery("");
     setAccessQuery("");
+    setCarrierCatQuery("");
+    setBrokerCatQuery("");
     if (initial) {
       setName(initial.name);
       setDescription(initial.description ?? "");
@@ -90,7 +99,10 @@ export function OperationalRuleModal({
       }
       setSelectedAccess(map);
       setPortfolioScope(initial.portfolioScope);
-      setSelectedCarrierCatIds(initial.carrierCategoryIds);
+      setAllCarrierCategories(initial.allCarrierCategories ?? true);
+      setSelectedCarrierCatIds(initial.carrierCategoryIds ?? []);
+      setAllBrokerCategories(initial.allBrokerCategories ?? true);
+      setSelectedBrokerCatIds(initial.brokerCategoryIds ?? []);
       setResponsibilityType(initial.responsibilityType);
       setRequiresManagementApproval(initial.requiresManagementApproval);
       setActive(initial.active);
@@ -102,7 +114,10 @@ export function OperationalRuleModal({
       setSelectedAgentCatIds([]);
       setSelectedAccess({});
       setPortfolioScope("all");
+      setAllCarrierCategories(true);
       setSelectedCarrierCatIds([]);
+      setAllBrokerCategories(true);
+      setSelectedBrokerCatIds([]);
       setResponsibilityType("primary_owner");
       setRequiresManagementApproval(false);
       setActive(true);
@@ -143,6 +158,24 @@ export function OperationalRuleModal({
   const toggleCarrierCategory = (id: number) => {
     setSelectedCarrierCatIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
+
+  const toggleBrokerCategory = (id: number) => {
+    setSelectedBrokerCatIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  };
+
+  const filteredCarrierCategories = useMemo(() => {
+    const q = carrierCatQuery.trim().toLowerCase();
+    return carrierCategories
+      .filter(c => c.active)
+      .filter(c => !q || `${c.name} ${c.slug} ${c.description ?? ""}`.toLowerCase().includes(q));
+  }, [carrierCategories, carrierCatQuery]);
+
+  const filteredBrokerCategories = useMemo(() => {
+    const q = brokerCatQuery.trim().toLowerCase();
+    return brokerCategories
+      .filter(c => c.active)
+      .filter(c => !q || `${c.name} ${c.slug} ${c.description ?? ""}`.toLowerCase().includes(q));
+  }, [brokerCategories, brokerCatQuery]);
 
   const toggleAccessPoint = (def: OperationalAccessPointDefinition) => {
     setSelectedAccess(prev => {
@@ -209,10 +242,16 @@ export function OperationalRuleModal({
       setValidationError("Select at least one operational access point.");
       return;
     }
-    if (portfolioScope === "carrier_categories" && selectedCarrierCatIds.length === 0) {
-      setValidationError("Select at least one carrier category or change portfolio scope.");
+    if (!allCarrierCategories && selectedCarrierCatIds.length === 0) {
+      setValidationError("Select at least one carrier category or switch to All Carrier Categories.");
       return;
     }
+    if (!allBrokerCategories && selectedBrokerCatIds.length === 0) {
+      setValidationError("Select at least one broker category or switch to All Broker Categories.");
+      return;
+    }
+
+    const derivedScope: PortfolioScope = !allCarrierCategories || !allBrokerCategories ? "carrier_categories" : portfolioScope;
 
     onSubmit({
       name: name.trim(),
@@ -224,13 +263,15 @@ export function OperationalRuleModal({
         authorizationLevels: selectedAccess[key].authorizationLevels,
         grantsAccess: selectedAccess[key].grantsAccess,
       })),
-      portfolioScope,
-      allCarrierCategories: portfolioScope === "all",
-      carrierCategoryIds: portfolioScope === "carrier_categories" ? selectedCarrierCatIds : [],
+      portfolioScope: derivedScope,
+      allCarrierCategories,
+      carrierCategoryIds: allCarrierCategories ? [] : selectedCarrierCatIds,
+      allBrokerCategories,
+      brokerCategoryIds: allBrokerCategories ? [] : selectedBrokerCatIds,
       responsibilityType,
       requiresManagementApproval: requiresManagementApproval || hasFinancialGate,
       active,
-      priority: Number.isFinite(priority) ? Math.max(1, Math.min(1000, priority)) : 100,
+      priority: Number.isFinite(priority) ? Math.max(1, Math.min(1000, Math.round(priority))) : 100,
     });
   };
 
@@ -542,44 +583,112 @@ export function OperationalRuleModal({
               </div>
             </div>
 
-            <div className="space-y-2.5 rounded-xl border border-slate-700/70 bg-[#0a1626]/70 p-3">
-              <label className="ff-rules-label">Carrier Category & Portfolio Scope</label>
-              <select
-                className="ff-rules-select text-xs"
-                value={portfolioScope}
-                onChange={(e) => setPortfolioScope(e.target.value as PortfolioScope)}
-              >
-                <option value="all">All Carrier Categories & Portfolios</option>
-                <option value="carrier_categories">Specific Carrier Categories</option>
-                <option value="assigned_only">Agent&apos;s Assigned Portfolio Only</option>
-              </select>
-
-              {portfolioScope === "carrier_categories" && (
-                <div className="max-h-32 space-y-1 overflow-y-auto pt-1">
-                  {carrierCategories.filter(c => c.active).length === 0 ? (
-                    <p className="text-xs text-slate-400">No active carrier categories configured yet.</p>
-                  ) : (
-                    carrierCategories.filter(c => c.active).map(cat => {
-                      const checked = selectedCarrierCatIds.includes(cat.id);
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => toggleCarrierCategory(cat.id)}
-                          className={`flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs ${
-                            checked
-                              ? "border-[var(--ff-user-accent,#54D3D2)]/60 bg-[var(--ff-user-accent,#54D3D2)]/12 text-white"
-                              : "border-transparent bg-slate-900/40 text-slate-300"
-                          }`}
-                        >
-                          <span>{cat.name} ({cat.memberCount})</span>
-                          {checked && <Check className="h-3 w-3 text-[var(--ff-user-accent,#54D3D2)]" />}
-                        </button>
-                      );
-                    })
-                  )}
+            <div className="space-y-3 rounded-xl border border-slate-700/70 bg-[#0a1626]/70 p-3">
+              {/* Independent Carrier Categories Multi-Select */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="ff-rules-label">Carrier Categories ({allCarrierCategories ? "All" : `${selectedCarrierCatIds.length} selected`})</label>
+                  <select
+                    className="ff-rules-select ff-rules-select--compact py-1 text-[11px]"
+                    value={allCarrierCategories ? "all" : "specific"}
+                    onChange={(e) => setAllCarrierCategories(e.target.value === "all")}
+                  >
+                    <option value="all">All Carrier Categories</option>
+                    <option value="specific">Specific Carrier Categories</option>
+                  </select>
                 </div>
-              )}
+                {!allCarrierCategories && (
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        className="ff-rules-input ff-rules-input--search py-1 text-xs"
+                        placeholder="Search carrier categories..."
+                        value={carrierCatQuery}
+                        onChange={(e) => setCarrierCatQuery(e.target.value)}
+                      />
+                    </div>
+                    <div className="max-h-28 space-y-1 overflow-y-auto pr-1">
+                      {filteredCarrierCategories.length === 0 ? (
+                        <p className="text-xs text-slate-400">No active carrier categories match.</p>
+                      ) : (
+                        filteredCarrierCategories.map(cat => {
+                          const checked = selectedCarrierCatIds.includes(cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleCarrierCategory(cat.id)}
+                              className={`flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs ${
+                                checked
+                                  ? "border-[var(--ff-user-accent,#54D3D2)]/60 bg-[var(--ff-user-accent,#54D3D2)]/12 text-white"
+                                  : "border-transparent bg-slate-900/40 text-slate-300"
+                              }`}
+                            >
+                              <span>{cat.name} ({cat.memberCount})</span>
+                              {checked && <Check className="h-3 w-3 text-[var(--ff-user-accent,#54D3D2)]" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Independent Broker Categories Multi-Select */}
+              <div className="space-y-2 border-t border-slate-800 pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="ff-rules-label">Broker Categories ({allBrokerCategories ? "All" : `${selectedBrokerCatIds.length} selected`})</label>
+                  <select
+                    className="ff-rules-select ff-rules-select--compact py-1 text-[11px]"
+                    value={allBrokerCategories ? "all" : "specific"}
+                    onChange={(e) => setAllBrokerCategories(e.target.value === "all")}
+                  >
+                    <option value="all">All Broker Categories</option>
+                    <option value="specific">Specific Broker Categories</option>
+                  </select>
+                </div>
+                {!allBrokerCategories && (
+                  <div className="space-y-1.5">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        className="ff-rules-input ff-rules-input--search py-1 text-xs"
+                        placeholder="Search broker categories..."
+                        value={brokerCatQuery}
+                        onChange={(e) => setBrokerCatQuery(e.target.value)}
+                      />
+                    </div>
+                    <div className="max-h-28 space-y-1 overflow-y-auto pr-1">
+                      {filteredBrokerCategories.length === 0 ? (
+                        <p className="text-xs text-slate-400">No active broker categories configured yet.</p>
+                      ) : (
+                        filteredBrokerCategories.map(cat => {
+                          const checked = selectedBrokerCatIds.includes(cat.id);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleBrokerCategory(cat.id)}
+                              className={`flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs ${
+                                checked
+                                  ? "border-[var(--ff-user-accent,#54D3D2)]/60 bg-[var(--ff-user-accent,#54D3D2)]/12 text-white"
+                                  : "border-transparent bg-slate-900/40 text-slate-300"
+                              }`}
+                            >
+                              <span>{cat.name} ({cat.memberCount})</span>
+                              {checked && <Check className="h-3 w-3 text-[var(--ff-user-accent,#54D3D2)]" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

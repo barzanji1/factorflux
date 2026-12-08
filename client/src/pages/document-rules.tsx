@@ -29,6 +29,7 @@ import { apiRequest } from "@/lib/queryClient";
 import {
   SUPPORTED_DOCUMENT_TYPES,
   type AgentSummary,
+  type BrokerSummary,
   type CarrierSummary,
   type CategorySummary,
   type EnrichedDocumentRule,
@@ -58,6 +59,7 @@ import {
   Filter,
   UserCheck,
   ShieldCheck,
+  Building2,
 } from "lucide-react";
 
 type TabId =
@@ -65,6 +67,7 @@ type TabId =
   | "agent_assignments"
   | "agent_categories"
   | "carrier_categories"
+  | "broker_categories"
   | "document_rules"
   | "audit";
 
@@ -443,7 +446,7 @@ function CategoryDialog({
   isSaving,
 }: {
   open: boolean;
-  kind: "carrier" | "agent";
+  kind: "carrier" | "agent" | "broker";
   category?: CategorySummary | null;
   onClose: () => void;
   onSave: (payload: { name: string; description: string | null; active: boolean }) => void;
@@ -465,12 +468,14 @@ function CategoryDialog({
       <DialogContent className="ff-rules-dialog max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-bold text-white">
-            {category ? "Edit" : "Create"} {kind === "carrier" ? "Carrier Category" : "Agent Category"}
+            {category ? "Edit" : "Create"} {kind === "carrier" ? "Carrier Category" : kind === "broker" ? "Broker Category" : "Agent Category"}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-300">
             {kind === "carrier"
-              ? "Group carriers to automatically apply category-specific document rules."
-              : "Group staff agents for rule responsibility routing."}
+              ? "Group carriers for operational access scoping and document rules."
+              : kind === "broker"
+                ? "Group brokers for independent category-scoped operational access and collections routing."
+                : "Group staff agents for rule responsibility and access routing."}
           </DialogDescription>
         </DialogHeader>
 
@@ -483,7 +488,13 @@ function CategoryDialog({
               id="cat-name"
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder={kind === "carrier" ? "e.g. Reefer, Hazmat, Expedited" : "e.g. Senior Review, Dump Desk"}
+              placeholder={
+                kind === "carrier"
+                  ? "e.g. Reefer, Hazmat, Expedited"
+                  : kind === "broker"
+                    ? "e.g. Dump Brokers, Tier-1 OTR, Enterprise"
+                    : "e.g. Senior Review, Dump Desk"
+              }
               className="ff-rules-input"
             />
           </div>
@@ -529,15 +540,17 @@ function AssignMembersDialog({
   kind,
   category,
   carriers,
+  brokers,
   agents,
   onClose,
   onSave,
   isSaving,
 }: {
   open: boolean;
-  kind: "carrier" | "agent";
+  kind: "carrier" | "agent" | "broker";
   category: CategorySummary | null;
   carriers: CarrierSummary[];
+  brokers: BrokerSummary[];
   agents: AgentSummary[];
   onClose: () => void;
   onSave: (memberIds: string[]) => void;
@@ -559,32 +572,46 @@ function AssignMembersDialog({
         badge: c.cargoType || undefined,
       }));
     }
+    if (kind === "broker") {
+      return brokers.map(b => ({
+        value: String(b.id),
+        label: b.name,
+        sublabel: b.mcNumber ? `MC# ${b.mcNumber}` : undefined,
+        badge: b.status || undefined,
+      }));
+    }
     return agents.map(a => ({
       value: a.id,
       label: a.name,
       sublabel: a.email || undefined,
       badge: a.role,
     }));
-  }, [kind, carriers, agents]);
+  }, [kind, carriers, brokers, agents]);
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
       <DialogContent className="ff-rules-dialog max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-base font-bold text-white">
-            Assign {kind === "carrier" ? "Carriers" : "Agents"} — {category?.name}
+            Assign {kind === "carrier" ? "Carriers" : kind === "broker" ? "Brokers" : "Agents"} — {category?.name}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-300">
-            Select which {kind === "carrier" ? "carriers" : "agents"} belong to this category.
+            Select which {kind === "carrier" ? "carriers" : kind === "broker" ? "brokers" : "agents"} belong to this category.
           </DialogDescription>
         </DialogHeader>
 
         <SearchableMultiSelect
-          label={kind === "carrier" ? "Carriers" : "Active Staff Agents"}
+          label={kind === "carrier" ? "Carriers" : kind === "broker" ? "Brokers" : "Active Staff Agents"}
           options={options}
           selected={selected}
           onChange={setSelected}
-          placeholder={kind === "carrier" ? "Search carrier name or MC#..." : "Search agent name or email..."}
+          placeholder={
+            kind === "carrier"
+              ? "Search carrier name or MC#..."
+              : kind === "broker"
+                ? "Search broker name or MC#..."
+                : "Search agent name or email..."
+          }
           maxHeightClass="max-h-64"
         />
 
@@ -640,9 +667,9 @@ export default function DocumentRules() {
   const [editRule, setEditRule] = useState<EnrichedDocumentRule | null>(null);
   const [deleteRuleId, setDeleteRuleId] = useState<number | null>(null);
 
-  const [catDialog, setCatDialog] = useState<{ kind: "carrier" | "agent"; category?: CategorySummary | null } | null>(null);
-  const [assignDialog, setAssignDialog] = useState<{ kind: "carrier" | "agent"; category: CategorySummary } | null>(null);
-  const [csvTarget, setCsvTarget] = useState<"carrier_categories" | "agent_categories" | null>(null);
+  const [catDialog, setCatDialog] = useState<{ kind: "carrier" | "agent" | "broker"; category?: CategorySummary | null } | null>(null);
+  const [assignDialog, setAssignDialog] = useState<{ kind: "carrier" | "agent" | "broker"; category: CategorySummary } | null>(null);
+  const [csvTarget, setCsvTarget] = useState<"carrier_categories" | "agent_categories" | "broker_categories" | null>(null);
 
   // Queries
   const { data: operationalRules = [], isLoading: loadingOpRules } = useQuery<EnrichedOperationalRule[]>({
@@ -670,6 +697,9 @@ export default function DocumentRules() {
   const { data: carrierCategories = [], isLoading: loadingCarrierCats } = useQuery<CategorySummary[]>({
     queryKey: ["/api/rules/carrier-categories"],
   });
+  const { data: brokerCategories = [], isLoading: loadingBrokerCats } = useQuery<CategorySummary[]>({
+    queryKey: ["/api/rules/broker-categories"],
+  });
   const { data: agentCategories = [], isLoading: loadingAgentCats } = useQuery<CategorySummary[]>({
     queryKey: ["/api/rules/agent-categories"],
   });
@@ -678,6 +708,10 @@ export default function DocumentRules() {
   });
   const { data: carriers = [] } = useQuery<CarrierSummary[]>({
     queryKey: ["/api/rules/assignable-carriers"],
+  });
+  const { data: brokers = [] } = useQuery<BrokerSummary[]>({
+    queryKey: ["/api/rules/assignable-brokers"],
+    enabled: tab === "broker_categories" || Boolean(assignDialog?.kind === "broker"),
   });
   const { data: auditLogs = [], isLoading: loadingAudit } = useQuery<AuditLogEntry[]>({
     queryKey: ["/api/rules/audit-logs"],
@@ -689,9 +723,11 @@ export default function DocumentRules() {
     qc.invalidateQueries({ queryKey: ["/api/rules/agent-assignments"] });
     qc.invalidateQueries({ queryKey: ["/api/document-rules"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/carrier-categories"] });
+    qc.invalidateQueries({ queryKey: ["/api/rules/broker-categories"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/agent-categories"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/assignable-agents"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/assignable-carriers"] });
+    qc.invalidateQueries({ queryKey: ["/api/rules/assignable-brokers"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/audit-logs"] });
   };
 
@@ -769,17 +805,24 @@ export default function DocumentRules() {
   });
 
   // Category mutations
+  const categoryBasePath = (kind: "carrier" | "agent" | "broker") =>
+    kind === "carrier"
+      ? "/api/rules/carrier-categories"
+      : kind === "broker"
+        ? "/api/rules/broker-categories"
+        : "/api/rules/agent-categories";
+
   const saveCategoryMut = useMutation({
     mutationFn: async ({
       kind,
       id,
       payload,
     }: {
-      kind: "carrier" | "agent";
+      kind: "carrier" | "agent" | "broker";
       id?: number;
       payload: { name: string; description: string | null; active: boolean };
     }) => {
-      const base = kind === "carrier" ? "/api/rules/carrier-categories" : "/api/rules/agent-categories";
+      const base = categoryBasePath(kind);
       const res = await apiRequest(id ? "PUT" : "POST", id ? `${base}/${id}` : base, payload);
       return res.json();
     },
@@ -793,8 +836,8 @@ export default function DocumentRules() {
   });
 
   const toggleCategoryActiveMut = useMutation({
-    mutationFn: async ({ kind, id, active }: { kind: "carrier" | "agent"; id: number; active: boolean }) => {
-      const base = kind === "carrier" ? "/api/rules/carrier-categories" : "/api/rules/agent-categories";
+    mutationFn: async ({ kind, id, active }: { kind: "carrier" | "agent" | "broker"; id: number; active: boolean }) => {
+      const base = categoryBasePath(kind);
       const res = await apiRequest("PUT", `${base}/${id}`, { active });
       return res.json();
     },
@@ -804,9 +847,14 @@ export default function DocumentRules() {
   });
 
   const saveMembersMut = useMutation({
-    mutationFn: async ({ kind, id, memberIds }: { kind: "carrier" | "agent"; id: number; memberIds: string[] }) => {
-      const base = kind === "carrier" ? "/api/rules/carrier-categories" : "/api/rules/agent-categories";
-      const body = kind === "carrier" ? { clientIds: memberIds.map(Number) } : { userIds: memberIds };
+    mutationFn: async ({ kind, id, memberIds }: { kind: "carrier" | "agent" | "broker"; id: number; memberIds: string[] }) => {
+      const base = categoryBasePath(kind);
+      const body =
+        kind === "carrier"
+          ? { clientIds: memberIds.map(Number) }
+          : kind === "broker"
+            ? { brokerIds: memberIds.map(Number) }
+            : { userIds: memberIds };
       const res = await apiRequest("PUT", `${base}/${id}/members`, body);
       return res.json();
     },
@@ -968,6 +1016,26 @@ export default function DocumentRules() {
                       </button>
                     </>
                   )}
+                  {tab === "broker_categories" && (
+                    <>
+                      <button
+                        type="button"
+                        className="ff-rules-btn-secondary"
+                        onClick={() => setCsvTarget("broker_categories")}
+                      >
+                        <Upload className="h-4 w-4" />
+                        Import CSV
+                      </button>
+                      <button
+                        type="button"
+                        className="ff-rules-btn-primary"
+                        onClick={() => setCatDialog({ kind: "broker", category: null })}
+                      >
+                        <Plus className="h-4 w-4" />
+                        New Broker Category
+                      </button>
+                    </>
+                  )}
                   {tab === "agent_categories" && (
                     <>
                       <button
@@ -1065,6 +1133,16 @@ export default function DocumentRules() {
               >
                 <Truck className="h-4 w-4" />
                 Carrier Categories ({carrierCategories.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-active={tab === "broker_categories"}
+                className="ff-rules-arctic-tab"
+                onClick={() => setTab("broker_categories")}
+              >
+                <Building2 className="h-4 w-4" />
+                Broker Categories ({brokerCategories.length})
               </button>
               <button
                 type="button"
@@ -1236,17 +1314,32 @@ export default function DocumentRules() {
                                 </div>
                               </td>
                               <td className="px-4 py-3 align-top text-slate-300">
-                                {rule.portfolioScope === "all" || rule.allCarrierCategories ? (
-                                  <span>All carriers</span>
-                                ) : rule.portfolioScope === "assigned_only" ? (
-                                  <span>Assigned portfolio</span>
-                                ) : (
-                                  <div className="flex flex-wrap gap-1">
-                                    {rule.carrierCategories.map(c => (
-                                      <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">{c.name}</span>
-                                    ))}
+                                <div className="space-y-1">
+                                  <div>
+                                    <span className="text-[10px] uppercase tracking-wider text-slate-400">Carriers: </span>
+                                    {rule.allCarrierCategories || rule.carrierCategories.length === 0 ? (
+                                      <span>All</span>
+                                    ) : (
+                                      <span className="inline-flex flex-wrap gap-1">
+                                        {rule.carrierCategories.map(c => (
+                                          <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">{c.name}</span>
+                                        ))}
+                                      </span>
+                                    )}
                                   </div>
-                                )}
+                                  <div>
+                                    <span className="text-[10px] uppercase tracking-wider text-slate-400">Brokers: </span>
+                                    {rule.allBrokerCategories !== false || !(rule.brokerCategories?.length) ? (
+                                      <span>All</span>
+                                    ) : (
+                                      <span className="inline-flex flex-wrap gap-1">
+                                        {rule.brokerCategories.map(c => (
+                                          <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">{c.name}</span>
+                                        ))}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </td>
                               <td className="px-4 py-3 align-top">
                                 {isManager ? (
@@ -1533,10 +1626,21 @@ export default function DocumentRules() {
               </div>
             )}
 
-            {/* TAB 2 & 3: CARRIER & AGENT CATEGORIES */}
-            {(tab === "carrier_categories" || tab === "agent_categories") && (
+            {/* CARRIER, BROKER & AGENT CATEGORIES */}
+            {(tab === "carrier_categories" || tab === "broker_categories" || tab === "agent_categories") && (() => {
+              const catKind: "carrier" | "broker" | "agent" =
+                tab === "carrier_categories" ? "carrier" : tab === "broker_categories" ? "broker" : "agent";
+              const catLoading =
+                catKind === "carrier" ? loadingCarrierCats : catKind === "broker" ? loadingBrokerCats : loadingAgentCats;
+              const catList =
+                catKind === "carrier" ? carrierCategories : catKind === "broker" ? brokerCategories : agentCategories;
+              const memberPlural =
+                catKind === "carrier" ? "carriers" : catKind === "broker" ? "brokers" : "agents";
+              const memberTitle =
+                catKind === "carrier" ? "Carriers" : catKind === "broker" ? "Brokers" : "Agents";
+              return (
               <div className="ff-rules-arctic-card overflow-hidden">
-                {(tab === "carrier_categories" ? loadingCarrierCats : loadingAgentCats) ? (
+                {catLoading ? (
                   <div className="space-y-3 p-5">
                     {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 w-full bg-slate-800/70" />)}
                   </div>
@@ -1547,20 +1651,20 @@ export default function DocumentRules() {
                         <tr>
                           <th>Category Name</th>
                           <th>Description</th>
-                          <th>{tab === "carrier_categories" ? "Assigned Carriers" : "Assigned Agents"}</th>
+                          <th>Assigned {memberTitle}</th>
                           <th>Status</th>
                           {isManager && <th className="text-right">Actions</th>}
                         </tr>
                       </thead>
                       <tbody>
-                        {(tab === "carrier_categories" ? carrierCategories : agentCategories).length === 0 ? (
+                        {catList.length === 0 ? (
                           <tr>
                             <td colSpan={isManager ? 5 : 4} className="py-10 text-center text-slate-300">
-                              No {tab === "carrier_categories" ? "carrier" : "agent"} categories yet. Create one or import via CSV.
+                              No {catKind} categories yet. Create one or import via CSV.
                             </td>
                           </tr>
                         ) : (
-                          (tab === "carrier_categories" ? carrierCategories : agentCategories).map(cat => (
+                          catList.map(cat => (
                             <tr key={cat.id} className={cn(!cat.active && "opacity-60")}>
                               <td>
                                 <div className="font-semibold text-white">{cat.name}</div>
@@ -1576,7 +1680,7 @@ export default function DocumentRules() {
                               <td className="max-w-md text-slate-300">{cat.description || "—"}</td>
                               <td>
                                 <span className="ff-rules-chip-neutral">
-                                  {cat.memberCount} {tab === "carrier_categories" ? "carriers" : "agents"}
+                                  {cat.memberCount} {memberPlural}
                                 </span>
                               </td>
                               <td>
@@ -1586,7 +1690,7 @@ export default function DocumentRules() {
                                       checked={cat.active}
                                       onCheckedChange={v =>
                                         toggleCategoryActiveMut.mutate({
-                                          kind: tab === "carrier_categories" ? "carrier" : "agent",
+                                          kind: catKind,
                                           id: cat.id,
                                           active: v,
                                         })
@@ -1606,13 +1710,13 @@ export default function DocumentRules() {
                                       className="ff-rules-btn-secondary text-xs"
                                       onClick={() =>
                                         setAssignDialog({
-                                          kind: tab === "carrier_categories" ? "carrier" : "agent",
+                                          kind: catKind,
                                           category: cat,
                                         })
                                       }
                                     >
                                       <Users className="h-3.5 w-3.5" />
-                                      Assign {tab === "carrier_categories" ? "Carriers" : "Agents"}
+                                      Assign {memberTitle}
                                     </button>
                                     <button
                                       type="button"
@@ -1620,7 +1724,7 @@ export default function DocumentRules() {
                                       className="ff-rules-btn-secondary px-2.5 py-1.5"
                                       onClick={() =>
                                         setCatDialog({
-                                          kind: tab === "carrier_categories" ? "carrier" : "agent",
+                                          kind: catKind,
                                           category: cat,
                                         })
                                       }
@@ -1638,7 +1742,8 @@ export default function DocumentRules() {
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {/* TAB 4: AUDIT HISTORY */}
             {tab === "audit" && isManager && (
@@ -1751,6 +1856,7 @@ export default function DocumentRules() {
         kind={assignDialog?.kind ?? "carrier"}
         category={assignDialog?.category ?? null}
         carriers={carriers}
+        brokers={brokers}
         agents={agents}
         onClose={() => setAssignDialog(null)}
         onSave={memberIds => {
@@ -1771,6 +1877,7 @@ export default function DocumentRules() {
         agents={agents}
         agentCategories={agentCategories}
         carrierCategories={carrierCategories}
+        brokerCategories={brokerCategories}
         accessPoints={accessPoints}
         preselectedAgentId={preselectedAgentId}
         onClose={() => {

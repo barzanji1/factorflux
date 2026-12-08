@@ -173,21 +173,36 @@ export function AgentAssignmentsPanel({
                       </td>
 
                       <td className="px-4 py-3 align-top text-slate-300">
-                        {agent.portfolioScope === "all" || agent.allCarrierCategories ? (
-                          <span>All carriers</span>
-                        ) : agent.portfolioScope === "assigned_only" ? (
-                          <span>Assigned portfolio only</span>
-                        ) : agent.carrierCategories.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {agent.carrierCategories.map(c => (
-                              <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">
-                                {c.name}
+                        <div className="space-y-1">
+                          <div>
+                            <span className="text-[10px] uppercase tracking-wider text-slate-400">Carriers: </span>
+                            {agent.allCarrierCategories || !agent.carrierCategories?.length ? (
+                              <span>All</span>
+                            ) : (
+                              <span className="inline-flex flex-wrap gap-1">
+                                {agent.carrierCategories.map(c => (
+                                  <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">
+                                    {c.name}
+                                  </span>
+                                ))}
                               </span>
-                            ))}
+                            )}
                           </div>
-                        ) : (
-                          <span>All carriers</span>
-                        )}
+                          <div>
+                            <span className="text-[10px] uppercase tracking-wider text-slate-400">Brokers: </span>
+                            {agent.allBrokerCategories !== false || !agent.brokerCategories?.length ? (
+                              <span>All</span>
+                            ) : (
+                              <span className="inline-flex flex-wrap gap-1">
+                                {agent.brokerCategories.map(c => (
+                                  <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">
+                                    {c.name}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3 align-top">

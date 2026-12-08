@@ -249,6 +249,8 @@ export const operationalRuleInputSchema = z.object({
   portfolioScope: z.enum(PORTFOLIO_SCOPES).default("all"),
   allCarrierCategories: z.boolean().default(true),
   carrierCategoryIds: z.array(z.number().int().positive()).default([]),
+  allBrokerCategories: z.boolean().default(true),
+  brokerCategoryIds: z.array(z.number().int().positive()).default([]),
   responsibilityType: z.enum(RESPONSIBILITY_TYPES).default("primary_owner"),
   requiresManagementApproval: z.boolean().default(false),
   active: z.boolean().default(true),
@@ -261,11 +263,18 @@ export const operationalRuleInputSchema = z.object({
       path: ["agentIds"],
     });
   }
-  if (val.portfolioScope === "carrier_categories" && !val.allCarrierCategories && val.carrierCategoryIds.length === 0) {
+  if (!val.allCarrierCategories && val.carrierCategoryIds.length === 0) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "Select at least one carrier category or switch portfolio scope",
+      message: "Select at least one carrier category or choose All Carrier Categories",
       path: ["carrierCategoryIds"],
+    });
+  }
+  if (!val.allBrokerCategories && val.brokerCategoryIds.length === 0) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Select at least one broker category or choose All Broker Categories",
+      path: ["brokerCategoryIds"],
     });
   }
 });
@@ -279,6 +288,8 @@ export const operationalRulePatchSchema = z.object({
   portfolioScope: z.enum(PORTFOLIO_SCOPES).optional(),
   allCarrierCategories: z.boolean().optional(),
   carrierCategoryIds: z.array(z.number().int().positive()).optional(),
+  allBrokerCategories: z.boolean().optional(),
+  brokerCategoryIds: z.array(z.number().int().positive()).optional(),
   responsibilityType: z.enum(RESPONSIBILITY_TYPES).optional(),
   requiresManagementApproval: z.boolean().optional(),
   active: z.boolean().optional(),
@@ -303,6 +314,9 @@ export interface EnrichedOperationalRule {
   allCarrierCategories: boolean;
   carrierCategoryIds: number[];
   carrierCategories: Array<{ id: number; name: string; active: boolean }>;
+  allBrokerCategories: boolean;
+  brokerCategoryIds: number[];
+  brokerCategories: Array<{ id: number; name: string; active: boolean }>;
   agentIds: string[];
   agents: Array<{ id: string; name: string; email: string; role: string }>;
   agentCategoryIds: number[];
@@ -342,6 +356,8 @@ export interface EffectiveOperationalAccessResult {
   portfolioScope: PortfolioScope;
   allCarrierCategories: boolean;
   carrierCategoryIds: number[];
+  allBrokerCategories: boolean;
+  brokerCategoryIds: number[];
   matchedRuleIds: number[];
   ceilingNotes: string[];
 }
@@ -361,6 +377,8 @@ export interface AgentAssignmentOverview {
   responsibilities: ResponsibilityType[];
   carrierCategories: Array<{ id: number; name: string }>;
   allCarrierCategories: boolean;
+  brokerCategories: Array<{ id: number; name: string }>;
+  allBrokerCategories: boolean;
   portfolioScope: PortfolioScope;
   pendingWork: {
     openTasks: number;
@@ -394,6 +412,8 @@ export function computeEffectiveOperationalAccess(input: {
     portfolioScope: PortfolioScope;
     allCarrierCategories: boolean;
     carrierCategoryIds: readonly number[];
+    allBrokerCategories?: boolean;
+    brokerCategoryIds?: readonly number[];
     requiresManagementApproval: boolean;
     accessPoints: ReadonlyArray<{
       accessPointKey: string;
@@ -422,19 +442,27 @@ export function computeEffectiveOperationalAccess(input: {
 
   const allResponsibilities = new Set<ResponsibilityType>();
   const carrierCatIds = new Set<number>();
+  const brokerCatIds = new Set<number>();
   let anyAllCarrierCats = false;
+  let anyAllBrokerCats = false;
   let anyAssignedOnly = false;
   const globalCeilingNotes = new Set<string>();
   const ruleGrantedPerms = new Set<string>();
 
   for (const rule of activeRules) {
     allResponsibilities.add(rule.responsibilityType);
-    if (rule.portfolioScope === "all" || rule.allCarrierCategories) {
-      anyAllCarrierCats = true;
-    } else if (rule.portfolioScope === "assigned_only") {
+    if (rule.portfolioScope === "assigned_only") {
       anyAssignedOnly = true;
+    }
+    if (rule.allCarrierCategories) {
+      anyAllCarrierCats = true;
     } else {
       for (const cid of rule.carrierCategoryIds) carrierCatIds.add(cid);
+    }
+    if (rule.allBrokerCategories !== false) {
+      anyAllBrokerCats = true;
+    } else {
+      for (const bid of rule.brokerCategoryIds ?? []) brokerCatIds.add(bid);
     }
 
     for (const ap of rule.accessPoints) {
@@ -513,9 +541,9 @@ export function computeEffectiveOperationalAccess(input: {
       ceilingNotes: Array.from(b.ceilingNotes),
     }));
 
-  const portfolioScope: PortfolioScope = anyAllCarrierCats
+  const portfolioScope: PortfolioScope = anyAllCarrierCats && anyAllBrokerCats
     ? "all"
-    : carrierCatIds.size > 0
+    : (carrierCatIds.size > 0 || brokerCatIds.size > 0)
       ? "carrier_categories"
       : anyAssignedOnly
         ? "assigned_only"
@@ -530,8 +558,10 @@ export function computeEffectiveOperationalAccess(input: {
     accessPoints,
     responsibilities: RESPONSIBILITY_TYPES.filter(r => allResponsibilities.has(r)),
     portfolioScope,
-    allCarrierCategories: anyAllCarrierCats,
+    allCarrierCategories: activeRules.length === 0 ? true : anyAllCarrierCats,
     carrierCategoryIds: Array.from(carrierCatIds).sort((a, b) => a - b),
+    allBrokerCategories: activeRules.length === 0 ? true : anyAllBrokerCats,
+    brokerCategoryIds: Array.from(brokerCatIds).sort((a, b) => a - b),
     matchedRuleIds: activeRules.map(r => r.id),
     ceilingNotes: Array.from(globalCeilingNotes),
   };

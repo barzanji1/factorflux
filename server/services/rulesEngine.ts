@@ -1,9 +1,12 @@
 import { parse } from "csv-parse/sync";
 import { asc, desc, eq, inArray } from "drizzle-orm";
-import { db } from "../db";
+import { db, pool } from "../db";
 import {
   agentCategories,
   agentCategoryAssignments,
+  brokerCategories,
+  brokerCategoryAssignments,
+  brokers,
   carrierCategories,
   carrierCategoryAssignments,
   clients,
@@ -19,6 +22,7 @@ import {
   SUPPORTED_DOCUMENT_TYPES,
   SUPPORTED_DOCUMENT_TYPE_VALUES,
   agentCategoryInputSchema,
+  brokerCategoryInputSchema,
   carrierCategoryInputSchema,
   csvImportApplyRequestSchema,
   csvImportPreviewRequestSchema,
@@ -26,6 +30,7 @@ import {
   documentRulePatchSchema,
   slugifyCategoryName,
   type AgentSummary,
+  type BrokerSummary,
   type CarrierSummary,
   type CategorySummary,
   type CsvImportPreviewResponse,
@@ -47,7 +52,7 @@ function httpError(status: number, message: string): Error {
 
 export async function recordRuleAudit(
   entry: {
-    entityType: "rule" | "carrier_category" | "agent_category" | "carrier_assignment" | "agent_assignment" | "csv_import";
+    entityType: "rule" | "carrier_category" | "agent_category" | "broker_category" | "carrier_assignment" | "agent_assignment" | "broker_assignment" | "csv_import";
     entityId: string | number;
     action: string;
     actorId?: string | null;
@@ -381,6 +386,223 @@ export async function setAgentCategoryMembers(categoryId: number, userIds: strin
     const all = await listAgentCategories(tx);
     return all.find(c => c.id === categoryId)!;
   });
+}
+
+// ─── Broker Categories ───────────────────────────────────────────────────────
+
+let brokerCatTablesReady: Promise<void> | null = null;
+
+export async function ensureBrokerCategoriesTables(): Promise<void> {
+  if (!brokerCatTablesReady) {
+    brokerCatTablesReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS broker_categories (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        slug VARCHAR(120) NOT NULL UNIQUE,
+        description TEXT,
+        active BOOLEAN NOT NULL DEFAULT true,
+        created_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS broker_category_assignments (
+        id SERIAL PRIMARY KEY,
+        broker_id INTEGER NOT NULL REFERENCES brokers(id) ON DELETE CASCADE,
+        category_id INTEGER NOT NULL REFERENCES broker_categories(id) ON DELETE CASCADE,
+        assigned_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS broker_category_assignments_broker_cat_unique
+        ON broker_category_assignments(broker_id, category_id);
+      CREATE INDEX IF NOT EXISTS broker_category_assignments_broker_idx
+        ON broker_category_assignments(broker_id);
+      CREATE INDEX IF NOT EXISTS broker_category_assignments_category_idx
+        ON broker_category_assignments(category_id);
+    `).then(() => undefined).catch((err) => {
+      brokerCatTablesReady = null;
+      throw err;
+    });
+  }
+  await brokerCatTablesReady;
+}
+
+export async function listBrokerCategories(executor: SelectExecutor = db): Promise<CategorySummary[]> {
+  await ensureBrokerCategoriesTables();
+  const [cats, assignments] = await Promise.all([
+    executor.select().from(brokerCategories).orderBy(asc(brokerCategories.name)),
+    executor.select().from(brokerCategoryAssignments),
+  ]);
+
+  const membersByCat = new Map<number, number[]>();
+  for (const a of assignments) {
+    const arr = membersByCat.get(a.categoryId) ?? [];
+    arr.push(a.brokerId);
+    membersByCat.set(a.categoryId, arr);
+  }
+
+  return cats.map(c => {
+    const members = membersByCat.get(c.id) ?? [];
+    return {
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+      description: c.description ?? null,
+      active: c.active,
+      memberCount: members.length,
+      memberIds: members,
+      createdAt: c.createdAt,
+    };
+  });
+}
+
+export async function createBrokerCategory(raw: unknown, actorId: string): Promise<CategorySummary> {
+  await ensureBrokerCategoriesTables();
+  const input = brokerCategoryInputSchema.parse(raw);
+  const slug = slugifyCategoryName(input.name);
+  if (!slug) throw httpError(400, "Category name must contain letters or numbers");
+
+  const [existing] = await db.select({ id: brokerCategories.id }).from(brokerCategories).where(eq(brokerCategories.slug, slug)).limit(1);
+  if (existing) throw httpError(409, `Broker category "${input.name}" already exists`);
+
+  return db.transaction(async tx => {
+    const [created] = await tx.insert(brokerCategories).values({
+      name: input.name,
+      slug,
+      description: input.description ?? null,
+      active: input.active ?? true,
+      createdBy: actorId,
+    }).returning();
+
+    await recordRuleAudit({
+      entityType: "broker_category",
+      entityId: created.id,
+      action: "created",
+      actorId,
+      summary: `Created broker category "${created.name}"`,
+      afterJson: { id: created.id, name: created.name, active: created.active },
+    }, tx);
+
+    return {
+      id: created.id,
+      name: created.name,
+      slug: created.slug,
+      description: created.description ?? null,
+      active: created.active,
+      memberCount: 0,
+      memberIds: [],
+      createdAt: created.createdAt,
+    };
+  });
+}
+
+export async function updateBrokerCategory(id: number, raw: unknown, actorId: string): Promise<CategorySummary> {
+  await ensureBrokerCategoriesTables();
+  const [existing] = await db.select().from(brokerCategories).where(eq(brokerCategories.id, id)).limit(1);
+  if (!existing) throw httpError(404, "Broker category not found");
+
+  const parsed = brokerCategoryInputSchema.partial().parse(raw);
+  const nextName = parsed.name ?? existing.name;
+  const nextSlug = parsed.name ? slugifyCategoryName(parsed.name) : existing.slug;
+  if (!nextSlug) throw httpError(400, "Category name must contain letters or numbers");
+
+  if (nextSlug !== existing.slug) {
+    const [dup] = await db.select({ id: brokerCategories.id }).from(brokerCategories).where(eq(brokerCategories.slug, nextSlug)).limit(1);
+    if (dup && dup.id !== id) throw httpError(409, `Broker category "${nextName}" already exists`);
+  }
+
+  return db.transaction(async tx => {
+    const [updated] = await tx.update(brokerCategories).set({
+      name: nextName,
+      slug: nextSlug,
+      description: parsed.description !== undefined ? parsed.description : existing.description,
+      active: parsed.active !== undefined ? parsed.active : existing.active,
+      updatedAt: new Date(),
+    }).where(eq(brokerCategories.id, id)).returning();
+
+    const action = parsed.active !== undefined && parsed.active !== existing.active
+      ? (parsed.active ? "activated" : "deactivated")
+      : "updated";
+
+    await recordRuleAudit({
+      entityType: "broker_category",
+      entityId: id,
+      action,
+      actorId,
+      summary: `${action === "activated" ? "Activated" : action === "deactivated" ? "Deactivated" : "Updated"} broker category "${updated.name}"`,
+      beforeJson: { name: existing.name, description: existing.description, active: existing.active },
+      afterJson: { name: updated.name, description: updated.description, active: updated.active },
+    }, tx);
+
+    const all = await listBrokerCategories(tx);
+    return all.find(c => c.id === id)!;
+  });
+}
+
+export async function setBrokerCategoryMembers(categoryId: number, brokerIds: number[], actorId: string): Promise<CategorySummary> {
+  await ensureBrokerCategoriesTables();
+  const [category] = await db.select().from(brokerCategories).where(eq(brokerCategories.id, categoryId)).limit(1);
+  if (!category) throw httpError(404, "Broker category not found");
+
+  const uniqueIds = Array.from(new Set(brokerIds.filter(n => Number.isInteger(n) && n > 0)));
+  if (uniqueIds.length > 0) {
+    const found = await db.select({ id: brokers.id }).from(brokers).where(inArray(brokers.id, uniqueIds));
+    if (found.length !== uniqueIds.length) throw httpError(400, "One or more selected brokers do not exist");
+  }
+
+  return db.transaction(async tx => {
+    const before = await tx.select({ brokerId: brokerCategoryAssignments.brokerId })
+      .from(brokerCategoryAssignments)
+      .where(eq(brokerCategoryAssignments.categoryId, categoryId));
+    const beforeIds = before.map(b => b.brokerId).sort((a, b) => a - b);
+
+    await tx.delete(brokerCategoryAssignments).where(eq(brokerCategoryAssignments.categoryId, categoryId));
+    if (uniqueIds.length > 0) {
+      await tx.insert(brokerCategoryAssignments).values(
+        uniqueIds.map(brokerId => ({ brokerId, categoryId, assignedBy: actorId })),
+      ).onConflictDoNothing();
+    }
+
+    await recordRuleAudit({
+      entityType: "broker_assignment",
+      entityId: categoryId,
+      action: "assigned",
+      actorId,
+      summary: `Updated broker assignments for "${category.name}" (${uniqueIds.length} brokers)`,
+      beforeJson: { brokerIds: beforeIds },
+      afterJson: { brokerIds: uniqueIds.slice().sort((a, b) => a - b) },
+    }, tx);
+
+    const all = await listBrokerCategories(tx);
+    return all.find(c => c.id === categoryId)!;
+  });
+}
+
+export async function listAssignableBrokers(executor: SelectExecutor = db): Promise<BrokerSummary[]> {
+  await ensureBrokerCategoriesTables();
+  const [allBrokers, assignments] = await Promise.all([
+    executor.select({
+      id: brokers.id,
+      name: brokers.name,
+      mcNumber: brokers.mcNumber,
+      status: brokers.status,
+    }).from(brokers).orderBy(asc(brokers.name)),
+    executor.select().from(brokerCategoryAssignments),
+  ]);
+
+  const catsByBroker = new Map<number, number[]>();
+  for (const a of assignments) {
+    const list = catsByBroker.get(a.brokerId) ?? [];
+    list.push(a.categoryId);
+    catsByBroker.set(a.brokerId, list);
+  }
+
+  return allBrokers.map(b => ({
+    id: b.id,
+    name: b.name,
+    mcNumber: b.mcNumber ?? null,
+    status: b.status,
+    categoryIds: catsByBroker.get(b.id) ?? [],
+  }));
 }
 
 // ─── Assignable Staff & Carriers ─────────────────────────────────────────────
@@ -760,7 +982,7 @@ export async function listRuleAuditLogs(limit = 50, executor: SelectExecutor = d
 
 // ─── CSV Import (Preview + Transactional Apply) ──────────────────────────────
 
-function detectCsvMapping(headers: string[], target: "carrier_categories" | "agent_categories") {
+function detectCsvMapping(headers: string[], target: "carrier_categories" | "agent_categories" | "broker_categories") {
   const find = (patterns: RegExp[]) => headers.find(h => patterns.some(p => p.test(h.trim().toLowerCase()))) ?? "";
   return {
     categoryName: find([/^category(_?name)?$/, /^name$/, /^title$/, /^group(_?name)?$/, /^tier$/]) || headers[0] || "",
@@ -768,7 +990,9 @@ function detectCsvMapping(headers: string[], target: "carrier_categories" | "age
     active: find([/^active$/, /^status$/, /^enabled$/]),
     memberIdentifier: target === "carrier_categories"
       ? find([/^mc(_?number)?$/, /^carrier(_?id|_?name)?$/, /^client(_?id|_?name)?$/, /^company$/])
-      : find([/^email$/, /^agent(_?email|_?id|_?name)?$/, /^employee(_?id)?$/, /^staff$/]),
+      : target === "broker_categories"
+        ? find([/^mc(_?number)?$/, /^broker(_?id|_?name)?$/, /^debtor(_?id|_?name)?$/, /^company$/])
+        : find([/^email$/, /^agent(_?email|_?id|_?name)?$/, /^employee(_?id)?$/, /^staff$/]),
   };
 }
 
@@ -801,15 +1025,21 @@ export async function previewCategoryCsvImport(raw: unknown): Promise<CsvImportP
   const headers = Object.keys(records[0] ?? {});
   const suggestedMapping = input.mapping ?? detectCsvMapping(headers, input.target);
 
-  const [existingCats, existingCarriers, existingAgents] = await Promise.all([
+  if (input.target === "broker_categories") await ensureBrokerCategoriesTables();
+  const [existingCats, existingCarriers, existingAgents, existingBrokers] = await Promise.all([
     input.target === "carrier_categories"
       ? db.select({ id: carrierCategories.id, slug: carrierCategories.slug, name: carrierCategories.name }).from(carrierCategories)
-      : db.select({ id: agentCategories.id, slug: agentCategories.slug, name: agentCategories.name }).from(agentCategories),
+      : input.target === "broker_categories"
+        ? db.select({ id: brokerCategories.id, slug: brokerCategories.slug, name: brokerCategories.name }).from(brokerCategories)
+        : db.select({ id: agentCategories.id, slug: agentCategories.slug, name: agentCategories.name }).from(agentCategories),
     input.target === "carrier_categories"
       ? db.select({ id: clients.id, name: clients.name, mcNumber: clients.mcNumber }).from(clients)
       : Promise.resolve([]),
     input.target === "agent_categories"
       ? db.select({ id: users.id, email: users.email, firstName: users.firstName, lastName: users.lastName, status: users.status }).from(users)
+      : Promise.resolve([]),
+    input.target === "broker_categories"
+      ? db.select({ id: brokers.id, name: brokers.name, mcNumber: brokers.mcNumber }).from(brokers)
       : Promise.resolve([]),
   ]);
 
@@ -853,6 +1083,19 @@ export async function previewCategoryCsvImport(raw: unknown): Promise<CsvImportP
           matchedMemberName = match.name;
         } else {
           errors.push(`Carrier "${memberIdentifier}" was not found`);
+        }
+      } else if (input.target === "broker_categories") {
+        const mcDigits = memberIdentifier.replace(/^mc[-\s#]*/i, "").trim().toLowerCase();
+        const match = existingBrokers.find(b =>
+          String(b.id) === normMember ||
+          (b.mcNumber && b.mcNumber.replace(/^mc[-\s#]*/i, "").trim().toLowerCase() === mcDigits) ||
+          b.name.trim().toLowerCase() === normMember,
+        );
+        if (match) {
+          matchedMemberId = match.id;
+          matchedMemberName = match.name;
+        } else {
+          errors.push(`Broker "${memberIdentifier}" was not found`);
         }
       } else {
         const match = existingAgents.find(u =>
@@ -968,6 +1211,42 @@ export async function applyCategoryCsvImport(raw: unknown, actorId: string) {
             categoryId,
             assignedBy: actorId,
           }).onConflictDoNothing().returning({ id: carrierCategoryAssignments.id });
+          if (inserted.length > 0) assignmentsCreated++;
+        }
+      }
+    } else if (input.target === "broker_categories") {
+      const existing = await tx.select().from(brokerCategories);
+      for (const c of existing) categoryIdBySlug.set(c.slug, c.id);
+
+      for (const row of validRows) {
+        const slug = slugifyCategoryName(row.categoryName);
+        let categoryId = categoryIdBySlug.get(slug);
+        if (!categoryId) {
+          const [created] = await tx.insert(brokerCategories).values({
+            name: row.categoryName,
+            slug,
+            description: row.description,
+            active: row.active,
+            createdBy: actorId,
+          }).returning();
+          categoryId = created.id;
+          categoryIdBySlug.set(slug, categoryId);
+          createdCategories++;
+        } else {
+          await tx.update(brokerCategories).set({
+            ...(row.description !== null ? { description: row.description } : {}),
+            active: row.active,
+            updatedAt: new Date(),
+          }).where(eq(brokerCategories.id, categoryId));
+          updatedCategories++;
+        }
+
+        if (typeof row.matchedMemberId === "number") {
+          const inserted = await tx.insert(brokerCategoryAssignments).values({
+            brokerId: row.matchedMemberId,
+            categoryId,
+            assignedBy: actorId,
+          }).onConflictDoNothing().returning({ id: brokerCategoryAssignments.id });
           if (inserted.length > 0) assignmentsCreated++;
         }
       }

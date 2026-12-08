@@ -5,7 +5,11 @@ import { db, pool } from "../db";
 import {
   agentCategories,
   agentCategoryAssignments,
+  brokerCategories,
+  brokers,
   carrierCategories,
+  carrierCategoryAssignments,
+  clients,
   operationalRules,
   ruleAuditLogs,
   userPermissions,
@@ -19,13 +23,20 @@ import {
   createOperationalRule,
   deleteOperationalRule,
   ensureOperationalRulesTables,
+  getAgentCategoryScope,
   getEffectiveOperationalAccessForUser,
   getOperationalRuleGrantedPermissions,
   invalidateOperationalRulesCache,
+  isBrokerAllowedForUser,
+  isCarrierAllowedForUser,
   listAgentAssignmentOverviews,
   listEnrichedOperationalRules,
   updateOperationalRule,
 } from "./operationalRules";
+import {
+  createBrokerCategory,
+  setBrokerCategoryMembers,
+} from "./rulesEngine";
 
 test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-escalation, and agent assignments", async (t) => {
   await ensureOperationalRulesTables();
@@ -219,5 +230,56 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
       [String(toDelete)],
     )).rows;
     assert.ok(audits.some(r => r.action === "delete"));
+  });
+
+  await t.test("independent carrier and broker category scoping enforces server-side record access", async () => {
+    const brokerCat = await createBrokerCategory(
+      { name: `Dump Brokers ${suffix}`, description: "Scoped dump broker group", active: true },
+      adminId,
+    );
+    const [scopedClient] = await db.insert(clients).values({ name: `Scoped Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
+    const [otherClient] = await db.insert(clients).values({ name: `Other Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
+    const [scopedBroker] = await db.insert(brokers).values({ name: `Scoped Broker ${suffix}`, contactPerson: "Broker Contact", email: `scoped-${suffix}@example.invalid`, phone: "555-0100", status: "active" }).returning({ id: brokers.id });
+    const [otherBroker] = await db.insert(brokers).values({ name: `Other Broker ${suffix}`, contactPerson: "Broker Contact", email: `other-${suffix}@example.invalid`, phone: "555-0101", status: "active" }).returning({ id: brokers.id });
+
+    await db.insert(carrierCategoryAssignments).values({ clientId: scopedClient.id, categoryId: carrierCatId!, assignedBy: adminId });
+    await setBrokerCategoryMembers(brokerCat.id, [scopedBroker.id], adminId);
+
+    const scopedRule = await createOperationalRule(
+      {
+        name: `Independent Category Scope ${suffix}`,
+        agentIds: [unassignedAgentId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: "broker_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
+        portfolioScope: "carrier_categories",
+        allCarrierCategories: false,
+        carrierCategoryIds: [carrierCatId!],
+        allBrokerCategories: false,
+        brokerCategoryIds: [brokerCat.id],
+        responsibilityType: "primary_owner",
+        requiresManagementApproval: false,
+        active: true,
+        priority: 25,
+      },
+      adminActor,
+    );
+    createdRuleIds.push(scopedRule.id);
+
+    const scope = await getAgentCategoryScope(unassignedAgentId, "employee");
+    assert.equal(scope.allCarriers, false);
+    assert.deepEqual(scope.allowedCarrierCategoryIds, [carrierCatId!]);
+    assert.equal(scope.allBrokers, false);
+    assert.deepEqual(scope.allowedBrokerCategoryIds, [brokerCat.id]);
+
+    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", scopedClient.id), true);
+    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", otherClient.id), false);
+    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", scopedBroker.id), true);
+    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", otherBroker.id), false);
+    // Admins always retain full access
+    assert.equal(await isBrokerAllowedForUser(adminId, "admin", otherBroker.id), true);
+
+    await db.delete(clients).where(inArray(clients.id, [scopedClient.id, otherClient.id]));
+    await db.delete(brokers).where(inArray(brokers.id, [scopedBroker.id, otherBroker.id]));
+    await db.delete(brokerCategories).where(eq(brokerCategories.id, brokerCat.id));
   });
 });

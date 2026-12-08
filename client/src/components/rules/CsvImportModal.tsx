@@ -8,7 +8,7 @@ import type { CsvImportPreviewResponse } from "@shared/rules-engine";
 
 interface CsvImportModalProps {
   open: boolean;
-  target: "carrier_categories" | "agent_categories";
+  target: "carrier_categories" | "agent_categories" | "broker_categories";
   onClose: () => void;
   onImported: (result: { createdCategories: number; updatedCategories: number; assignmentsCreated: number }) => void;
 }
@@ -26,10 +26,18 @@ export function CsvImportModal({ open, target, onClose, onImported }: CsvImportM
   const [skipInvalidRows, setSkipInvalidRows] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const labelTarget = target === "carrier_categories" ? "Carrier Categories" : "Agent Categories";
-  const memberHint = target === "carrier_categories"
-    ? "Carrier ID, MC Number, or Company Name"
-    : "Agent Email, User ID, or Full Name";
+  const labelTarget =
+    target === "carrier_categories"
+      ? "Carrier Categories"
+      : target === "broker_categories"
+        ? "Broker Categories"
+        : "Agent Categories";
+  const memberHint =
+    target === "carrier_categories"
+      ? "Carrier ID, MC Number, or Company Name"
+      : target === "broker_categories"
+        ? "Broker ID, MC Number, or Broker Name"
+        : "Agent Email, User ID, or Full Name";
 
   const previewMut = useMutation({
     mutationFn: async (payload: { csvText: string; mapping?: typeof mapping }) => {

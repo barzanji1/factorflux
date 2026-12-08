@@ -92,6 +92,12 @@ export const agentCategoryInputSchema = z.object({
   active: z.boolean().optional().default(true),
 });
 
+export const brokerCategoryInputSchema = z.object({
+  name: z.string().trim().min(1, "Category name is required").max(120),
+  description: z.string().trim().max(500).nullable().optional(),
+  active: z.boolean().optional().default(true),
+});
+
 export const documentRuleInputSchema = z.object({
   documentType: z.string().trim().min(1, "Document type is required").max(80),
   label: z.string().trim().min(1, "Display label is required").max(160),
@@ -109,7 +115,7 @@ export const documentRuleInputSchema = z.object({
 
 export const documentRulePatchSchema = documentRuleInputSchema.partial();
 
-export const csvImportTargetSchema = z.enum(["carrier_categories", "agent_categories"]);
+export const csvImportTargetSchema = z.enum(["carrier_categories", "agent_categories", "broker_categories"]);
 
 export const csvFieldMappingSchema = z.object({
   categoryName: z.string().trim().min(1),
@@ -161,6 +167,14 @@ export interface CarrierSummary {
   categoryIds: number[];
 }
 
+export interface BrokerSummary {
+  id: number;
+  name: string;
+  mcNumber: string | null;
+  status: string;
+  categoryIds: number[];
+}
+
 export interface EnrichedDocumentRule {
   id: number;
   documentType: string;
@@ -197,7 +211,7 @@ export interface CsvImportPreviewRow {
 }
 
 export interface CsvImportPreviewResponse {
-  target: "carrier_categories" | "agent_categories";
+  target: "carrier_categories" | "agent_categories" | "broker_categories";
   headers: string[];
   suggestedMapping: z.infer<typeof csvFieldMappingSchema>;
   rows: CsvImportPreviewRow[];

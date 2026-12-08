@@ -2270,6 +2270,29 @@ export const carrierCategoryAssignments = pgTable("carrier_category_assignments"
   index("carrier_category_assignments_category_idx").on(table.categoryId),
 ]);
 
+export const brokerCategories = pgTable("broker_categories", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  description: text("description"),
+  active: boolean("active").default(true).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const brokerCategoryAssignments = pgTable("broker_category_assignments", {
+  id: serial("id").primaryKey(),
+  brokerId: integer("broker_id").references(() => brokers.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => brokerCategories.id, { onDelete: "cascade" }).notNull(),
+  assignedBy: varchar("assigned_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("broker_category_assignments_broker_cat_unique").on(table.brokerId, table.categoryId),
+  index("broker_category_assignments_broker_idx").on(table.brokerId),
+  index("broker_category_assignments_category_idx").on(table.categoryId),
+]);
+
 export const agentCategories = pgTable("agent_categories", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 120 }).notNull(),
@@ -2361,6 +2384,8 @@ export const operationalRules = pgTable("operational_rules", {
   portfolioScope: varchar("portfolio_scope", { length: 32 }).default("all").notNull(),
   allCarrierCategories: boolean("all_carrier_categories").default(true).notNull(),
   carrierCategoryIds: jsonb("carrier_category_ids").$type<number[]>().default([]).notNull(),
+  allBrokerCategories: boolean("all_broker_categories").default(true).notNull(),
+  brokerCategoryIds: jsonb("broker_category_ids").$type<number[]>().default([]).notNull(),
   requiresManagementApproval: boolean("requires_management_approval").default(false).notNull(),
   active: boolean("active").default(true).notNull(),
   priority: integer("priority").default(100).notNull(),

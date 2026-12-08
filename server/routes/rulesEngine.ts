@@ -17,19 +17,24 @@ import {
   SUPPORTED_DOCUMENT_TYPES,
   applyCategoryCsvImport,
   createAgentCategory,
+  createBrokerCategory,
   createCarrierCategory,
   createEnrichedDocumentRule,
   deleteDocumentRuleWithAudit,
   listAgentCategories,
   listAssignableAgents,
+  listAssignableBrokers,
   listAssignableCarriers,
+  listBrokerCategories,
   listCarrierCategories,
   listEnrichedDocumentRules,
   listRuleAuditLogs,
   previewCategoryCsvImport,
   setAgentCategoryMembers,
+  setBrokerCategoryMembers,
   setCarrierCategoryMembers,
   updateAgentCategory,
+  updateBrokerCategory,
   updateCarrierCategory,
   updateEnrichedDocumentRule,
 } from "../services/rulesEngine";
@@ -192,6 +197,56 @@ export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHand
       res.json(updated);
     } catch (err) {
       handleRouteError(res, err, "Failed to update agent category assignments");
+    }
+  });
+
+  // ─── Broker Categories ────────────────────────────────────────────────────
+  app.get("/api/rules/broker-categories", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listBrokerCategories());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load broker categories");
+    }
+  });
+
+  app.post("/api/rules/broker-categories", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      res.status(201).json(await createBrokerCategory(req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to create broker category");
+    }
+  });
+
+  app.put("/api/rules/broker-categories/:id", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid broker category ID" });
+    try {
+      res.json(await updateBrokerCategory(id, req.body, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update broker category");
+    }
+  });
+
+  app.put("/api/rules/broker-categories/:id/members", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid broker category ID" });
+    try {
+      const schema = z.object({ brokerIds: z.array(z.number().int().positive()) });
+      const { brokerIds } = schema.parse(req.body);
+      res.json(await setBrokerCategoryMembers(id, brokerIds, req.user.id));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update broker category assignments");
+    }
+  });
+
+  app.get("/api/rules/assignable-brokers", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listAssignableBrokers());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load assignable brokers");
     }
   });
 

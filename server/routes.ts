@@ -187,7 +187,7 @@ import {
 } from "@shared/schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveStaffPermissions } from "./services/staff-permissions";
-import { getOperationalRuleGrantedPermissions } from "./services/operationalRules";
+import { getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
 import { jobQueue } from "./services/jobQueue";
 import { classifyDocumentAI, reviewDocumentType } from "./services/aiClassifier";
@@ -2565,6 +2565,9 @@ ${message}
       const client = await storage.getClient(id);
       if (!client) return res.status(404).json({ message: "Client not found" });
       if (!canAccessAssignedRecord(req, client.assignedProcessor)) return res.status(403).json({ message: "You can only access carriers assigned to you" });
+      if (!(await isCarrierAllowedForUser(req.user.id, req.user.role, id))) {
+        return res.status(403).json({ message: "Your operational rules restrict access to assigned carrier categories" });
+      }
       res.json(sanitizeClientResponse(await enrichClientAssignment(client), req.user.role));
     } catch (error) {
       console.error("Error fetching client:", error);
@@ -7229,6 +7232,9 @@ Trucking Pros Financial Team
       }
       if (!(await canAccessAssignedRecord(req, broker.assignedProcessor))) {
         return res.status(403).json({ message: "You can only access brokers assigned to you" });
+      }
+      if (!(await isBrokerAllowedForUser((req as any).user.id, (req as any).user.role, id))) {
+        return res.status(403).json({ message: "Your operational rules restrict access to assigned broker categories" });
       }
 
       res.json(await enrichBrokerAssignment(broker));
