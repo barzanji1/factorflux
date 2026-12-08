@@ -11,8 +11,31 @@ import { wrapEmail, escapeEmailHtml } from "../emailTemplate.js";
 import { PRODUCTION_APP_URL } from "../../shared/production-urls";
 import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
 
+export type AccessErrorDetails = {
+  code?: string;
+  conflictType?:
+    | "conflicting_identities"
+    | "staff_active"
+    | "staff_inactive"
+    | "existing_same_company_active"
+    | "existing_same_company_inactive"
+    | "existing_same_company_pending"
+    | "existing_other_company"
+    | "existing_other_role"
+    | "pending_invitation_same_company"
+    | "pending_invitation_other_company";
+  invitationId?: number;
+  canResend?: boolean;
+};
+
 export class AccessError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(
+    public status: number,
+    message: string,
+    public details?: AccessErrorDetails,
+  ) {
+    super(message);
+  }
 }
 export const accessRole = z.enum(["carrier", "broker"]);
 export type AccessRole = z.infer<typeof accessRole>;
@@ -25,7 +48,9 @@ const newToken = () => randomBytes(32).toString("base64url");
 type Queryable = Pick<PoolClient, "query">;
 const accountTable = (role: AccessRole) => role === "carrier" ? "carrier_portal_users" : "broker_portal_users";
 const companyTable = (role: AccessRole) => role === "carrier" ? "clients" : "brokers";
+
 export async function credentialRealms(address: string, tx: Queryable = pool, forLogin = false) {
+  const normalized = address.trim().toLowerCase();
   // Only the credential dispatcher requests this private snapshot. Never return
   // it to a client or retain it beyond the request; it avoids a second staff
   // identity round trip without bypassing bcrypt, ambiguity or status checks.
@@ -34,7 +59,104 @@ export async function credentialRealms(address: string, tx: Queryable = pool, fo
     'verified',verified,'profileImageUrl',profile_image_url,'accentTheme',accent_theme)` : "NULL::jsonb";
   return (await tx.query(`SELECT 'staff' AS role,id::text,${staffSnapshot} AS staff_user FROM users WHERE lower(btrim(email))=$1
     UNION ALL SELECT 'carrier',id::text,NULL::jsonb FROM carrier_portal_users WHERE lower(btrim(email))=$1
-    UNION ALL SELECT 'broker',id::text,NULL::jsonb FROM broker_portal_users WHERE lower(btrim(email))=$1`, [address])).rows;
+    UNION ALL SELECT 'broker',id::text,NULL::jsonb FROM broker_portal_users WHERE lower(btrim(email))=$1`, [normalized])).rows;
+}
+
+type IdentityRow = {
+  realm: "staff" | "carrier" | "broker";
+  id: string;
+  status: string | null;
+  company_id: number | null;
+  verified: boolean;
+  invited: boolean;
+  disabled: boolean;
+};
+
+async function findIdentityRows(email: string, tx: Queryable): Promise<IdentityRow[]> {
+  const normalized = email.trim().toLowerCase();
+  const result = await tx.query<IdentityRow>(
+    `SELECT 'staff'::text AS realm, id::text, status, NULL::int AS company_id, COALESCE(verified, false) AS verified, false AS invited, (status <> 'active') AS disabled
+       FROM users WHERE lower(btrim(email))=$1
+     UNION ALL
+     SELECT 'carrier'::text AS realm, id::text, status, carrier_id AS company_id, (client_email_verified_at IS NOT NULL) AS verified, (access_invited_at IS NOT NULL) AS invited, (status <> 'active') AS disabled
+       FROM carrier_portal_users WHERE lower(btrim(email))=$1
+     UNION ALL
+     SELECT 'broker'::text AS realm, id::text, CASE WHEN disabled THEN 'disabled' WHEN verified_at IS NULL THEN 'unverified' ELSE 'active' END AS status, broker_id AS company_id, (verified_at IS NOT NULL) AS verified, (access_invited_at IS NOT NULL) AS invited, COALESCE(disabled, false) AS disabled
+       FROM broker_portal_users WHERE lower(btrim(email))=$1`,
+    [normalized],
+  );
+  return result.rows;
+}
+
+function isReusableAbandonedLegacyRow(row: IdentityRow, role: AccessRole, companyId: number): boolean {
+  if (row.realm !== role) return false;
+  if (row.invited || row.verified) return false;
+  if (row.company_id !== null && Number(row.company_id) !== companyId) return false;
+  if (row.realm === "broker") return !row.disabled && row.status === "unverified";
+  if (row.realm === "carrier") return row.status === "rejected";
+  return false;
+}
+
+function assertNoBlockingIdentity(rows: IdentityRow[], role: AccessRole, companyId: number): IdentityRow | null {
+  if (rows.length === 0) return null;
+  if (rows.length > 1) {
+    throw new AccessError(
+      409,
+      "This email has conflicting identities across multiple account types. An administrator must resolve the duplicate identity before inviting this email.",
+      { code: "CONFLICTING_IDENTITY", conflictType: "conflicting_identities" },
+    );
+  }
+  const existing = rows[0];
+  if (isReusableAbandonedLegacyRow(existing, role, companyId)) {
+    return existing;
+  }
+  if (existing.realm === "staff") {
+    if (existing.status === "active") {
+      throw new AccessError(
+        409,
+        "This email belongs to an active FactorFlux staff account. Staff accounts cannot be invited as customer portal users—enter a separate customer email.",
+        { code: "EXISTING_STAFF_ACCOUNT", conflictType: "staff_active" },
+      );
+    }
+    throw new AccessError(
+      409,
+      "This email belongs to an inactive FactorFlux staff account. Staff emails cannot be reused for customer access—enter a different customer email.",
+      { code: "INACTIVE_STAFF_ACCOUNT", conflictType: "staff_inactive" },
+    );
+  }
+  if (existing.realm !== role) {
+    throw new AccessError(
+      409,
+      `This email is already registered as a ${existing.realm} portal account. Use a separate email address for ${role} portal access.`,
+      { code: "EXISTING_OTHER_ROLE_ACCOUNT", conflictType: "existing_other_role" },
+    );
+  }
+  if (existing.company_id !== null && Number(existing.company_id) !== companyId) {
+    throw new AccessError(
+      409,
+      `This email is already linked to a ${role} account for another company. Customer accounts are bound to a single company—use another representative email.`,
+      { code: "EXISTING_OTHER_COMPANY_ACCOUNT", conflictType: "existing_other_company" },
+    );
+  }
+  if (existing.realm === "carrier" && existing.status === "pending") {
+    throw new AccessError(
+      409,
+      "A pending carrier registration for this company already uses this email. Review the pending registration instead of creating a duplicate invitation.",
+      { code: "PENDING_COMPANY_ACCOUNT", conflictType: "existing_same_company_pending" },
+    );
+  }
+  if (existing.disabled || (existing.realm === "carrier" && existing.status !== "active")) {
+    throw new AccessError(
+      409,
+      `A deactivated ${role} account for this company already uses this email. Contact an administrator to review access or invite another representative email.`,
+      { code: "INACTIVE_COMPANY_ACCOUNT", conflictType: "existing_same_company_inactive" },
+    );
+  }
+  throw new AccessError(
+    409,
+    `An active ${role} account for this company already uses this email. The representative can sign in or use password recovery.`,
+    { code: "EXISTING_COMPANY_ACCOUNT", conflictType: "existing_same_company_active" },
+  );
 }
 async function lockEmail(tx: Queryable, email: string) {
   await tx.query("SELECT pg_advisory_xact_lock(747337,hashtext($1))", [email]);
@@ -83,15 +205,37 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     return { invitation: safeInvitation(row), deliverySent: sent,
       ...(!sent ? { deliveryNotice: "Invitation saved, but email was not sent. Live delivery requires explicit enablement; resend after delivery is available." } : {}) };
   }
-  async function issue(role: AccessRole, companyId: number, email: string, staffId: string) {
+  async function issue(role: AccessRole, companyId: number, rawEmail: string, staffId: string) {
+    const email = accessEmail.parse(rawEmail);
     const token = newToken();
     const row = await clientTransaction(async tx => {
       await lockEmail(tx, email);
       const company = await companyFor(role, companyId, tx);
-      if ((await credentialRealms(email, tx)).length) throw new AccessError(409, "An account already uses this email. Use account recovery or another authorized representative.");
-      await tx.query("UPDATE external_access_invitations SET revoked_at=now() WHERE email=$1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at<=now()", [email]);
-      if ((await tx.query("SELECT id FROM external_access_invitations WHERE email=$1 AND redeemed_at IS NULL AND revoked_at IS NULL", [email])).rowCount)
-        throw new AccessError(409, "An open invitation already exists. Resend or revoke it first.");
+      const identities = await findIdentityRows(email, tx);
+      assertNoBlockingIdentity(identities, role, companyId);
+      await tx.query(
+        "UPDATE external_access_invitations SET revoked_at=now() WHERE lower(btrim(email))=$1 AND redeemed_at IS NULL AND revoked_at IS NULL AND expires_at<=now()",
+        [email],
+      );
+      const open = (await tx.query(
+        "SELECT id,role,carrier_id,broker_id FROM external_access_invitations WHERE lower(btrim(email))=$1 AND redeemed_at IS NULL AND revoked_at IS NULL LIMIT 1",
+        [email],
+      )).rows[0];
+      if (open) {
+        const openCompanyId = open.carrier_id ?? open.broker_id;
+        if (open.role === role && Number(openCompanyId) === companyId) {
+          throw new AccessError(
+            409,
+            "A pending invitation already exists for this email and company. Use Resend to issue a fresh 48-hour link, or revoke it first.",
+            { code: "PENDING_INVITATION_EXISTS", conflictType: "pending_invitation_same_company", invitationId: Number(open.id), canResend: true },
+          );
+        }
+        throw new AccessError(
+          409,
+          "An open invitation for this email already exists for another company or portal role. Revoke that invitation first or use another email.",
+          { code: "PENDING_INVITATION_OTHER_COMPANY", conflictType: "pending_invitation_other_company", canResend: false },
+        );
+      }
       const result = await tx.query(`INSERT INTO external_access_invitations(role,carrier_id,broker_id,email,token_hash,created_by,expires_at)
         VALUES($1,$2,$3,$4,$5,$6,now()+interval '48 hours') RETURNING *`,
       [role, role === "carrier" ? companyId : null, role === "broker" ? companyId : null, email, tokenHash(token), staffId]);
@@ -113,7 +257,8 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     const sms = await clientTransaction(async tx => {
       const row = (await tx.query("SELECT * FROM external_access_invitations WHERE token_hash=$1 FOR UPDATE", [tokenHash(value.token)])).rows[0];
       if (!row || row.revoked_at || row.redeemed_at || +row.expires_at <= Date.now()) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
-      await lockEmail(tx, row.email);
+      const normalizedEmail = String(row.email).trim().toLowerCase();
+      await lockEmail(tx, normalizedEmail);
       const companyId = row.carrier_id ?? row.broker_id, company = await companyFor(row.role, companyId, tx);
       // The issuing staff account must still have authority; the route layer also
       // rechecks permissions before issue/resend. Revoked issuers cannot activate.
@@ -128,14 +273,35 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
           throw new AccessError(410, "This invitation is no longer available. Request another invitation.");
         }
       }
-      if ((await credentialRealms(row.email, tx)).length) throw new AccessError(409, "An account already uses this email. Sign in or recover your account.");
-      const account = row.role === "carrier"
-        ? await tx.query(`INSERT INTO carrier_portal_users(email,password_hash,carrier_id,company_name,client_contact_name,status,
-            client_email_verified_at,access_invited_at,reviewed_by,reviewed_at)
-          VALUES($1,$2,$3,$4,$5,'active',now(),now(),$6,now()) RETURNING id`,
-          [row.email, hash, companyId, company.name, value.displayName, row.created_by])
-        : await tx.query(`INSERT INTO broker_portal_users(email,password_hash,broker_id,company_name,contact_name,phone,verified_at,access_invited_at)
-          VALUES($1,$2,$3,$4,$5,'',now(),now()) RETURNING id`, [row.email, hash, companyId, company.name, value.displayName]);
+      const identities = await findIdentityRows(normalizedEmail, tx);
+      const reusableLegacy = assertNoBlockingIdentity(identities, row.role, companyId);
+      let account: { rows: Array<{ id: number }> };
+      if (reusableLegacy) {
+        account = row.role === "carrier"
+          ? await tx.query(
+              `UPDATE carrier_portal_users
+                 SET email=$2, password_hash=$3, carrier_id=$4, company_name=$5, client_contact_name=$6,
+                     status='active', rejection_reason=NULL, client_email_verified_at=now(),
+                     access_invited_at=now(), reviewed_by=$7, reviewed_at=now(), auth_version=COALESCE(auth_version,0)+1
+               WHERE id=$1 RETURNING id`,
+              [Number(reusableLegacy.id), normalizedEmail, hash, companyId, company.name, value.displayName, row.created_by],
+            )
+          : await tx.query(
+              `UPDATE broker_portal_users
+                 SET email=$2, password_hash=$3, broker_id=$4, company_name=$5, contact_name=$6,
+                     disabled=false, verified_at=now(), access_invited_at=now(), auth_version=COALESCE(auth_version,0)+1
+               WHERE id=$1 RETURNING id`,
+              [Number(reusableLegacy.id), normalizedEmail, hash, companyId, company.name, value.displayName],
+            );
+      } else {
+        account = row.role === "carrier"
+          ? await tx.query(`INSERT INTO carrier_portal_users(email,password_hash,carrier_id,company_name,client_contact_name,status,
+              client_email_verified_at,access_invited_at,reviewed_by,reviewed_at)
+            VALUES($1,$2,$3,$4,$5,'active',now(),now(),$6,now()) RETURNING id`,
+            [normalizedEmail, hash, companyId, company.name, value.displayName, row.created_by])
+          : await tx.query(`INSERT INTO broker_portal_users(email,password_hash,broker_id,company_name,contact_name,phone,verified_at,access_invited_at)
+            VALUES($1,$2,$3,$4,$5,'',now(),now()) RETURNING id`, [normalizedEmail, hash, companyId, company.name, value.displayName]);
+      }
       await tx.query(`UPDATE external_access_invitations SET redeemed_at=now(),${row.role === "carrier" ? "carrier_user_id" : "broker_user_id"}=$2 WHERE id=$1`, [row.id, account.rows[0].id]);
       await audit(tx, "invitation_redeemed", row.role, companyId, null, row.id, account.rows[0].id);
       try {
@@ -159,9 +325,12 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
       const company = await companyFor(current.role, companyId, tx);
       if (action === "revoke") await tx.query("UPDATE external_access_invitations SET revoked_at=now() WHERE id=$1", [id]);
       else {
-        if ((await credentialRealms(current.email, tx)).length) throw new AccessError(409, "An account already uses this email.");
-        await tx.query(`UPDATE external_access_invitations SET token_hash=$2,expires_at=now()+interval '48 hours',
-          generation=generation+1,delivery_status='pending',created_by=$3 WHERE id=$1`, [id, tokenHash(token), staffId]);
+        const normalizedEmail = String(current.email).trim().toLowerCase();
+        await lockEmail(tx, normalizedEmail);
+        const identities = await findIdentityRows(normalizedEmail, tx);
+        assertNoBlockingIdentity(identities, current.role, companyId);
+        await tx.query(`UPDATE external_access_invitations SET email=$4,token_hash=$2,expires_at=now()+interval '48 hours',
+          generation=generation+1,delivery_status='pending',created_by=$3 WHERE id=$1`, [id, tokenHash(token), staffId, normalizedEmail]);
       }
       await audit(tx, `invitation_${action === "resend" ? "resent" : "revoked"}`, current.role, companyId, staffId, id);
       const updated = (await tx.query("SELECT * FROM external_access_invitations WHERE id=$1", [id])).rows[0];
@@ -169,7 +338,8 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     });
     return action === "resend" ? deliver(row, token) : { invitation: safeInvitation(row), deliverySent: false };
   }
-  async function recovery(email: string) {
+  async function recovery(rawEmail: string) {
+    const email = accessEmail.parse(rawEmail);
     const realms = await credentialRealms(email);
     if (realms.length === 1 && ["carrier", "broker"].includes(realms[0].role)) {
       const role = realms[0].role as AccessRole, token = newToken();

@@ -70,7 +70,7 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
     assert(rows.every(row => row.carrier_id === carrier));
     assert.equal((await pool.query("SELECT count(*) FROM clients")).rows[0].count, before);
     await assert.rejects(access.activate({ token: first.token, displayName: "Replay", password }));
-    await assert.rejects(invite("broker", broker, "carrier-one"), /account already/i);
+    await assert.rejects(invite("broker", broker, "carrier-one"), /already registered as a carrier portal account/i);
   });
   await t.test("resend rotates tokens; expiry, overrides and unauthorized management fail", async () => {
     const item = await invite("broker", broker, "rotate");
@@ -190,5 +190,98 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
     assert.equal((await pool.query("SELECT 1 FROM sessions WHERE sid=$1", [`${name}-cookie`])).rowCount, 0);
     await assert.rejects(currentExternal({ session: { externalUser: { role: "carrier", id: second.id, companyId: carrier, version: 0 } } } as any));
     assert.equal((await pool.query("SELECT auth_version FROM carrier_portal_users WHERE id=$1", [second.id])).rows[0].auth_version, 1);
+  });
+
+  await t.test("identity conflict diagnostics, email normalization, pending/expired handling, and abandoned legacy row recovery", async () => {
+    // 1. Active staff email cannot be invited or overwritten
+    await assert.rejects(
+      () => access.issue("broker", broker, `  ${name.toUpperCase()}@EXAMPLE.INVALID `, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_STAFF_ACCOUNT" && err?.details?.conflictType === "staff_active",
+    );
+
+    // 2. Inactive staff email returns INACTIVE_STAFF_ACCOUNT
+    const inactiveStaffId = `${name}-inactive-staff`;
+    const inactiveStaffEmail = `inactive-staff-${name}@example.invalid`;
+    await pool.query("INSERT INTO users(id,email,role,status) VALUES($1,$2,'employee','inactive')", [inactiveStaffId, inactiveStaffEmail]);
+    try {
+      await assert.rejects(
+        () => access.issue("broker", broker, inactiveStaffEmail, admin),
+        (err: any) => err?.status === 409 && err?.details?.code === "INACTIVE_STAFF_ACCOUNT" && err?.details?.conflictType === "staff_inactive",
+      );
+    } finally {
+      await pool.query("DELETE FROM users WHERE id=$1", [inactiveStaffId]);
+    }
+
+    // 3. Same-company active broker account returns EXISTING_COMPANY_ACCOUNT
+    await assert.rejects(
+      () => access.issue("broker", broker, brokerAccount.invitation.email.toUpperCase(), admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_COMPANY_ACCOUNT",
+    );
+
+    // 4. Other-company carrier account returns EXISTING_OTHER_COMPANY_ACCOUNT without leaking company name
+    await assert.rejects(
+      () => access.issue("carrier", otherCarrier, second.invitation.email, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_OTHER_COMPANY_ACCOUNT" && !String(err.message).includes(name),
+    );
+
+    // 5. Different role (carrier email invited to broker) returns EXISTING_OTHER_ROLE_ACCOUNT
+    await assert.rejects(
+      () => access.issue("broker", broker, second.invitation.email, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_OTHER_ROLE_ACCOUNT",
+    );
+
+    // 6. Deactivated carrier account for same company returns INACTIVE_COMPANY_ACCOUNT
+    await assert.rejects(
+      () => access.issue("carrier", carrier, first.invitation.email, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "INACTIVE_COMPANY_ACCOUNT",
+    );
+
+    // 7. Pending invitation for same company returns PENDING_INVITATION_EXISTS with invitationId + canResend: true
+    const pendingInv = await invite("broker", broker, "pending-dup");
+    await assert.rejects(
+      () => access.issue("broker", broker, `  ${pendingInv.invitation.email.toUpperCase()}  `, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "PENDING_INVITATION_EXISTS" && err?.details?.invitationId === pendingInv.invitation.id && err?.details?.canResend === true,
+    );
+
+    // 8. Pending invitation for another company returns PENDING_INVITATION_OTHER_COMPANY with canResend: false
+    await assert.rejects(
+      () => access.issue("carrier", carrier, pendingInv.invitation.email, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "PENDING_INVITATION_OTHER_COMPANY" && err?.details?.canResend === false,
+    );
+
+    // 9. Unverified abandoned legacy broker row does NOT falsely block inviting & activating for the same broker
+    const legacyBrokerEmail = `legacy-unverified-${name}@example.invalid`;
+    await pool.query(
+      "INSERT INTO broker_portal_users(broker_id,company_name,contact_name,email,phone,password_hash,verified_at,disabled,access_invited_at) VALUES($1,$2,'Old Contact',$3,'','stale',NULL,false,NULL)",
+      [broker, name, legacyBrokerEmail],
+    );
+    const legacyBrokerInv = await access.issue("broker", broker, ` ${legacyBrokerEmail.toUpperCase()} `, admin);
+    invitations.push(legacyBrokerInv.invitation.id);
+    assert.equal(legacyBrokerInv.invitation.email, legacyBrokerEmail);
+    const legacyBrokerToken = mail.at(-1)!.token;
+    const legacyBrokerActivated = await access.activate({ token: legacyBrokerToken, displayName: "Verified Broker Rep", password });
+    assert.equal(legacyBrokerActivated.success, true);
+    const refreshedBroker = (await pool.query("SELECT verified_at,disabled,access_invited_at,broker_id FROM broker_portal_users WHERE lower(btrim(email))=$1", [legacyBrokerEmail])).rows[0];
+    assert.ok(refreshedBroker.verified_at);
+    assert.equal(refreshedBroker.disabled, false);
+    assert.ok(refreshedBroker.access_invited_at);
+    assert.equal(refreshedBroker.broker_id, broker);
+
+    // 10. Rejected unverified legacy carrier row does NOT falsely block inviting & activating for the same carrier
+    const legacyCarrierEmail = `legacy-rejected-${name}@example.invalid`;
+    await pool.query(
+      "INSERT INTO carrier_portal_users(email,password_hash,carrier_id,company_name,client_contact_name,status,client_email_verified_at,access_invited_at) VALUES($1,'stale',$2,$3,'Old Carrier','rejected',NULL,NULL)",
+      [legacyCarrierEmail, carrier, name],
+    );
+    const legacyCarrierInv = await access.issue("carrier", carrier, legacyCarrierEmail, admin);
+    invitations.push(legacyCarrierInv.invitation.id);
+    const legacyCarrierToken = mail.at(-1)!.token;
+    const legacyCarrierActivated = await access.activate({ token: legacyCarrierToken, displayName: "Verified Carrier Rep", password });
+    assert.equal(legacyCarrierActivated.success, true);
+    const refreshedCarrier = (await pool.query("SELECT status,client_email_verified_at,access_invited_at,carrier_id FROM carrier_portal_users WHERE lower(btrim(email))=$1", [legacyCarrierEmail])).rows[0];
+    assert.equal(refreshedCarrier.status, "active");
+    assert.ok(refreshedCarrier.client_email_verified_at);
+    assert.ok(refreshedCarrier.access_invited_at);
+    assert.equal(refreshedCarrier.carrier_id, carrier);
   });
 });

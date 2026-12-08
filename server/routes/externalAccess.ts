@@ -13,8 +13,11 @@ const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler =>
   try { await work(req, res); }
   catch (error: any) {
     const status = error instanceof z.ZodError ? 400 : error instanceof AccessError ? error.status : error?.code === "23505" ? 409 : 503;
-    res.status(status).json({ message: status === 400 ? "Check the form fields and password requirements."
-      : error instanceof AccessError ? error.message : status === 409 ? "An account or invitation already exists." : "Customer access setup is unavailable. Please contact your administrator." });
+    res.status(status).json({
+      message: status === 400 ? "Check the form fields and password requirements."
+        : error instanceof AccessError ? error.message : status === 409 ? "An account or invitation already exists." : "Customer access setup is unavailable. Please contact your administrator.",
+      ...(error instanceof AccessError && error.details ? error.details : {}),
+    });
   }
 };
 export function registerExternalAccessRoutes(app: Express, authenticate: RequestHandler) {
