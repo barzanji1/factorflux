@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import { TopNav, useAdminToast } from "@/components/admin-neu/adapters";
-import { PageInsights } from "@/components/PageInsights";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -958,25 +957,19 @@ export default function DocumentRules() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav
           title="Operational Rules & Agent Access"
-          subtitle="Centralized agent authorization, operational responsibilities, carrier scope, and document rules"
+          subtitle="Admin Workspace"
           group="Admin"
         />
 
         <div className="ff-rules-arctic custom-scrollbar flex-1 overflow-auto">
-          <PageInsights entity="document-rules" title="Operational rules activity" />
-          <div className="mx-auto w-full max-w-[1320px] space-y-6 p-5 xl:p-8">
-            {/* Header & Primary Actions */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-white">
-                  Operational Rules &amp; Agent Access
-                </h1>
-                <p className="mt-1 text-sm text-slate-300">
-                  Govern agent operational access points, granular authorization levels, responsibility routing, and carrier portfolio scope across FactorFlux.
-                </p>
-              </div>
+          <div className="mx-auto w-full max-w-[1360px] space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+            {/* Concise Scope Subtitle & Upper-Right Primary Action */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="min-w-0 text-sm leading-relaxed text-slate-300">
+                Manage staff operational access points, granular authorization levels, responsibility routing, and carrier/broker category scope.
+              </p>
               {isManager && (
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:justify-end">
                   {(tab === "operational" || tab === "agent_assignments") && (
                     <button
                       type="button"
@@ -1061,33 +1054,33 @@ export default function DocumentRules() {
             </div>
 
             {/* Operational KPI Summary Row */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="ff-rules-arctic-stat">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Active Rules</div>
-                <div className="mt-1.5 text-2xl font-bold text-white">
-                  {opSummary.activeRules}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">/ {opSummary.totalRules} total</span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-white">{opSummary.activeRules}</span>
+                  <span className="text-xs font-medium text-slate-400">/ {opSummary.totalRules} total</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Assigned Agents</div>
-                <div className="mt-1.5 text-2xl font-bold text-white">
-                  {opSummary.assignedAgents}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">covered</span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-white">{opSummary.assignedAgents}</span>
+                  <span className="text-xs font-medium text-slate-400">covered</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Operational Access Points</div>
-                <div className="mt-1.5 text-2xl font-bold text-white">
-                  {opSummary.governedAccessPoints}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">/ {opSummary.supportedAccessPoints} supported</span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-white">{opSummary.governedAccessPoints}</span>
+                  <span className="text-xs font-medium text-slate-400">/ {opSummary.supportedAccessPoints} supported</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Unassigned Agents</div>
-                <div className="mt-1.5 text-2xl font-bold text-white">
-                  {opSummary.unassignedAgents}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">non-admin</span>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-bold text-white">{opSummary.unassignedAgents}</span>
+                  <span className="text-xs font-medium text-slate-400">non-admin</span>
                 </div>
               </div>
             </div>
@@ -1401,24 +1394,44 @@ export default function DocumentRules() {
               />
             )}
 
-            {/* TAB 5: DOCUMENT RULES (subordinate module preserved intact) */}
+            {/* TAB 6: DOCUMENT RULES (subordinate module preserved intact) */}
             {tab === "document_rules" && (
               <div className="space-y-4">
+                {/* Compact Document Rules Summary (mutation-refreshed, no polling) */}
+                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="ff-rules-arctic-stat">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Total Document Rules</div>
+                    <div className="mt-2 text-xl font-bold text-white">{rules.length}</div>
+                  </div>
+                  <div className="ff-rules-arctic-stat">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Active Rules</div>
+                    <div className="mt-2 text-xl font-bold text-white">{rules.filter(r => r.active).length}</div>
+                  </div>
+                  <div className="ff-rules-arctic-stat">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Global Rules</div>
+                    <div className="mt-2 text-xl font-bold text-white">{rules.filter(r => r.allCarrierCategories).length}</div>
+                  </div>
+                  <div className="ff-rules-arctic-stat">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Approval-Stage Gates</div>
+                    <div className="mt-2 text-xl font-bold text-white">{rules.filter(r => r.requiredForStage === "approve").length}</div>
+                  </div>
+                </div>
+
                 {/* Filter Bar */}
                 <div className="ff-rules-arctic-card p-4">
                   <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
                     <Filter className="h-3.5 w-3.5" style={{ color: "var(--ff-user-accent-text, #54D3D2)" }} />
-                    Filter Rules
+                    Filter Document Rules
                   </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-                    <div className="relative lg:col-span-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="relative sm:col-span-2 lg:col-span-1">
                       <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                       <input
                         type="text"
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         placeholder="Search rule label, doc type, category, agent..."
-                        className="ff-rules-input pl-8 py-1.5 text-xs"
+                        className="ff-rules-input ff-rules-input--search py-1.5 text-xs"
                       />
                     </div>
                     <select
@@ -1455,28 +1468,26 @@ export default function DocumentRules() {
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
                     </select>
-                    <div className="flex gap-2">
-                      <select
-                        aria-label="Filter by workflow stage"
-                        value={stageFilter}
-                        onChange={e => setStageFilter(e.target.value)}
-                        className="ff-rules-select py-1.5 text-xs"
-                      >
-                        <option value="all">All Stages</option>
-                        <option value="start_review">Begin Review</option>
-                        <option value="approve">Approval</option>
-                      </select>
-                      <select
-                        aria-label="Filter by status"
-                        value={statusFilter}
-                        onChange={e => setStatusFilter(e.target.value)}
-                        className="ff-rules-select py-1.5 text-xs"
-                      >
-                        <option value="all">All</option>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                      </select>
-                    </div>
+                    <select
+                      aria-label="Filter by workflow stage"
+                      value={stageFilter}
+                      onChange={e => setStageFilter(e.target.value)}
+                      className="ff-rules-select py-1.5 text-xs"
+                    >
+                      <option value="all">All Stages</option>
+                      <option value="start_review">Begin Review</option>
+                      <option value="approve">Approval</option>
+                    </select>
+                    <select
+                      aria-label="Filter by status"
+                      value={statusFilter}
+                      onChange={e => setStatusFilter(e.target.value)}
+                      className="ff-rules-select py-1.5 text-xs"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="active">Active Only</option>
+                      <option value="inactive">Inactive Only</option>
+                    </select>
                   </div>
                 </div>
 
