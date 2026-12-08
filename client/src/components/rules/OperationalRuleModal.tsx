@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Search, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import { Check, Search, ShieldAlert, ShieldCheck, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   OPERATIONAL_ACCESS_POINTS,
@@ -33,6 +33,14 @@ interface SelectedAccessPoint {
   grantsAccess: boolean;
 }
 
+export interface AddStaffAgentInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: "employee" | "manager" | "admin";
+  password: string;
+}
+
 export function OperationalRuleModal({
   open,
   onClose,
@@ -43,6 +51,10 @@ export function OperationalRuleModal({
   brokerCategories = [],
   accessPoints = OPERATIONAL_ACCESS_POINTS,
   preselectedAgentId,
+  canManageAgents = false,
+  currentUserId,
+  onAddAgent,
+  onRemoveAgent,
   onSubmit,
   saving,
 }: {
@@ -55,6 +67,10 @@ export function OperationalRuleModal({
   brokerCategories?: CategorySummary[];
   accessPoints?: readonly OperationalAccessPointDefinition[];
   preselectedAgentId?: string | null;
+  canManageAgents?: boolean;
+  currentUserId?: string | null;
+  onAddAgent?: (payload: AddStaffAgentInput) => Promise<{ id: string } | null>;
+  onRemoveAgent?: (agentId: string) => Promise<void>;
   onSubmit: (payload: Record<string, unknown>) => void;
   saving: boolean;
 }) {
@@ -77,6 +93,18 @@ export function OperationalRuleModal({
   const [agentQuery, setAgentQuery] = useState("");
   const [accessQuery, setAccessQuery] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Inline + Add Agent / Remove Agent controls inside Active Staff Agents
+  const [showAddAgentForm, setShowAddAgentForm] = useState(false);
+  const [newAgentFirst, setNewAgentFirst] = useState("");
+  const [newAgentLast, setNewAgentLast] = useState("");
+  const [newAgentEmail, setNewAgentEmail] = useState("");
+  const [newAgentRole, setNewAgentRole] = useState<"employee" | "manager" | "admin">("employee");
+  const [newAgentPassword, setNewAgentPassword] = useState("");
+  const [agentActionError, setAgentActionError] = useState<string | null>(null);
+  const [addingAgent, setAddingAgent] = useState(false);
+  const [confirmRemoveAgentId, setConfirmRemoveAgentId] = useState<string | null>(null);
+  const [removingAgentId, setRemovingAgentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -275,6 +303,67 @@ export function OperationalRuleModal({
     });
   };
 
+  const handleCreateAgent = async () => {
+    if (!onAddAgent) return;
+    setAgentActionError(null);
+    if (!newAgentFirst.trim() || !newAgentLast.trim()) {
+      setAgentActionError("First and last name are required.");
+      return;
+    }
+    if (!newAgentEmail.trim() || !newAgentEmail.includes("@")) {
+      setAgentActionError("A valid email address is required.");
+      return;
+    }
+    if (newAgentPassword.length < 6) {
+      setAgentActionError("Temporary password must be at least 6 characters.");
+      return;
+    }
+    setAddingAgent(true);
+    try {
+      const created = await onAddAgent({
+        firstName: newAgentFirst.trim(),
+        lastName: newAgentLast.trim(),
+        email: newAgentEmail.trim(),
+        role: newAgentRole,
+        password: newAgentPassword,
+      });
+      if (created?.id) {
+        setSelectedAgentIds(prev => (prev.includes(created.id) ? prev : [...prev, created.id]));
+      }
+      setNewAgentFirst("");
+      setNewAgentLast("");
+      setNewAgentEmail("");
+      setNewAgentRole("employee");
+      setNewAgentPassword("");
+      setShowAddAgentForm(false);
+    } catch (err: any) {
+      setAgentActionError(err?.message || "Failed to add agent.");
+    } finally {
+      setAddingAgent(false);
+    }
+  };
+
+  const handleConfirmRemoveAgent = async (agentId: string) => {
+    if (!onRemoveAgent) return;
+    setAgentActionError(null);
+    setRemovingAgentId(agentId);
+    try {
+      await onRemoveAgent(agentId);
+      setSelectedAgentIds(prev => prev.filter(id => id !== agentId));
+      setConfirmRemoveAgentId(null);
+    } catch (err: any) {
+      setAgentActionError(err?.message || "Failed to remove agent.");
+    } finally {
+      setRemovingAgentId(null);
+    }
+  };
+
+  const selectedAgentMap = useMemo(() => {
+    const map = new Map<string, AgentSummary>();
+    for (const a of agents) map.set(a.id, a);
+    return map;
+  }, [agents]);
+
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="ff-rules-dialog max-h-[90vh] max-w-4xl overflow-y-auto">
@@ -351,7 +440,121 @@ export function OperationalRuleModal({
                   <Users className="h-3.5 w-3.5 text-[var(--ff-user-accent,#54D3D2)]" />
                   Active Staff Agents ({selectedAgentIds.length} selected)
                 </span>
+                {canManageAgents && onAddAgent && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddAgentForm(v => !v);
+                      setAgentActionError(null);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--ff-user-accent,#54D3D2)]/45 bg-[var(--ff-user-accent,#54D3D2)]/12 px-2 py-1 text-[11px] font-semibold text-[var(--ff-user-accent-text,#54D3D2)] transition hover:bg-[var(--ff-user-accent,#54D3D2)]/20"
+                  >
+                    <UserPlus className="h-3 w-3" />
+                    {showAddAgentForm ? "Close" : "+ Add Agent"}
+                  </button>
+                )}
               </div>
+
+              {agentActionError && (
+                <div className="mb-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                  {agentActionError}
+                </div>
+              )}
+
+              {showAddAgentForm && canManageAgents && onAddAgent && (
+                <div className="mb-2.5 space-y-2 rounded-lg border border-[var(--ff-user-accent,#54D3D2)]/35 bg-[#0e1c2e] p-2.5">
+                  <div className="text-[11px] font-semibold text-slate-200">Add Active Staff Agent</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      className="ff-rules-input py-1.5 text-xs"
+                      placeholder="First name *"
+                      value={newAgentFirst}
+                      onChange={(e) => setNewAgentFirst(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="ff-rules-input py-1.5 text-xs"
+                      placeholder="Last name *"
+                      value={newAgentLast}
+                      onChange={(e) => setNewAgentLast(e.target.value)}
+                    />
+                  </div>
+                  <input
+                    type="email"
+                    className="ff-rules-input py-1.5 text-xs"
+                    placeholder="Work email *"
+                    value={newAgentEmail}
+                    onChange={(e) => setNewAgentEmail(e.target.value)}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="New agent role"
+                      className="ff-rules-select py-1.5 text-xs"
+                      value={newAgentRole}
+                      onChange={(e) => setNewAgentRole(e.target.value as "employee" | "manager" | "admin")}
+                    >
+                      <option value="employee">Employee / Agent</option>
+                      <option value="manager">Manager</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    <input
+                      type="password"
+                      className="ff-rules-input py-1.5 text-xs"
+                      placeholder="Temp password (6+)"
+                      value={newAgentPassword}
+                      onChange={(e) => setNewAgentPassword(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      className="ff-rules-btn-secondary py-1 text-[11px]"
+                      onClick={() => {
+                        setShowAddAgentForm(false);
+                        setAgentActionError(null);
+                      }}
+                      disabled={addingAgent}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="ff-rules-btn-primary py-1 text-[11px]"
+                      onClick={handleCreateAgent}
+                      disabled={addingAgent}
+                    >
+                      {addingAgent ? "Adding..." : "Add & Select Agent"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {selectedAgentIds.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {selectedAgentIds.map(id => {
+                    const agent = selectedAgentMap.get(id);
+                    return (
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--ff-user-accent,#54D3D2)]/40 bg-[var(--ff-user-accent,#54D3D2)]/12 px-2 py-0.5 text-[11px] font-medium text-white"
+                      >
+                        {agent?.name ?? id}
+                        <button
+                          type="button"
+                          onClick={() => toggleAgent(id)}
+                          className="rounded-full p-0.5 text-slate-300 hover:bg-white/10 hover:text-white"
+                          title="Remove from rule"
+                          aria-label={`Remove ${agent?.name ?? id} from rule`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="relative mb-2">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
                 <input
@@ -368,25 +571,63 @@ export function OperationalRuleModal({
                 ) : (
                   filteredAgents.map(agent => {
                     const checked = selectedAgentIds.includes(agent.id);
+                    const isSelf = Boolean(currentUserId && agent.id === currentUserId);
+                    const confirming = confirmRemoveAgentId === agent.id;
                     return (
-                      <button
+                      <div
                         key={agent.id}
-                        type="button"
-                        onClick={() => toggleAgent(agent.id)}
-                        className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
                           checked
                             ? "border-[var(--ff-user-accent,#54D3D2)]/60 bg-[var(--ff-user-accent,#54D3D2)]/12 text-white"
                             : "border-transparent bg-slate-900/40 text-slate-300 hover:bg-slate-800/60"
                         }`}
                       >
-                        <div className="min-w-0">
-                          <div className="truncate font-medium">{agent.name}</div>
-                          <div className="truncate text-[11px] text-slate-400">{agent.email} · {agent.role}</div>
-                        </div>
-                        <span className={`ml-2 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--ff-user-accent,#54D3D2)] bg-[var(--ff-user-accent,#54D3D2)] text-[#081a2b]" : "border-slate-600"}`}>
-                          {checked && <Check className="h-3 w-3" />}
-                        </span>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleAgent(agent.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        >
+                          <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${checked ? "border-[var(--ff-user-accent,#54D3D2)] bg-[var(--ff-user-accent,#54D3D2)] text-[#081a2b]" : "border-slate-600"}`}>
+                            {checked && <Check className="h-3 w-3" />}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-medium">{agent.name}</div>
+                            <div className="truncate text-[11px] text-slate-400">{agent.email} · {agent.role}</div>
+                          </div>
+                        </button>
+                        {canManageAgents && onRemoveAgent && !isSelf && (
+                          confirming ? (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={removingAgentId === agent.id}
+                                onClick={() => handleConfirmRemoveAgent(agent.id)}
+                                className="rounded border border-rose-500/50 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/30"
+                              >
+                                {removingAgentId === agent.id ? "..." : "Remove"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={removingAgentId === agent.id}
+                                onClick={() => setConfirmRemoveAgentId(null)}
+                                className="rounded border border-slate-600 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveAgentId(agent.id)}
+                              className="shrink-0 rounded p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-300"
+                              title={`Remove ${agent.name} from active staff`}
+                              aria-label={`Remove ${agent.name}`}
+                            >
+                              <UserMinus className="h-3.5 w-3.5" />
+                            </button>
+                          )
+                        )}
+                      </div>
                     );
                   })
                 )}

@@ -41,7 +41,7 @@ import {
 } from "@shared/operational-rules";
 import { SearchableMultiSelect } from "@/components/rules/SearchableMultiSelect";
 import { CsvImportModal } from "@/components/rules/CsvImportModal";
-import { OperationalRuleModal } from "@/components/rules/OperationalRuleModal";
+import { OperationalRuleModal, type AddStaffAgentInput } from "@/components/rules/OperationalRuleModal";
 import { AgentAssignmentsPanel } from "@/components/rules/AgentAssignmentsPanel";
 import {
   FileCheck,
@@ -1896,6 +1896,29 @@ export default function DocumentRules() {
         brokerCategories={brokerCategories}
         accessPoints={accessPoints}
         preselectedAgentId={preselectedAgentId}
+        canManageAgents={user?.role === "admin"}
+        currentUserId={user?.id ?? null}
+        onAddAgent={async (payload: AddStaffAgentInput) => {
+          const res = await apiRequest("POST", "/api/admin/users", payload);
+          const created = await res.json();
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["/api/rules/assignable-agents"] }),
+            qc.invalidateQueries({ queryKey: ["/api/rules/agent-assignments"] }),
+            qc.invalidateQueries({ queryKey: ["/api/admin/users"] }),
+          ]);
+          toast({ title: "Staff agent added", description: `${payload.firstName} ${payload.lastName} is now available in Active Staff Agents.` });
+          return created?.id ? { id: String(created.id) } : null;
+        }}
+        onRemoveAgent={async (agentId: string) => {
+          await apiRequest("PATCH", `/api/admin/users/${agentId}`, { status: "inactive" });
+          await Promise.all([
+            qc.invalidateQueries({ queryKey: ["/api/rules/assignable-agents"] }),
+            qc.invalidateQueries({ queryKey: ["/api/rules/agent-assignments"] }),
+            qc.invalidateQueries({ queryKey: ["/api/rules/operational"] }),
+            qc.invalidateQueries({ queryKey: ["/api/admin/users"] }),
+          ]);
+          toast({ title: "Staff agent deactivated", description: "The agent has been removed from Active Staff Agents." });
+        }}
         onClose={() => {
           setShowAddOpRule(false);
           setEditOpRule(null);
