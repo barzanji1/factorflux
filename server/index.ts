@@ -21,13 +21,18 @@ import { registerHealthRoute } from "./routes/maintenance";
 import { startBrokerActivityWorker } from "./services/brokerActivityDelivery";
 import { startClientPushWorker } from "./services/clientPush";
 import { startSmsWorker } from "./services/sms";
-import { pool } from "./db";
+import { closeDatabasePools, isTransientDbError, pool } from "./db";
 import { requestTiming } from "./performance";
+import {
+  setShuttingDown,
+  startRuntimeObservability,
+  stopAllBackgroundWorkers,
+} from "./services/runtimeObservability";
 
 const app = express();
 app.use(sentryRequestHandler);
 app.use(requestTiming);
-// No session lookup: dependency failures must still return health-check JSON.
+// Health probes never touch sessions: dependency failures must still return structured JSON.
 registerHealthRoute(app);
 
 // Trust Replit's HTTPS proxy so secure cookies work in production
@@ -51,39 +56,135 @@ if (isProduction) {
   serveStaticAssets(app);
 }
 
-app.use(
-  session({
-    store: new PgSession({
-      pool,
-      tableName: "sessions",
-      // Prune expired sessions every hour
-      pruneSessionInterval: 60 * 60,
-    }),
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    rolling: true,
-    cookie: {
-      secure: isProduction,
-      httpOnly: true,
-      sameSite: "lax",
-      maxAge: 8 * 60 * 60 * 1000, // 8 hours
+const sessionMiddleware = session({
+  store: new PgSession({
+    pool,
+    tableName: "sessions",
+    // Prune expired sessions every hour
+    pruneSessionInterval: 60 * 60,
+    errorLog: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "error",
+        event: "session_store_error",
+        message: msg.slice(0, 200),
+      }));
     },
-  })
-);
+  }),
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  rolling: true,
+  cookie: {
+    secure: isProduction,
+    httpOnly: true,
+    sameSite: "lax",
+    maxAge: 8 * 60 * 60 * 1000, // 8 hours
+  },
+});
+
+// Scope database-backed sessions strictly to /api routes so static SPA pages
+// (/login, /portal/login, /broker/login, /) render even during transient DB outages.
+app.use("/api", sessionMiddleware);
 
 app.use(express.json({ verify(req: any, _res, buffer) {
   if (req.originalUrl.split("?")[0] === "/api/webhooks/resend") req.rawBody = Buffer.from(buffer);
 } }));
 app.use(express.urlencoded({ extended: false }));
-app.use(emailActorContext);
+app.use("/api", emailActorContext);
 
 app.use("/uploads", express.static(uploadsDir));
+
+let processHandlersInstalled = false;
+function installProcessErrorLogging() {
+  if (processHandlersInstalled) return;
+  processHandlersInstalled = true;
+
+  process.on("unhandledRejection", (reason) => {
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "error",
+      event: "unhandled_rejection",
+      code: (err as any)?.code ?? "UNKNOWN",
+      message: err.message.slice(0, 300),
+    }));
+    Sentry.captureException(err);
+  });
+
+  process.on("uncaughtExceptionMonitor", (err) => {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "fatal",
+      event: "uncaught_exception",
+      code: (err as any)?.code ?? "UNKNOWN",
+      message: err.message.slice(0, 300),
+    }));
+    Sentry.captureException(err);
+  });
+}
+
+let shutdownInProgress = false;
+function installGracefulShutdown(server: import("node:http").Server) {
+  const shutdown = (signal: string) => {
+    if (shutdownInProgress) return;
+    shutdownInProgress = true;
+    setShuttingDown(true);
+
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "info",
+      event: "graceful_shutdown_started",
+      signal,
+    }));
+
+    const stoppedWorkers = stopAllBackgroundWorkers();
+
+    const forceTimer = setTimeout(() => {
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "error",
+        event: "graceful_shutdown_timeout",
+        signal,
+        stoppedWorkers,
+      }));
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close(async (closeErr) => {
+      try {
+        await closeDatabasePools();
+        await Sentry.flush(2000).catch(() => {});
+      } catch {
+        // Best-effort cleanup during exit
+      } finally {
+        clearTimeout(forceTimer);
+        console.log(JSON.stringify({
+          timestamp: new Date().toISOString(),
+          level: "info",
+          event: "graceful_shutdown_complete",
+          signal,
+          stoppedWorkers,
+          closeError: closeErr?.message ?? null,
+        }));
+        process.exit(closeErr ? 1 : 0);
+      }
+    });
+  };
+
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+}
 
 export async function startServer(
   port = parseInt(process.env.PORT || "5000", 10)
 ) {
-  await ensureDevAdmin();
+  installProcessErrorLogging();
+  await ensureDevAdmin().catch((err) => {
+    console.warn("[devAdminBootstrap] non-fatal startup warning:", err?.message ?? err);
+  });
   const server = await registerRoutes(app);
   app.use("/api", apiNotFound);
 
@@ -101,15 +202,34 @@ export async function startServer(
 
   Sentry.setupExpressErrorHandler(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err?.status || err?.statusCode || 500;
-    const message = err?.message || "Internal Server Error";
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+    const transientDb = isTransientDbError(err);
+    const status = transientDb ? 503 : (err?.status || err?.statusCode || 500);
+    const publicMessage = transientDb
+      ? "Service temporarily unavailable. Please retry shortly."
+      : status >= 500
+        ? "Internal Server Error"
+        : (err?.message || "Request failed");
+
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "error",
+      event: transientDb ? "transient_db_error" : "http_error",
+      method: req.method,
+      path: req.path,
+      status,
+      code: typeof err?.code === "string" ? err.code : undefined,
+      message: typeof err?.message === "string" ? err.message.slice(0, 300) : "Unknown error",
+    }));
 
     if (!res.headersSent) {
-      res.status(status).json({ message });
+      if (transientDb) {
+        res.setHeader("Retry-After", "5");
+      }
+      res.status(status).json(
+        transientDb ? { message: publicMessage, retryAfter: 5 } : { message: publicMessage }
+      );
     }
-
-    console.error("Server error:", err);
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -126,6 +246,9 @@ export async function startServer(
       }
     );
   });
+
+  installGracefulShutdown(server);
+  startRuntimeObservability();
 
   startAuthorityScheduler();
   startBrokerCreditScheduler();

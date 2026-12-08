@@ -1,0 +1,87 @@
+{
+  "capturedAtUtc": "2026-12-08T18:25:00.000Z",
+  "incident": {
+    "endpoint": "https://factorflux.io/login",
+    "error": "HTTP 500 Internal Server Error",
+    "reportedStartLocalMst": "2026-12-08T05:50:46-07:00",
+    "reportedEndLocalMst": "2026-12-08T05:55:52-07:00",
+    "normalizedStartUtc": "2026-12-08T12:50:46Z",
+    "normalizedEndUtc": "2026-12-08T12:55:52Z",
+    "durationSeconds": 306
+  },
+  "gitState": {
+    "headCommit": "b3be169",
+    "lastPublishedCommit": "ff6d828",
+    "currentDeploymentRevisionId": "89f0900f-e6ae-41cd-a39c-058e2ff25f2f",
+    "deploymentType": "autoscale",
+    "primaryUrl": "https://factorflux.co",
+    "additionalUrls": [
+      "https://factorflux.io",
+      "https://qcore-doshbarzanji.replit.app"
+    ]
+  },
+  "telemetry48h": {
+    "totalRequests": 24122,
+    "total5xx": 13,
+    "errorLogCount": 978,
+    "endpoint5xx": {
+      "/api/auth/login": "5 / 12 (41.7%)",
+      "/api/:param": "4 / 16",
+      "/login (13:05-13:12 UTC burst)": "4 / 4"
+    },
+    "cpuPercent": "1.3-1.8%",
+    "memoryPercent": "2.1-2.2%",
+    "dbPoolSlowEvents": [
+      { "timestampUtc": "2026-12-08T12:50:58.795Z", "waitMs": 8800, "waiting": 0 },
+      { "timestampUtc": "2026-12-08T12:55:21.795Z", "waitMs": 3600, "waiting": 0 },
+      { "timestampUtc": "2026-12-08T13:08:23Z", "total": 2, "idle": 1, "waiting": 6 }
+    ],
+    "buildHistory": [
+      { "revisionId": "89f0900f-e6ae-41cd-a39c-058e2ff25f2f", "createdUtc": "2026-12-08T03:08:36.372Z", "updatedUtc": "2026-12-08T03:13:48.081Z", "status": "succeeded" },
+      { "revisionId": "85e83cf1-0126-47f4-b463-49b3c1f6d0ad", "createdUtc": "2026-12-07T18:07:28.120Z", "updatedUtc": "2026-12-07T18:13:14.810Z", "status": "succeeded" },
+      { "revisionId": "c4a5be24-33bb-4611-a4b0-06cb55db8f31", "createdUtc": "2026-12-07T05:45:49.293Z", "updatedUtc": "2026-12-07T05:51:08.405Z", "status": "succeeded" },
+      { "revisionId": "377106fd-5db3-4c2a-ba09-761035eb7cc0", "createdUtc": "2026-12-07T00:30:11.889Z", "updatedUtc": "2026-12-07T00:35:46.189Z", "status": "succeeded" },
+      { "revisionId": "da6157ee-5e5c-49cb-8e30-445787bc7073", "createdUtc": "2026-12-06T16:50:38.288Z", "updatedUtc": "2026-12-06T16:55:47.793Z", "status": "succeeded" },
+      { "revisionId": "8c96ba3e-5090-43be-a33b-4419ae72af3a", "createdUtc": "2026-12-06T16:09:19.303Z", "updatedUtc": "2026-12-06T16:14:41.043Z", "status": "succeeded" }
+    ],
+    "evidenceGaps": [
+      "Better Stack API access is not configured in this workspace.",
+      "Railway PostgreSQL container/server logs and Railway OS metrics are hosted in an external Railway workspace not linked to the Replit Railway MCP account.",
+      "Replit autoscale telemetry does not expose OS-level OOMKilled/restart count metrics separately from 0/1 autoscale instance scaling."
+    ]
+  },
+  "railwayPostgresBaseline": {
+    "host": "junction.proxy.rlwy.net:32037",
+    "maxConnections": 500,
+    "numBackends": 7,
+    "active": 1,
+    "idle": 6,
+    "xactCommit": 4958196,
+    "xactRollback": 63663,
+    "deadlocks": 0
+  },
+  "poolConfigBefore": {
+    "file": "server/db.ts",
+    "constructor": "new Pool({ connectionString })",
+    "max": "default (10)",
+    "connectionTimeoutMillis": "default (0 = infinite)",
+    "idleTimeoutMillis": "default (10000)",
+    "keepAlive": false,
+    "poolErrorListener": false,
+    "workerPoolIsolation": false
+  },
+  "registeredBackgroundWorkersBefore": [
+    { "name": "s3CleanupQueue", "file": "server/routes.ts:452", "schedule": "every 5m (setInterval)" },
+    { "name": "clientPushWorker", "file": "server/services/clientPush.ts:207", "schedule": "every 1s (setInterval)" },
+    { "name": "serviceTicketEmailWorker", "file": "server/services/serviceTickets.ts:177", "schedule": "every 30s (setInterval)" },
+    { "name": "invoiceAgingScheduler", "file": "server/services/invoiceAgingEngine.ts:165", "schedule": "setInterval" },
+    { "name": "smsWorker", "file": "server/services/sms.ts:363", "schedule": "setInterval" },
+    { "name": "emailBroadcastWorker", "file": "server/services/emailBroadcast.ts:329", "schedule": "every 1s (setInterval)" },
+    { "name": "brokerCreditScheduler", "file": "server/services/brokerCreditEngine.ts:256", "schedule": "cron.schedule" },
+    { "name": "brokerCollectionsScheduler", "file": "server/services/brokerCollections.ts:411", "schedule": "every 15m (setInterval)" },
+    { "name": "authorityScheduler", "file": "server/services/authorityScheduler.ts:807", "schedule": "cron.schedule + heartbeat setInterval" },
+    { "name": "databaseBackupScheduler", "file": "server/services/databaseBackup.ts:256", "schedule": "cron 0 3 * * *" },
+    { "name": "brokerActivityWorker", "file": "server/services/brokerActivityDelivery.ts:54", "schedule": "setInterval" },
+    { "name": "calendarScheduler", "file": "server/services/calendarScheduler.ts:102", "schedule": "setInterval" }
+  ]
+}

@@ -409,5 +409,10 @@ export function startBrokerCollectionsScheduler() {
   };
   void run();
   timer = setInterval(run, 15 * 60_000); timer.unref();
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("brokerCollectionsScheduler", () => {
+      if (timer) { clearInterval(timer); timer = undefined; }
+    }))
+    .catch(() => {});
   console.log("[brokerCollections] VP/RPS scheduler started; persistent global controls, startup catch-up, 15min interval.");
 }

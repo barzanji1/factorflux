@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, lte, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db";
+import { db, workerDb } from "../db";
 import { clients, emailBroadcasts, emailBroadcastRecipients, emailBroadcastDispatch, users } from "@shared/schema";
 import { broadcastDraftSchema, broadcastFiltersSchema, type BroadcastCounts, type BroadcastDetail, type BroadcastFilters, type BroadcastSummary } from "@shared/email-broadcast";
 import { sendResendEmail, ResendDeliveryError, type ResendEmailParams } from "../resendTransport.js";
@@ -314,20 +314,47 @@ export function createEmailBroadcastService({
   };
 }
 
-export const emailBroadcastService = createEmailBroadcastService();
-let worker: ReturnType<typeof setInterval> | undefined;
+export const emailBroadcastService = createEmailBroadcastService({ database: workerDb });
+let worker: ReturnType<typeof setTimeout> | undefined;
+let workerStarted = false;
 export function startEmailBroadcastWorker() {
-  if (worker) return;
+  if (workerStarted) return;
+  workerStarted = true;
   let busy = false;
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try { await emailBroadcastService.tick(); }
-    catch (error) { console.error("[emailBroadcast] worker failed:", error instanceof Error ? error.message : "Unknown error"); }
-    finally { busy = false; }
+  let consecutiveFailures = 0;
+  let stopped = false;
+
+  const scheduleNext = (delayMs: number) => {
+    if (stopped) return;
+    worker = setTimeout(() => void tick(), delayMs);
+    worker.unref();
   };
-  worker = setInterval(() => void tick(), 1000);
-  worker.unref();
-  void tick();
+
+  const tick = async () => {
+    if (busy || stopped) return;
+    busy = true;
+    let nextDelayMs = 5_000; // Reduced idle polling from 1s to 5s to avoid WAN DB chatter
+    try {
+      const processed = await emailBroadcastService.tick();
+      consecutiveFailures = 0;
+      if (processed) nextDelayMs = 1_000; // Active broadcast keeps 2s gap responsive
+    } catch (error) {
+      consecutiveFailures += 1;
+      nextDelayMs = Math.min(300_000, 5_000 * (2 ** Math.min(6, consecutiveFailures - 1)));
+      console.error("[emailBroadcast] worker failed:", error instanceof Error ? error.message : "Unknown error");
+    } finally {
+      busy = false;
+      scheduleNext(nextDelayMs);
+    }
+  };
+
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("emailBroadcast", () => {
+      stopped = true;
+      if (worker) clearTimeout(worker);
+    }))
+    .catch(() => {});
+
+  scheduleNext(2_000);
   console.log("[emailBroadcast] durable admin-only queue started; individual emails, minimum 2s gap");
 }

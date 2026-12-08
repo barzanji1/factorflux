@@ -98,6 +98,24 @@ export async function processCalendarNotifications(now = new Date()) {
 
 export function startCalendarScheduler(intervalMs = 60_000) {
   if (handle) return;
-  processCalendarNotifications().catch((e) => console.warn("[calendarScheduler] initial run error:", e?.message));
-  handle = setInterval(() => processCalendarNotifications().catch((e) => console.warn("[calendarScheduler] tick error:", e?.message)), intervalMs);
+  let busy = false;
+  const run = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await processCalendarNotifications();
+    } catch (e: any) {
+      console.warn("[calendarScheduler] tick error:", e?.message);
+    } finally {
+      busy = false;
+    }
+  };
+  void run();
+  handle = setInterval(() => void run(), intervalMs);
+  handle.unref();
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("calendarScheduler", () => {
+      if (handle) { clearInterval(handle); handle = null; }
+    }))
+    .catch(() => {});
 }

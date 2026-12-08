@@ -3,7 +3,8 @@ import { getApps } from "firebase-admin/app";
 import { getMessaging, type Message } from "firebase-admin/messaging";
 import "../firebase";
 import { z } from "zod";
-import { pool } from "../db";
+import { pool, workerPool } from "../db";
+import { registerBackgroundStopper } from "./runtimeObservability";
 import { ClientApiError, clientTransaction } from "./clientApiCommon";
 import { cleanupExpiredClientUpload } from "./clientSubmissions";
 import { deliverUnifiedPush, notificationRuntime, projectExistingInboxes } from "./unifiedNotifications";
@@ -122,7 +123,7 @@ export function createClientPushWorkerTick(overrides: Partial<ClientPushWorkerDe
     },
     runLegacyPush: () => deliverClientPush(),
     runRegistrationCleanup: async () => {
-      await pool.query(`DELETE FROM client_registration_attempts WHERE id IN
+      await workerPool.query(`DELETE FROM client_registration_attempts WHERE id IN
         (SELECT id FROM client_registration_attempts WHERE attempted_at<now()-interval '2 days' LIMIT 1000)`);
     },
     runUploadCleanup: async () => {
@@ -208,4 +209,5 @@ export function startClientPushWorker() {
     void worker.tick();
   }, 1000);
   timer.unref();
+  registerBackgroundStopper("clientPushWorker", () => clearInterval(timer));
 }

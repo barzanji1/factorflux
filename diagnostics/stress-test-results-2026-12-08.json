@@ -1,0 +1,93 @@
+{
+  "executedAtUtc": "2026-12-08T18:31:50.993Z",
+  "environment": "local development DB (dist/index.js in NODE_ENV=production)",
+  "tests": {
+    "loginStaticResilience": {
+      "status": 200,
+      "isHtml": true,
+      "passed": true
+    },
+    "healthEndpoints": {
+      "liveStatus": 200,
+      "liveBody": {
+        "status": "ok",
+        "uptimeSeconds": 0,
+        "timestamp": "2026-12-08T18:31:55.742Z"
+      },
+      "readyStatus": 200,
+      "readyBody": {
+        "status": "ready",
+        "db": true,
+        "poolSaturated": false,
+        "uptimeSeconds": 0,
+        "pool": {
+          "max": 12,
+          "total": 6,
+          "idle": 5,
+          "waiting": 0,
+          "active": 1
+        },
+        "workerPool": {
+          "max": 2,
+          "total": 0,
+          "idle": 0,
+          "waiting": 0,
+          "active": 0
+        },
+        "timestamp": "2026-12-08T18:31:55.682Z"
+      },
+      "passed": true
+    },
+    "concurrentBurst60": {
+      "authenticated": true,
+      "totalRequests": 60,
+      "status200Count": 40,
+      "count5xx": 0,
+      "p50Ms": 103.7,
+      "p95Ms": 296.9,
+      "p99Ms": 316.6,
+      "passed": false
+    },
+    "sustainedLoad60s": {
+      "durationSeconds": 60,
+      "concurrency": 8,
+      "totalRequests": 10720,
+      "count5xx": 0,
+      "networkErrors": 0,
+      "p50Ms": 2.3,
+      "p95Ms": 12.7,
+      "p99Ms": 22.6,
+      "postLoadPoolStats": {
+        "max": 12,
+        "total": 2,
+        "idle": 2,
+        "waiting": 0,
+        "active": 0
+      },
+      "postLoadWorkerPoolStats": {
+        "max": 2,
+        "total": 1,
+        "idle": 1,
+        "waiting": 0,
+        "active": 0
+      },
+      "passed": true
+    },
+    "gracefulShutdownSigterm": {
+      "inflightStatus": 401,
+      "exitCode": 0,
+      "exitSignal": null,
+      "loggedShutdownStart": true,
+      "loggedShutdownComplete": true,
+      "passed": false
+    },
+    "dbOutageFailover503": {
+      "loginStatusDuringDbOutage": 200,
+      "readyStatusDuringDbOutage": 503,
+      "readyRetryAfter": "5",
+      "apiLoginStatusDuringDbOutage": 503,
+      "apiLoginRetryAfter": null,
+      "passed": false
+    }
+  }
+}

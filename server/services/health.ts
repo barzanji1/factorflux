@@ -1,17 +1,18 @@
 import type { RequestHandler } from "express";
 import { HeadBucketCommand } from "@aws-sdk/client-s3";
-import { pool } from "../db";
+import { getPoolStats, pool } from "../db";
 import { DOCUMENTS_BUCKET, operationsS3 } from "./operationsS3";
+import { getRuntimeMetrics, isShuttingDown } from "./runtimeObservability";
 
 type Checks = { db: () => Promise<unknown>; s3: () => Promise<unknown> };
 
-async function bounded(check: () => Promise<unknown>): Promise<boolean> {
+async function bounded(check: () => Promise<unknown>, timeoutMs = 5000): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
       Promise.resolve().then(check),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Health check timed out")), 5000);
+        timer = setTimeout(() => reject(new Error("Health check timed out")), timeoutMs);
       }),
     ]);
     return true;
@@ -33,6 +34,16 @@ export function createHealthHandler(checks: Checks = {
   let cached: Promise<{ status: string; db: boolean; s3: boolean; timestamp: string }> | undefined;
   let expires = 0;
   return async (_req, res) => {
+    if (isShuttingDown()) {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Retry-After", "5");
+      return res.status(503).json({
+        status: "shutting_down",
+        db: false,
+        s3: false,
+        timestamp: new Date().toISOString(),
+      });
+    }
     if (!cached || Date.now() >= expires) {
       expires = Date.now() + 10_000;
       cached = Promise.all([bounded(checks.db), bounded(checks.s3)])
@@ -43,6 +54,76 @@ export function createHealthHandler(checks: Checks = {
     }
     const result = await cached;
     res.setHeader("Cache-Control", "no-store");
+    if (!(result.db && result.s3)) {
+      res.setHeader("Retry-After", "5");
+    }
     res.status(result.db && result.s3 ? 200 : 503).json(result);
+  };
+}
+
+/** Process liveness probe: never touches external dependencies or DB. */
+export function createLivenessHandler(): RequestHandler {
+  return (_req, res) => {
+    const metrics = getRuntimeMetrics();
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
+      status: "ok",
+      uptimeSeconds: metrics.uptimeSeconds,
+      timestamp: new Date().toISOString(),
+    });
+  };
+}
+
+/** Application readiness probe: verifies DB connectivity, pool availability, and non-shutdown state. */
+export function createReadinessHandler(
+  dbCheck: () => Promise<unknown> = () => pool.query("SELECT 1"),
+): RequestHandler {
+  let cached: Promise<{ ready: boolean; db: boolean; timestamp: string }> | undefined;
+  let expires = 0;
+
+  return async (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const pools = getPoolStats();
+    const metrics = getRuntimeMetrics();
+
+    if (isShuttingDown()) {
+      res.setHeader("Retry-After", "5");
+      return res.status(503).json({
+        status: "not_ready",
+        reason: "shutting_down",
+        db: false,
+        uptimeSeconds: metrics.uptimeSeconds,
+        pool: pools.http,
+        workerPool: pools.worker,
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    if (!cached || Date.now() >= expires) {
+      expires = Date.now() + 5_000;
+      cached = bounded(dbCheck, 3_000).then((dbOk) => ({
+        ready: dbOk,
+        db: dbOk,
+        timestamp: new Date().toISOString(),
+      }));
+    }
+
+    const result = await cached;
+    const poolSaturated = pools.http.waiting > 0 && pools.http.idle === 0 && pools.http.total >= pools.http.max;
+    const ready = result.ready && !poolSaturated;
+
+    if (!ready) {
+      res.setHeader("Retry-After", "5");
+    }
+
+    return res.status(ready ? 200 : 503).json({
+      status: ready ? "ready" : "not_ready",
+      db: result.db,
+      poolSaturated,
+      uptimeSeconds: metrics.uptimeSeconds,
+      pool: pools.http,
+      workerPool: pools.worker,
+      timestamp: result.timestamp,
+    });
   };
 }

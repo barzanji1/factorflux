@@ -171,11 +171,18 @@ export async function deliverTicketEmails(send = sendEmail) {
     return jobs.length;
   });
 }
+let ticketWorkerStarted = false;
 export function startServiceTicketEmailWorker() {
+  if (ticketWorkerStarted) return () => {};
+  ticketWorkerStarted = true;
   let busy = false;
   const run = async () => { if (busy) return; busy = true; try { await deliverTicketEmails(); } catch { console.error("[serviceTickets] Email queue unavailable; retained for retry."); } finally { busy = false; } };
   const timer = setInterval(() => void run(), 30_000); timer.unref();
-  return () => clearInterval(timer);
+  const stop = () => { clearInterval(timer); ticketWorkerStarted = false; };
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("serviceTicketEmailWorker", stop))
+    .catch(() => {});
+  return stop;
 }
 
 export function csvCell(value: unknown) {

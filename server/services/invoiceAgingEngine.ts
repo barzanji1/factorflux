@@ -161,7 +161,24 @@ export async function processInvoiceAgingAlerts() {
 let scheduler: NodeJS.Timeout | null = null;
 export function startInvoiceAgingScheduler(intervalMs = DAY_MS): void {
   if (scheduler) return;
-  processInvoiceAgingAlerts().catch(e => console.warn("[agingScheduler] initial run error:", e?.message));
-  scheduler = setInterval(() => processInvoiceAgingAlerts().catch(e =>
-    console.warn("[agingScheduler] run error:", e?.message)), intervalMs);
+  let busy = false;
+  const run = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await processInvoiceAgingAlerts();
+    } catch (e: any) {
+      console.warn("[agingScheduler] run error:", e?.message);
+    } finally {
+      busy = false;
+    }
+  };
+  void run();
+  scheduler = setInterval(() => void run(), intervalMs);
+  scheduler.unref();
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("invoiceAgingScheduler", () => {
+      if (scheduler) { clearInterval(scheduler); scheduler = null; }
+    }))
+    .catch(() => {});
 }

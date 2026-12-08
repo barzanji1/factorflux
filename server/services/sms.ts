@@ -360,10 +360,25 @@ let timer: ReturnType<typeof setInterval> | undefined;
 export function startSmsWorker() {
   if (timer || !smsConfig().liveEnabled) return;
   let busy = false;
+  let consecutiveFailures = 0;
+  let nextAllowedAt = 0;
   timer = setInterval(async () => {
-    if (busy) return;
+    if (busy || Date.now() < nextAllowedAt) return;
     busy = true;
-    try { await dispatchSms(); } catch { console.warn("[sms] Worker attempt failed; durable state retained"); } finally { busy = false; }
+    try {
+      await dispatchSms();
+      consecutiveFailures = 0;
+    } catch {
+      consecutiveFailures += 1;
+      const backoffMs = Math.min(300_000, 3_000 * (2 ** Math.min(7, consecutiveFailures - 1)));
+      nextAllowedAt = Date.now() + backoffMs;
+      console.warn("[sms] Worker attempt failed; durable state retained");
+    } finally { busy = false; }
   }, 3000);
   timer.unref();
+  import("./runtimeObservability")
+    .then(m => m.registerBackgroundStopper("smsWorker", () => {
+      if (timer) { clearInterval(timer); timer = undefined; }
+    }))
+    .catch(() => {});
 }

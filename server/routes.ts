@@ -5,6 +5,7 @@ import { saveFuelAdvanceHistory, saveSubmissionStatusHistory } from "./services/
 import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
 import { saveSession } from "./services/accessSession";
+import { isTransientDbError } from "./db";
 import { registerLegacyCustomerSmsPreferences } from "./routes/customerSmsConsent";
 import { registerUserAccentThemeRoutes } from "./routes/userAccentTheme";
 import { registerEntityNoteRoutes } from "./routes/entityNotes";
@@ -448,9 +449,21 @@ async function processS3CleanupQueue() {
 function startS3CleanupProcessor() {
   if (s3CleanupProcessorStarted) return;
   s3CleanupProcessorStarted = true;
-  void processS3CleanupQueue();
-  const timer = setInterval(() => { void processS3CleanupQueue(); }, 5 * 60 * 1000);
+  let busy = false;
+  const run = async () => {
+    if (busy) return;
+    busy = true;
+    try { await processS3CleanupQueue(); } finally { busy = false; }
+  };
+  void run();
+  const timer = setInterval(() => { void run(); }, 5 * 60 * 1000);
   timer.unref?.();
+  import("./services/runtimeObservability")
+    .then(m => m.registerBackgroundStopper("s3CleanupQueue", () => {
+      clearInterval(timer);
+      s3CleanupProcessorStarted = false;
+    }))
+    .catch(() => {});
 }
 
 function sanitizeClientResponse(client: any, userRole?: string) {
@@ -1132,6 +1145,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ message: "Enter a valid email address and password." });
       if (error instanceof StaffEmailConflictError) return res.status(409).json({ message: error.message });
+      if (isTransientDbError(error)) {
+        res.setHeader("Retry-After", "5");
+        return res.status(503).json({ message: "Service temporarily unavailable. Please retry shortly.", retryAfter: 5 });
+      }
       console.error("Login error:", error);
       res.status(500).json({ message: "Internal server error" });
     }

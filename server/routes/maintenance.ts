@@ -1,8 +1,15 @@
 import type { Express, RequestHandler } from "express";
-import { createHealthHandler } from "../services/health";
+import { createHealthHandler, createLivenessHandler, createReadinessHandler } from "../services/health";
 import { BackupInProgressError, runDatabaseBackup } from "../services/databaseBackup";
 
-export function registerHealthRoute(app: Express, health = createHealthHandler()) {
+export function registerHealthRoute(
+  app: Express,
+  health = createHealthHandler(),
+  liveness = createLivenessHandler(),
+  readiness = createReadinessHandler(),
+) {
+  app.get("/health/live", liveness);
+  app.get("/health/ready", readiness);
   app.get("/api/health", health);
 }
 
