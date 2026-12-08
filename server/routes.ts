@@ -187,7 +187,7 @@ import {
 } from "@shared/schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveStaffPermissions } from "./services/staff-permissions";
-import { getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
+import { getAgentCategoryScope, getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
 import { jobQueue } from "./services/jobQueue";
 import { classifyDocumentAI, reviewDocumentType } from "./services/aiClassifier";
@@ -6358,10 +6358,21 @@ Trucking Pros Financial Team
     }
   });
 
-  app.get("/api/follow-up-clients", requireAuth, async (_req: any, res) => {
+  app.get("/api/follow-up-clients", requireAuth, async (req: any, res) => {
     try {
       const clients = await storage.getClients();
-      res.json(clients.map((client) => ({
+      const scope = await getAgentCategoryScope(req.user.id, req.user.role);
+      const visibleClients = scope.allCarriers
+        ? clients
+        : (await Promise.all(
+            clients.map(async (c) => ({
+              client: c,
+              allowed: await isCarrierAllowedForUser(req.user.id, req.user.role, c.id),
+            })),
+          ))
+            .filter((entry) => entry.allowed)
+            .map((entry) => entry.client);
+      res.json(visibleClients.map((client) => ({
         id: client.id,
         name: client.name,
         email: client.email,

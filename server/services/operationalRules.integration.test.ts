@@ -282,4 +282,73 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     await db.delete(brokers).where(inArray(brokers.id, [scopedBroker.id, otherBroker.id]));
     await db.delete(brokerCategories).where(eq(brokerCategories.id, brokerCat.id));
   });
+
+  await t.test("two isolated agents (Agent A: Carrier Follow-Ups only vs Agent B: AR Reviews only) with immediate revocation", async () => {
+    const agentAId = `op_agent_a_${suffix}`;
+    const agentBId = `op_agent_b_${suffix}`;
+    await db.insert(users).values([
+      { id: agentAId, email: `${agentAId}@example.invalid`, firstName: "Agent", lastName: "Alpha", role: "employee", status: "active" },
+      { id: agentBId, email: `${agentBId}@example.invalid`, firstName: "Agent", lastName: "Beta", role: "employee", status: "active" },
+    ]);
+
+    const ruleA = await createOperationalRule(
+      {
+        name: `Agent A Carrier Follow-Ups ${suffix}`,
+        agentIds: [agentAId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: "carrier_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
+        portfolioScope: "all",
+        allCarrierCategories: true,
+        carrierCategoryIds: [],
+        allBrokerCategories: true,
+        brokerCategoryIds: [],
+        responsibilityType: "primary_owner",
+        requiresManagementApproval: false,
+        active: true,
+      },
+      adminActor,
+    );
+
+    const ruleB = await createOperationalRule(
+      {
+        name: `Agent B AR Reviews ${suffix}`,
+        agentIds: [agentBId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: "ar_reviews", authorizationLevels: ["view", "review"], grantsAccess: true }],
+        portfolioScope: "all",
+        allCarrierCategories: true,
+        carrierCategoryIds: [],
+        allBrokerCategories: true,
+        brokerCategoryIds: [],
+        responsibilityType: "reviewer",
+        requiresManagementApproval: false,
+        active: true,
+      },
+      adminActor,
+    );
+
+    const permsA = await getOperationalRuleGrantedPermissions(agentAId, "employee");
+    const permsB = await getOperationalRuleGrantedPermissions(agentBId, "employee");
+
+    assert.ok(permsA.includes("followups"), "Agent A must receive followups permission");
+    assert.equal(permsA.includes("reports"), false, "Agent A must NOT receive reports (AR Reviews) permission");
+
+    assert.ok(permsB.includes("reports"), "Agent B must receive reports (AR Reviews) permission");
+    assert.equal(permsB.includes("followups"), false, "Agent B must NOT receive followups permission");
+
+    // Revoke Agent A's rule (deactivate) and verify immediate server-side revocation without restart
+    await updateOperationalRule(ruleA.id, { active: false }, adminActor);
+    const permsAAfterRevoke = await getOperationalRuleGrantedPermissions(agentAId, "employee");
+    assert.equal(permsAAfterRevoke.includes("followups"), false, "Revoked rule must immediately remove followups access");
+
+    // Agent B remains unaffected
+    const permsBStillActive = await getOperationalRuleGrantedPermissions(agentBId, "employee");
+    assert.ok(permsBStillActive.includes("reports"), "Agent B retains reports permission after Agent A revocation");
+
+    await deleteOperationalRule(ruleB.id, adminId);
+    const permsBAfterDelete = await getOperationalRuleGrantedPermissions(agentBId, "employee");
+    assert.equal(permsBAfterDelete.includes("reports"), false, "Deleted rule must immediately remove reports access");
+    await deleteOperationalRule(ruleA.id, adminId);
+    await db.delete(users).where(inArray(users.id, [agentAId, agentBId]));
+  });
 });

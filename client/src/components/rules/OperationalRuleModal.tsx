@@ -89,7 +89,6 @@ export function OperationalRuleModal({
   const [responsibilityType, setResponsibilityType] = useState<ResponsibilityType>("primary_owner");
   const [requiresManagementApproval, setRequiresManagementApproval] = useState(false);
   const [active, setActive] = useState(true);
-  const [priority, setPriority] = useState(100);
   const [agentQuery, setAgentQuery] = useState("");
   const [accessQuery, setAccessQuery] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -134,7 +133,6 @@ export function OperationalRuleModal({
       setResponsibilityType(initial.responsibilityType);
       setRequiresManagementApproval(initial.requiresManagementApproval);
       setActive(initial.active);
-      setPriority(initial.priority);
     } else {
       setName("");
       setDescription("");
@@ -149,7 +147,6 @@ export function OperationalRuleModal({
       setResponsibilityType("primary_owner");
       setRequiresManagementApproval(false);
       setActive(true);
-      setPriority(100);
     }
   }, [open, initial, preselectedAgentId]);
 
@@ -299,7 +296,7 @@ export function OperationalRuleModal({
       responsibilityType,
       requiresManagementApproval: requiresManagementApproval || hasFinancialGate,
       active,
-      priority: Number.isFinite(priority) ? Math.max(1, Math.min(1000, Math.round(priority))) : 100,
+      priority: initial?.priority ?? 100,
     });
   };
 
@@ -396,29 +393,18 @@ export function OperationalRuleModal({
               />
             </div>
             <div>
-              <label className="ff-rules-label mb-1">Status & Priority</label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActive(v => !v)}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
-                    active
-                      ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
-                      : "border-slate-600 bg-slate-800/70 text-slate-300"
-                  }`}
-                >
-                  {active ? "Active" : "Inactive"}
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  max={1000}
-                  className="ff-rules-input w-20 text-center"
-                  value={priority}
-                  onChange={(e) => setPriority(Number(e.target.value))}
-                  title="Lower priority numbers resolve first"
-                />
-              </div>
+              <label className="ff-rules-label mb-1">Rule Status</label>
+              <button
+                type="button"
+                onClick={() => setActive(v => !v)}
+                className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+                  active
+                    ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
+                    : "border-slate-600 bg-slate-800/70 text-slate-300"
+                }`}
+              >
+                {active ? "Active" : "Inactive"}
+              </button>
             </div>
             <div className="md:col-span-3">
               <label className="ff-rules-label mb-1">Description</label>
