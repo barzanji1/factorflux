@@ -39,19 +39,23 @@ const firebaseSend: PushSend = async message => {
   if (!getApps().length) throw Object.assign(new Error("FCM_NOT_CONFIGURED"), { code: "app/no-app" });
   return getMessaging().send(message);
 };
-export async function deliverClientPush(send: PushSend = firebaseSend, onlyUserId: number | null = null) {
+export async function deliverClientPush(
+  send: PushSend = firebaseSend,
+  onlyUserId: number | null = null,
+  targetPool: typeof pool = pool,
+) {
   const lease = randomUUID();
-  await pool.query(`UPDATE client_push_deliveries SET state='failed',lease_token=NULL,last_error_code='LEASE_EXHAUSTED'
+  await targetPool.query(`UPDATE client_push_deliveries SET state='failed',lease_token=NULL,last_error_code='LEASE_EXHAUSTED'
     WHERE NOT unified AND state='sending' AND attempts>=5 AND claimed_at<now()-interval '2 minutes'
     AND ($1::int IS NULL OR portal_user_id=$1)`, [onlyUserId]);
-  const job = (await pool.query(`WITH candidate AS (
+  const job = (await targetPool.query(`WITH candidate AS (
     SELECT id FROM client_push_deliveries WHERE NOT unified AND attempts<5 AND ($2::int IS NULL OR portal_user_id=$2) AND
       ((state='queued' AND next_attempt_at<=now()) OR (state='sending' AND claimed_at<now()-interval '2 minutes'))
     ORDER BY next_attempt_at,id FOR UPDATE SKIP LOCKED LIMIT 1)
     UPDATE client_push_deliveries d SET state='sending',lease_token=$1,claimed_at=now(),attempts=d.attempts+1
     FROM candidate WHERE d.id=candidate.id RETURNING d.*`, [lease, onlyUserId])).rows[0];
   if (!job) return false;
-  const context = (await pool.query(`SELECT t.token FROM client_push_tokens t
+  const context = (await targetPool.query(`SELECT t.token FROM client_push_tokens t
     JOIN carrier_portal_users u ON u.id=t.portal_user_id
     JOIN carrier_submissions s ON s.portal_user_id=u.id AND s.id=$3
     WHERE t.id=$1 AND t.portal_user_id=$2 AND t.active AND u.status='active' AND u.client_email_verified_at IS NOT NULL
@@ -60,7 +64,7 @@ export async function deliverClientPush(send: PushSend = firebaseSend, onlyUserI
           (SELECT count(*) FROM clients WHERE lower(btrim(email))=lower(btrim(u.email)))=1
           AND EXISTS(SELECT 1 FROM clients WHERE id=u.carrier_id AND lower(btrim(email))=lower(btrim(u.email)))) )`,
   [job.token_id, job.portal_user_id, job.submission_id])).rows[0];
-  const finish = (state: string, code: string | null) => pool.query(`UPDATE client_push_deliveries
+  const finish = (state: string, code: string | null) => targetPool.query(`UPDATE client_push_deliveries
     SET state=$1,last_error_code=$2,lease_token=NULL,claimed_at=NULL,next_attempt_at=now()+interval '1 minute'*LEAST(60,power(2,attempts))
     WHERE id=$3 AND lease_token=$4`, [state, code, job.id, lease]);
   if (!context) { await finish("skipped", null); return true; }
@@ -74,7 +78,7 @@ export async function deliverClientPush(send: PushSend = firebaseSend, onlyUserI
     await finish("sent", null);
   } catch (error: any) {
     const invalid = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(error?.code);
-    if (invalid) await pool.query("UPDATE client_push_tokens SET active=false,updated_at=now() WHERE id=$1 AND portal_user_id=$2", [job.token_id, job.portal_user_id]);
+    if (invalid) await targetPool.query("UPDATE client_push_tokens SET active=false,updated_at=now() WHERE id=$1 AND portal_user_id=$2", [job.token_id, job.portal_user_id]);
     await finish(invalid ? "skipped" : job.attempts >= 5 ? "failed" : "queued", invalid ? "INVALID_DEVICE_TOKEN" : "PUSH_DELIVERY_FAILED");
   }
   return true;
@@ -121,7 +125,7 @@ export function createClientPushWorkerTick(overrides: Partial<ClientPushWorkerDe
       await projectExistingInboxes();
       return deliverUnifiedPush();
     },
-    runLegacyPush: () => deliverClientPush(),
+    runLegacyPush: () => deliverClientPush(firebaseSend, null, workerPool),
     runRegistrationCleanup: async () => {
       await workerPool.query(`DELETE FROM client_registration_attempts WHERE id IN
         (SELECT id FROM client_registration_attempts WHERE attempted_at<now()-interval '2 days' LIMIT 1000)`);

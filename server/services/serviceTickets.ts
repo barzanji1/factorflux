@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { pool } from "../db";
+import { pool, workerPool } from "../db";
 import { serviceTicketInput, ticketDecision, ticketTotal } from "../../shared/service-tickets";
 import { uploadDocumentToS3, deleteFromS3Strict, getSignedViewUrl, getSignedDownloadUrl } from "./s3Service";
 import { sendEmail } from "../emailService";
@@ -10,8 +10,8 @@ export class TicketError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 export type TicketActor = { role: "carrier" | "broker" | "staff"; id: string; carrierId?: number; brokerId?: number };
-export async function ticketTransaction<T>(work: (tx: PoolClient) => Promise<T>) {
-  const tx = await pool.connect();
+export async function ticketTransaction<T>(work: (tx: PoolClient) => Promise<T>, targetPool: typeof pool = pool) {
+  const tx = await targetPool.connect();
   try { await tx.query("BEGIN"); const result = await work(tx); await tx.query("COMMIT"); return result; }
   catch (e) { await tx.query("ROLLBACK"); throw e; } finally { tx.release(); }
 }
@@ -156,7 +156,7 @@ export async function ticketDocument(actor: TicketActor, id: number, download: b
 }
 
 // DB locking and provider idempotency protect concurrent instances and retries.
-export async function deliverTicketEmails(send = sendEmail) {
+export async function deliverTicketEmails(send = sendEmail, targetPool: typeof pool = pool) {
   return ticketTransaction(async tx => {
     const jobs = (await tx.query(`SELECT * FROM service_ticket_email_outbox WHERE sent_at IS NULL AND next_attempt_at<=now()
       ORDER BY id LIMIT 5 FOR UPDATE SKIP LOCKED`)).rows;
@@ -169,14 +169,14 @@ export async function deliverTicketEmails(send = sendEmail) {
         next_attempt_at=now()+make_interval(secs=>LEAST(3600,30*power(2,LEAST(attempts,7)))::int) WHERE id=$1`, [job.id, sent]);
     }
     return jobs.length;
-  });
+  }, targetPool);
 }
 let ticketWorkerStarted = false;
 export function startServiceTicketEmailWorker() {
   if (ticketWorkerStarted) return () => {};
   ticketWorkerStarted = true;
   let busy = false;
-  const run = async () => { if (busy) return; busy = true; try { await deliverTicketEmails(); } catch { console.error("[serviceTickets] Email queue unavailable; retained for retry."); } finally { busy = false; } };
+  const run = async () => { if (busy) return; busy = true; try { await deliverTicketEmails(sendEmail, workerPool); } catch { console.error("[serviceTickets] Email queue unavailable; retained for retry."); } finally { busy = false; } };
   const timer = setInterval(() => void run(), 30_000); timer.unref();
   const stop = () => { clearInterval(timer); ticketWorkerStarted = false; };
   import("./runtimeObservability")

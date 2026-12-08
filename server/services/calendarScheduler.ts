@@ -1,5 +1,5 @@
 import { and, eq, lte, sql } from "drizzle-orm";
-import { db } from "../db";
+import { db, workerDb, workerPool } from "../db";
 import { calendarEvents, notifications } from "@shared/schema";
 
 let handle: NodeJS.Timeout | null = null;
@@ -36,10 +36,10 @@ export function expandCalendarEvent(event: CalendarEventLike, from: Date, to: Da
 
 type CalendarEventLike = typeof calendarEvents.$inferSelect;
 
-export async function processCalendarNotifications(now = new Date()) {
+export async function processCalendarNotifications(now = new Date(), targetDb = db) {
   const reminderFrom = new Date(now.getTime() + 14 * 60 * 1000);
   const horizon = new Date(now.getTime() + 16 * 60 * 1000);
-  const events = await db.select().from(calendarEvents)
+  const events = await targetDb.select().from(calendarEvents)
     .where(and(lte(calendarEvents.startAt, horizon), sql`(${calendarEvents.recurrence} <> 'none' OR ${calendarEvents.startAt} >= ${new Date(now.getTime() - 2 * 60 * 1000)})`));
   let reminders = 0;
   for (const event of events) {
@@ -50,10 +50,10 @@ export async function processCalendarNotifications(now = new Date()) {
       const actionUrl = `/calendar?eventId=${event.id}&occurrence=${encodeURIComponent(occurrence.occurrenceStart.toISOString())}`;
       const recipient = event.assignedTo ?? event.createdBy;
       if (!recipient) continue;
-      const [already] = await db.select({ id: notifications.id }).from(notifications)
+      const [already] = await targetDb.select({ id: notifications.id }).from(notifications)
         .where(and(eq(notifications.userId, recipient), eq(notifications.entityType, "calendar_event"), eq(notifications.actionUrl, actionUrl))).limit(1);
       if (already) continue;
-    await db.insert(notifications).values({
+    await targetDb.insert(notifications).values({
       userId: recipient, title: "Upcoming calendar event",
       message: `${event.title} starts in 15 minutes`,
       type: "info", entityType: "calendar_event", entityId: event.id,
@@ -67,7 +67,7 @@ export async function processCalendarNotifications(now = new Date()) {
   // The atomic lastDigestDate update makes retries and multiple workers harmless.
   const dayStart = new Date(now); dayStart.setHours(0, 0, 0, 0);
   const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
-  const sourceEvents = await db.select().from(calendarEvents)
+  const sourceEvents = await targetDb.select().from(calendarEvents)
     .where(and(lte(calendarEvents.startAt, dayEnd), sql`(${calendarEvents.recurrence} = 'none' OR ${calendarEvents.recurrenceEndAt} IS NULL OR ${calendarEvents.recurrenceEndAt} >= ${dayStart})`));
   const digestEvents = sourceEvents.flatMap((event) =>
     expandCalendarEvent(event, dayStart, dayEnd).map((occurrence) => ({ ...event, id: event.id, occurrenceStart: occurrence.occurrenceStart })));
@@ -79,14 +79,14 @@ export async function processCalendarNotifications(now = new Date()) {
   // Only emit around 8am; allowing a 10-minute window handles scheduler drift.
   if (now.getHours() === 8 && now.getMinutes() < 10) for (const [userId, rows] of Array.from(byUser.entries())) {
     const ids = rows.map((r) => r.id);
-    const claimed = await db.update(calendarEvents).set({ lastDigestDate: dayStart, updatedAt: now })
+    const claimed = await targetDb.update(calendarEvents).set({ lastDigestDate: dayStart, updatedAt: now })
       .where(and(sql`coalesce(${calendarEvents.assignedTo}, ${calendarEvents.createdBy}) = ${userId}`, sql`(${calendarEvents.lastDigestDate} IS NULL OR ${calendarEvents.lastDigestDate} < ${dayStart})`))
       .returning({ id: calendarEvents.id });
     if (!claimed.length) continue;
-    const [already] = await db.select({ id: notifications.id }).from(notifications)
+    const [already] = await targetDb.select({ id: notifications.id }).from(notifications)
       .where(and(eq(notifications.userId, userId), eq(notifications.entityType, "calendar_digest"), eq(notifications.actionUrl, `/calendar?date=${dayStart.toISOString().slice(0, 10)}`))).limit(1);
     if (already) continue;
-    await db.insert(notifications).values({
+    await targetDb.insert(notifications).values({
       userId, title: "Today's schedule", message: `${rows.length} calendar event${rows.length === 1 ? "" : "s"} scheduled today`,
       type: "info", entityType: "calendar_digest", entityId: ids[0] ?? 0,
       actionUrl: `/calendar?date=${dayStart.toISOString().slice(0, 10)}`, metadata: JSON.stringify({ eventIds: ids, date: dayStart.toISOString() }),
@@ -96,17 +96,29 @@ export async function processCalendarNotifications(now = new Date()) {
   return { reminders, digests };
 }
 
+const CALENDAR_SCHEDULER_ADVISORY_LOCK_KEY = 61842092;
 export function startCalendarScheduler(intervalMs = 60_000) {
   if (handle) return;
   let busy = false;
   const run = async () => {
     if (busy) return;
     busy = true;
+    let lockClient: import("pg").PoolClient | null = null;
     try {
-      await processCalendarNotifications();
+      lockClient = await workerPool.connect();
+      const lockRes = await lockClient.query<{ acquired: boolean }>(
+        "SELECT pg_try_advisory_lock($1) AS acquired",
+        [CALENDAR_SCHEDULER_ADVISORY_LOCK_KEY],
+      );
+      if (!lockRes.rows[0]?.acquired) return;
+      await processCalendarNotifications(new Date(), workerDb);
     } catch (e: any) {
       console.warn("[calendarScheduler] tick error:", e?.message);
     } finally {
+      if (lockClient) {
+        await lockClient.query("SELECT pg_advisory_unlock($1)", [CALENDAR_SCHEDULER_ADVISORY_LOCK_KEY]).catch(() => {});
+        lockClient.release();
+      }
       busy = false;
     }
   };

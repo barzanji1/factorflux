@@ -29,10 +29,12 @@ export function createHealthHandler(checks: Checks = {
     abortSignal: AbortSignal.timeout(4000),
   }),
 }): RequestHandler {
-  // Coalesce public probes and cache briefly to avoid turning monitoring into
-  // a connection/S3 request flood. Never expose credentials or provider errors.
-  let cached: Promise<{ status: string; db: boolean; s3: boolean; timestamp: string }> | undefined;
+  // True single-flight + brief cache: while a DB/S3 check is still in flight,
+  // concurrent or subsequent probes share it and can never stack overlapping queries.
+  let inFlight: Promise<{ status: string; db: boolean; s3: boolean; timestamp: string }> | null = null;
+  let lastResult: { status: string; db: boolean; s3: boolean; timestamp: string } | null = null;
   let expires = 0;
+
   return async (_req, res) => {
     if (isShuttingDown()) {
       res.setHeader("Cache-Control", "no-store");
@@ -44,15 +46,32 @@ export function createHealthHandler(checks: Checks = {
         timestamp: new Date().toISOString(),
       });
     }
-    if (!cached || Date.now() >= expires) {
-      expires = Date.now() + 10_000;
-      cached = Promise.all([bounded(checks.db), bounded(checks.s3)])
-        .then(([db, s3]) => ({
-          status: db && s3 ? "ok" : "error",
-          db, s3, timestamp: new Date().toISOString(),
-        }));
+
+    let result: { status: string; db: boolean; s3: boolean; timestamp: string };
+    if (lastResult && Date.now() < expires) {
+      result = lastResult;
+    } else {
+      if (!inFlight) {
+        const current = Promise.all([bounded(checks.db), bounded(checks.s3)])
+          .then(([db, s3]) => {
+            const snapshot = {
+              status: db && s3 ? "ok" : "error",
+              db,
+              s3,
+              timestamp: new Date().toISOString(),
+            };
+            lastResult = snapshot;
+            expires = Date.now() + 10_000;
+            return snapshot;
+          })
+          .finally(() => {
+            if (inFlight === current) inFlight = null;
+          });
+        inFlight = current;
+      }
+      result = await inFlight;
     }
-    const result = await cached;
+
     res.setHeader("Cache-Control", "no-store");
     if (!(result.db && result.s3)) {
       res.setHeader("Retry-After", "5");
@@ -74,11 +93,15 @@ export function createLivenessHandler(): RequestHandler {
   };
 }
 
-/** Application readiness probe: verifies DB connectivity, pool availability, and non-shutdown state. */
+/**
+ * Application readiness probe: verifies DB connectivity, pool availability, and non-shutdown state.
+ * Enforces true single-flight DB probing so overlapping probes can never queue multiple SELECT 1 queries.
+ */
 export function createReadinessHandler(
   dbCheck: () => Promise<unknown> = () => pool.query("SELECT 1"),
 ): RequestHandler {
-  let cached: Promise<{ ready: boolean; db: boolean; timestamp: string }> | undefined;
+  let inFlightRawCheck: Promise<boolean> | null = null;
+  let lastResult: { ready: boolean; db: boolean; timestamp: string } | null = null;
   let expires = 0;
 
   return async (_req, res) => {
@@ -99,16 +122,39 @@ export function createReadinessHandler(
       });
     }
 
-    if (!cached || Date.now() >= expires) {
-      expires = Date.now() + 5_000;
-      cached = bounded(dbCheck, 3_000).then((dbOk) => ({
-        ready: dbOk,
-        db: dbOk,
-        timestamp: new Date().toISOString(),
-      }));
+    let result: { ready: boolean; db: boolean; timestamp: string };
+    if (lastResult && Date.now() < expires) {
+      result = lastResult;
+    } else {
+      if (!inFlightRawCheck) {
+        const raw = Promise.resolve()
+          .then(dbCheck)
+          .then(() => true, () => false)
+          .then((dbOk) => {
+            lastResult = {
+              ready: dbOk,
+              db: dbOk,
+              timestamp: new Date().toISOString(),
+            };
+            expires = Date.now() + 5_000;
+            return dbOk;
+          })
+          .finally(() => {
+            if (inFlightRawCheck === raw) inFlightRawCheck = null;
+          });
+        inFlightRawCheck = raw;
+      }
+
+      const dbOk = await bounded(() => inFlightRawCheck!, 3_000);
+      result = lastResult && Date.now() < expires
+        ? lastResult
+        : {
+            ready: dbOk,
+            db: dbOk,
+            timestamp: new Date().toISOString(),
+          };
     }
 
-    const result = await cached;
     const poolSaturated = pools.http.waiting > 0 && pools.http.idle === 0 && pools.http.total >= pools.http.max;
     const ready = result.ready && !poolSaturated;
 

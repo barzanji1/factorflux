@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { z } from "zod";
-import { pool } from "../db";
+import { pool, workerPool } from "../db";
 import { resolveStaffPermissions } from "./staff-permissions";
 import { mergeSmsStatus, normalizeSmsPhone, smsDraft, smsKeyword, smsSegments, smsTemplates, type SmsEntity } from "../../shared/sms";
 import { smsConfig, smsPublicReadiness, twilioCreate, type SmsConfig } from "./smsPolicy";
@@ -10,8 +10,8 @@ type Q = Pick<PoolClient, "query">;
 export type SmsActor = { id: string; role: string; privileged: boolean };
 const fail = (status: number, message: string): never => { throw Object.assign(new Error(message), { status }); };
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-export async function smsTransaction<T>(fn: (q: PoolClient) => Promise<T>) {
-  const q = await pool.connect();
+export async function smsTransaction<T>(fn: (q: PoolClient) => Promise<T>, targetPool: typeof pool = pool) {
+  const q = await targetPool.connect();
   try { await q.query("BEGIN"); const result = await fn(q); await q.query("COMMIT"); return result; }
   catch (error) { await q.query("ROLLBACK"); throw error; } finally { q.release(); }
 }
@@ -299,10 +299,10 @@ export async function statusSms(id: string, fields: Record<string, string>, conf
     await q.query("INSERT INTO sms_events(id,environment,message_id,action,data) VALUES($1,$2,$3,'provider_status',$4) ON CONFLICT DO NOTHING", [eventId, config.environment, id, JSON.stringify({ status: fields.MessageStatus, errorCode: fields.ErrorCode || null })]);
   });
 }
-export async function dispatchSms(config = smsConfig(), transport = twilioCreate) {
+export async function dispatchSms(config = smsConfig(), transport = twilioCreate, targetPool: typeof pool = pool) {
   if (!config.liveEnabled) return;
   // Recover a crash after claim as unknown acceptance, NEVER queued for resend.
-  await pool.query("UPDATE sms_messages SET status='acceptance_unknown',updated_at=now() WHERE environment=$1 AND status='sending' AND lease_until<now()", [config.environment]);
+  await targetPool.query("UPDATE sms_messages SET status='acceptance_unknown',updated_at=now() WHERE environment=$1 AND status='sending' AND lease_until<now()", [config.environment]);
   const message = await smsTransaction(async q => {
     await q.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`sms-dispatch:${config.environment}`]);
     const found = await q.query("SELECT * FROM sms_messages WHERE environment=$1 AND status='queued' AND next_attempt_at<=now() ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED", [config.environment]);
@@ -327,7 +327,7 @@ export async function dispatchSms(config = smsConfig(), transport = twilioCreate
       await audit(q, config, m.actor_id, "dispatch_blocked", m.id, { reason: error.message });
       return null;
     }
-  });
+  }, targetPool);
   if (!message) return;
   try {
     const accepted = await transport(config, message);
@@ -336,7 +336,7 @@ export async function dispatchSms(config = smsConfig(), transport = twilioCreate
       if (r.rows[0].provider_sid && r.rows[0].provider_sid !== accepted.sid) throw new Error("Provider SID conflict");
       await q.query("UPDATE sms_messages SET provider_sid=$2,status=$3,lease_until=NULL,updated_at=now() WHERE id=$1", [message.id, accepted.sid, mergeSmsStatus(r.rows[0].status, "accepted")]);
       await audit(q, config, message.actor_id, "provider_accepted", message.id, { sid: accepted.sid });
-    });
+    }, targetPool);
   } catch (error: any) {
     const safeRetry = error.definitelyNotAccepted && error.retryable && message.attempts < 2;
     await smsTransaction(async q => {
@@ -353,7 +353,7 @@ export async function dispatchSms(config = smsConfig(), transport = twilioCreate
       const status = safeRetry && !providerOptOut ? "queued" : error.definitelyNotAccepted ? "failed" : "acceptance_unknown";
       await q.query("UPDATE sms_messages SET status=$2,lease_until=NULL,next_attempt_at=now()+interval '60 seconds',updated_at=now() WHERE id=$1", [message.id, status]);
       await audit(q, config, message.actor_id, "dispatch_result", message.id, { status });
-    });
+    }, targetPool);
   }
 }
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -366,7 +366,7 @@ export function startSmsWorker() {
     if (busy || Date.now() < nextAllowedAt) return;
     busy = true;
     try {
-      await dispatchSms();
+      await dispatchSms(smsConfig(), twilioCreate, workerPool);
       consecutiveFailures = 0;
     } catch {
       consecutiveFailures += 1;

@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte, notInArray, or, sql } from "drizzle-orm";
-import { db } from "../db";
+import { db, workerPool } from "../db";
 import { storage } from "../storage";
 import { brokers, clients, debtors, eventLedger, invoiceAgingAlerts, invoices, invoiceStatusHistory, notifications, users } from "@shared/schema";
 import { recalculateBrokerCreditSafe } from "./brokerCreditEngine";
@@ -159,17 +159,29 @@ export async function processInvoiceAgingAlerts() {
 }
 
 let scheduler: NodeJS.Timeout | null = null;
+const INVOICE_AGING_ADVISORY_LOCK_KEY = 61842091;
 export function startInvoiceAgingScheduler(intervalMs = DAY_MS): void {
   if (scheduler) return;
   let busy = false;
   const run = async () => {
     if (busy) return;
     busy = true;
+    let lockClient: import("pg").PoolClient | null = null;
     try {
+      lockClient = await workerPool.connect();
+      const lockRes = await lockClient.query<{ acquired: boolean }>(
+        "SELECT pg_try_advisory_lock($1) AS acquired",
+        [INVOICE_AGING_ADVISORY_LOCK_KEY],
+      );
+      if (!lockRes.rows[0]?.acquired) return;
       await processInvoiceAgingAlerts();
     } catch (e: any) {
       console.warn("[agingScheduler] run error:", e?.message);
     } finally {
+      if (lockClient) {
+        await lockClient.query("SELECT pg_advisory_unlock($1)", [INVOICE_AGING_ADVISORY_LOCK_KEY]).catch(() => {});
+        lockClient.release();
+      }
       busy = false;
     }
   };

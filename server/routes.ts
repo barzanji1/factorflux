@@ -76,7 +76,7 @@ import {
   addClientActivityLog,
 } from "./services/firestore-records";
 import { deleteClientMirror } from "./services/firestore-record";
-import { db } from "./db";
+import { db, workerDb, workerPool } from "./db";
 import { LOAD_TYPES } from "@shared/load-types";
 import {
   getFmcsaKeyStatus,
@@ -419,22 +419,31 @@ async function cleanupS3KeyWithRetry(key: string, reason: string) {
 }
 
 let s3CleanupProcessorStarted = false;
+const S3_CLEANUP_ADVISORY_LOCK_KEY = 61842093;
 async function processS3CleanupQueue() {
+  let lockClient: import("pg").PoolClient | null = null;
   try {
-    const pending = await db.select().from(s3CleanupQueue)
+    lockClient = await workerPool.connect();
+    const lockRes = await lockClient.query<{ acquired: boolean }>(
+      "SELECT pg_try_advisory_lock($1) AS acquired",
+      [S3_CLEANUP_ADVISORY_LOCK_KEY],
+    );
+    if (!lockRes.rows[0]?.acquired) return;
+
+    const pending = await workerDb.select().from(s3CleanupQueue)
       .where(isNull(s3CleanupQueue.resolvedAt))
       .orderBy(s3CleanupQueue.createdAt)
       .limit(25);
     for (const item of pending) {
       try {
         await deleteFromS3Strict(item.s3Key);
-        await db.update(s3CleanupQueue).set({
+        await workerDb.update(s3CleanupQueue).set({
           resolvedAt: new Date(),
           updatedAt: new Date(),
           lastError: null,
         }).where(eq(s3CleanupQueue.id, item.id));
       } catch (error) {
-        await db.update(s3CleanupQueue).set({
+        await workerDb.update(s3CleanupQueue).set({
           attempts: sql`${s3CleanupQueue.attempts} + 1`,
           updatedAt: new Date(),
           lastError: error instanceof Error ? error.message : String(error),
@@ -443,6 +452,11 @@ async function processS3CleanupQueue() {
     }
   } catch (error) {
     console.warn("[S3 cleanup] Queue processor unavailable:", error instanceof Error ? error.message : "unknown error");
+  } finally {
+    if (lockClient) {
+      await lockClient.query("SELECT pg_advisory_unlock($1)", [S3_CLEANUP_ADVISORY_LOCK_KEY]).catch(() => {});
+      lockClient.release();
+    }
   }
 }
 

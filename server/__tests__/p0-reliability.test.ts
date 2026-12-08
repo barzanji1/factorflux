@@ -74,6 +74,26 @@ test("/health/ready returns 200 when DB healthy, 503 with Retry-After on DB fail
   }
 });
 
+test("/health/ready enforces single-flight DB probing so overlapping probes never stack queries", async () => {
+  setShuttingDown(false);
+  let dbCalls = 0;
+  let releaseDb!: () => void;
+  const dbGate = new Promise<void>((resolve) => { releaseDb = resolve; });
+  const handler = createReadinessHandler(async () => {
+    dbCalls += 1;
+    await dbGate;
+    return { rows: [1] };
+  });
+
+  const probes = Array.from({ length: 10 }, () => invokeHandler(handler));
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(dbCalls, 1, "10 concurrent readiness probes must trigger at most 1 DB query");
+  releaseDb();
+  const results = await Promise.all(probes);
+  assert.equal(dbCalls, 1);
+  assert.ok(results.every((r) => r.statusCode === 200 && r.body.status === "ready"));
+});
+
 test("runtimeObservability tracks memory, event-loop lag, and stops registered workers cleanly", () => {
   const metrics = getRuntimeMetrics();
   assert.ok(metrics.memory.rssMb > 0);

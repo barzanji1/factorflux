@@ -89,10 +89,11 @@ try {
     .toString().trim().split("\n").sort();
   const fd = openSync(`${output}/${label}.log`, "w");
   console.log(JSON.stringify({ isolated: true, testFiles: tests.length, startedAt: new Date().toISOString() }));
+  const timeoutMs = Math.max(60_000, parseInt(process.env.TEST_TIMEOUT_MS || "900000", 10) || 900_000);
   const result = await new Promise(resolve => {
     const child = spawn("npx", ["tsx", "--test", "--test-concurrency=1", ...tests],
       { env, cwd: source, stdio: ["ignore", fd, fd] });
-    const timer = setTimeout(() => child.kill("SIGTERM"), 300000);
+    const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
     child.once("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal }); });
   });
   closeSync(fd);

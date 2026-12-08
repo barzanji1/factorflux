@@ -2,7 +2,7 @@ import { isProductionAppOrigin } from "../../shared/production-urls.js";
 import { DEFAULT_PAGE_SIZE } from "../../shared/pagination";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, isNotNull, lte, notExists, or, sql, type SQL } from "drizzle-orm";
-import { db } from "../db";
+import { db, workerDb } from "../db";
 import {
   brokerCollectionSettings as settingsTable, brokerCollectionStates as states,
   brokerCollectionEvents as events, brokerConfirmationEvents, brokerConfirmationSettings,
@@ -394,6 +394,7 @@ export function createBrokerCollectionsService({
 }
 
 export const brokerCollectionsService = createBrokerCollectionsService();
+const workerBrokerCollectionsService = createBrokerCollectionsService({ database: workerDb });
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startBrokerCollectionsScheduler() {
   if (timer) return;
@@ -402,7 +403,7 @@ export function startBrokerCollectionsScheduler() {
     if (busy) return;
     busy = true;
     try {
-      const result = await brokerCollectionsService.tick();
+      const result = await workerBrokerCollectionsService.tick();
       if (result.errors.length) console.error("[brokerCollections]", result.errors);
     } catch (error) { console.error("[brokerCollections] scheduler failed:", error); }
     finally { busy = false; }

@@ -62,7 +62,9 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
       }
       res.json({ success: true, identity: { role, id: row.id }, landingPage });
     } catch (error: any) {
-      res.status(error?.name === "ZodError" ? 400 : error?.status === 401 || error?.status === 403 ? error.status : 503)
+      const status = error?.name === "ZodError" ? 400 : error?.status === 401 || error?.status === 403 ? error.status : 503;
+      if (status === 503) res.setHeader("Retry-After", "5");
+      res.status(status)
         .json({ message: error?.name === "ZodError" ? "Enter a valid email address and password." : "Unable to sign in. Check your credentials or contact TPF." });
     }
   });
