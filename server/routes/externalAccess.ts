@@ -79,7 +79,7 @@ export function registerExternalAccessRoutes(app: Express, authenticate: Request
     await authorize(req, role, companyId);
     const carrier = role === "carrier";
     const result = await pool.query(`SELECT id,email,${carrier ? "client_contact_name" : "contact_name"} AS "displayName",
-      company_name AS "companyName",${carrier ? "status='active'" : "NOT disabled"} AS enabled,count(*) OVER()::int AS total
+      company_name AS "companyName",${carrier ? "status='active' AND client_email_verified_at IS NOT NULL" : "NOT disabled AND verified_at IS NOT NULL"} AS enabled,count(*) OVER()::int AS total
       FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1
       ORDER BY id DESC LIMIT 15 OFFSET $2`, [companyId, (page - 1) * 15]);
     res.json({ items: result.rows.map(({ total, ...row }) => ({ ...row, role })), total: result.rows[0]?.total ?? 0, page, pageSize: 15 });

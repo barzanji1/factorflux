@@ -52,17 +52,17 @@
   justify-content: center;
   gap: 7px;
   padding: 0 12px;
-  border: 1px solid var(--ff-backoffice-cyan, var(--ff-user-accent-text, #54d3d2));
+  border: 1px solid var(--ff-user-accent, var(--ff-backoffice-cyan, #54d3d2));
   border-radius: 8px;
-  color: var(--ff-backoffice-rail, #06182a);
-  background: var(--ff-backoffice-cyan, var(--ff-user-accent-text, #54d3d2));
+  color: var(--ff-user-accent-foreground, var(--ff-backoffice-rail, #06182a));
+  background: var(--ff-user-accent, var(--ff-backoffice-cyan, #54d3d2));
   font-size: 11px !important;
   font-weight: 700 !important;
   transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
 }
 .ff-access__toggle:hover:not(:disabled),
 .ff-access__invite-form button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ff-backoffice-cyan, var(--ff-user-accent-text, #54d3d2)) 84%, var(--ff-backoffice-ink, #e5edf6));
+  background: color-mix(in srgb, var(--ff-user-accent, var(--ff-backoffice-cyan, #54d3d2)) 86%, var(--ff-backoffice-ink, #e5edf6));
 }
 .ff-access__body { padding: 0 18px 18px; }
 .ff-access__picker-row {

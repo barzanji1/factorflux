@@ -283,5 +283,17 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
     assert.ok(refreshedCarrier.client_email_verified_at);
     assert.ok(refreshedCarrier.access_invited_at);
     assert.equal(refreshedCarrier.carrier_id, carrier);
+
+    // 11. Conflicting identities across multiple tables returns CONFLICTING_IDENTITY without overwriting either
+    const conflictStaffId = `${name}-multi-conflict`;
+    await pool.query("INSERT INTO users(id,email,role,status) VALUES($1,$2,'employee','active')", [conflictStaffId, brokerAccount.invitation.email]);
+    try {
+      await assert.rejects(
+        () => access.issue("broker", broker, brokerAccount.invitation.email, admin),
+        (err: any) => err?.status === 409 && err?.details?.code === "CONFLICTING_IDENTITY" && err?.details?.conflictType === "conflicting_identities",
+      );
+    } finally {
+      await pool.query("DELETE FROM users WHERE id=$1", [conflictStaffId]);
+    }
   });
 });
