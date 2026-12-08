@@ -296,4 +296,76 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
       await pool.query("DELETE FROM users WHERE id=$1", [conflictStaffId]);
     }
   });
+
+  await t.test("concurrent invitation requests cannot create duplicate invitations or conflicting company assignments", async () => {
+    const raceEmail = `race-concurrent-${name}@example.invalid`;
+    const otherBroker = (await pool.query(
+      "INSERT INTO brokers(name,contact_person,email,phone,status) VALUES($1,'Other Contact',$2,'5550102222','active') RETURNING id",
+      [`other-broker-${name}`, `other-broker-${name}@example.invalid`],
+    )).rows[0].id;
+    const attempts = await Promise.allSettled([
+      access.issue("broker", broker, raceEmail, admin),
+      access.issue("broker", broker, `  ${raceEmail.toUpperCase()}  `, admin),
+      access.issue("broker", otherBroker, raceEmail, admin),
+      access.issue("carrier", carrier, raceEmail, admin),
+    ]);
+    const fulfilled = attempts.filter((r): r is PromiseFulfilledResult<any> => r.status === "fulfilled");
+    const rejected = attempts.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    assert.equal(fulfilled.length, 1, "Exactly one concurrent invitation request may succeed");
+    assert.equal(rejected.length, 3, "All competing concurrent requests must be rejected");
+    for (const r of rejected) {
+      assert.equal(r.reason?.status, 409);
+      assert.ok(["PENDING_INVITATION_EXISTS", "PENDING_INVITATION_OTHER_COMPANY"].includes(r.reason?.details?.code));
+    }
+    const openRows = (await pool.query(
+      "SELECT id,role,carrier_id,broker_id FROM external_access_invitations WHERE lower(btrim(email))=$1 AND redeemed_at IS NULL AND revoked_at IS NULL",
+      [raceEmail],
+    )).rows;
+    assert.equal(openRows.length, 1, "Only one open invitation row may exist for the email");
+    invitations.push(openRows[0].id);
+  });
+
+  await t.test("legacy account recovery cannot bypass email ownership verification or enable cross-company takeover", async () => {
+    const otherBroker = (await pool.query(
+      "INSERT INTO brokers(name,contact_person,email,phone,status) VALUES($1,'Other Takeover Contact',$2,'5550103333','active') RETURNING id",
+      [`takeover-broker-${name}`, `takeover-broker-${name}@example.invalid`],
+    )).rows[0].id;
+    const unverifiedEmail = `legacy-takeover-guard-${name}@example.invalid`;
+    await pool.query(
+      "INSERT INTO broker_portal_users(broker_id,company_name,contact_name,email,phone,password_hash,verified_at,disabled,access_invited_at) VALUES($1,$2,'Legacy Unverified',$3,'','stale-hash',NULL,false,NULL)",
+      [broker, name, unverifiedEmail],
+    );
+
+    // 1. Password recovery must NOT issue a reset token for an unverified legacy account
+    const mailCountBefore = mail.length;
+    await access.recovery(unverifiedEmail);
+    assert.equal(mail.length, mailCountBefore, "Unverified legacy accounts must not receive password reset links");
+
+    // 2. Another broker company CANNOT claim or overwrite this unverified legacy row
+    await assert.rejects(
+      () => access.issue("broker", otherBroker, unverifiedEmail, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_OTHER_COMPANY_ACCOUNT",
+    );
+
+    // 3. A different role (carrier) CANNOT claim or overwrite this unverified legacy broker row
+    await assert.rejects(
+      () => access.issue("carrier", carrier, unverifiedEmail, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "EXISTING_OTHER_ROLE_ACCOUNT",
+    );
+
+    // 4. Issuing an invitation for the SAME broker still leaves the legacy account unverified until the emailed token is redeemed
+    const inv = await access.issue("broker", broker, unverifiedEmail, admin);
+    invitations.push(inv.invitation.id);
+    const beforeRedeem = (await pool.query("SELECT verified_at,access_invited_at FROM broker_portal_users WHERE lower(btrim(email))=$1", [unverifiedEmail])).rows[0];
+    assert.equal(beforeRedeem.verified_at, null, "Issuing an invitation must not verify or activate the legacy row before token redemption");
+    assert.equal(beforeRedeem.access_invited_at, null);
+
+    // 5. Wrong/forged token cannot activate the legacy row
+    await assert.rejects(
+      () => access.activate({ token: "A".repeat(43), displayName: "Attacker", password }),
+      (err: any) => err?.status === 410,
+    );
+    const afterBadToken = (await pool.query("SELECT verified_at FROM broker_portal_users WHERE lower(btrim(email))=$1", [unverifiedEmail])).rows[0];
+    assert.equal(afterBadToken.verified_at, null);
+  });
 });
