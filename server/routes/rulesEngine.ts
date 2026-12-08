@@ -1,5 +1,18 @@
 import type { Express, RequestHandler } from "express";
 import { z } from "zod";
+import { OPERATIONAL_ACCESS_POINTS } from "../../shared/operational-rules";
+import { storage } from "../storage";
+import { resolveStaffPermissions } from "../services/staff-permissions";
+import {
+  createOperationalRule,
+  deleteOperationalRule,
+  getEffectiveOperationalAccessForUser,
+  getOperationalRuleGrantedPermissions,
+  invalidateOperationalRulesCache,
+  listAgentAssignmentOverviews,
+  listEnrichedOperationalRules,
+  updateOperationalRule,
+} from "../services/operationalRules";
 import {
   SUPPORTED_DOCUMENT_TYPES,
   applyCategoryCsvImport,
@@ -159,7 +172,9 @@ export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHand
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid agent category ID" });
     try {
-      res.json(await updateAgentCategory(id, req.body, req.user.id));
+      const updated = await updateAgentCategory(id, req.body, req.user.id);
+      invalidateOperationalRulesCache();
+      res.json(updated);
     } catch (err) {
       handleRouteError(res, err, "Failed to update agent category");
     }
@@ -172,9 +187,93 @@ export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHand
     try {
       const schema = z.object({ userIds: z.array(z.string().trim().min(1)) });
       const { userIds } = schema.parse(req.body);
-      res.json(await setAgentCategoryMembers(id, userIds, req.user.id));
+      const updated = await setAgentCategoryMembers(id, userIds, req.user.id);
+      invalidateOperationalRulesCache();
+      res.json(updated);
     } catch (err) {
       handleRouteError(res, err, "Failed to update agent category assignments");
+    }
+  });
+
+  // ─── Operational Rules & Agent Access Engine ──────────────────────────────
+  app.get("/api/rules/access-points", requireAuth, (_req, res) => {
+    res.json(OPERATIONAL_ACCESS_POINTS);
+  });
+
+  app.get("/api/rules/operational", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listEnrichedOperationalRules());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load operational rules");
+    }
+  });
+
+  app.post("/api/rules/operational", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    try {
+      const base = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
+      const grants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
+      const effectivePermissions = Array.from(new Set([...base, ...grants]));
+      const created = await createOperationalRule(req.body, {
+        id: req.user.id,
+        role: req.user.role,
+        effectivePermissions,
+      });
+      res.status(201).json(created);
+    } catch (err) {
+      handleRouteError(res, err, "Failed to create operational rule");
+    }
+  });
+
+  app.put("/api/rules/operational/:id", requireAuth, async (req: any, res) => {
+    if (!requireManagerOrAdmin(req, res)) return;
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid operational rule ID" });
+    try {
+      const base = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
+      const grants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
+      const effectivePermissions = Array.from(new Set([...base, ...grants]));
+      const updated = await updateOperationalRule(id, req.body, {
+        id: req.user.id,
+        role: req.user.role,
+        effectivePermissions,
+      });
+      res.json(updated);
+    } catch (err) {
+      handleRouteError(res, err, "Failed to update operational rule");
+    }
+  });
+
+  app.delete("/api/rules/operational/:id", requireAuth, async (req: any, res) => {
+    if (req.user?.role !== "admin") {
+      return res.status(403).json({ message: "Admin required" });
+    }
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid operational rule ID" });
+    try {
+      await deleteOperationalRule(id, req.user.id);
+      res.json({ success: true });
+    } catch (err) {
+      handleRouteError(res, err, "Failed to delete operational rule");
+    }
+  });
+
+  app.get("/api/rules/agent-assignments", requireAuth, async (_req, res) => {
+    try {
+      res.json(await listAgentAssignmentOverviews());
+    } catch (err) {
+      handleRouteError(res, err, "Failed to load agent assignments");
+    }
+  });
+
+  app.get("/api/rules/agent-assignments/:userId/effective", requireAuth, async (req: any, res) => {
+    if (req.user?.role !== "admin" && req.user?.role !== "manager" && req.user?.id !== req.params.userId) {
+      return res.status(403).json({ message: "Manager or admin required to inspect another agent's permissions" });
+    }
+    try {
+      res.json(await getEffectiveOperationalAccessForUser(req.params.userId));
+    } catch (err) {
+      handleRouteError(res, err, "Failed to preview effective permissions");
     }
   });
 

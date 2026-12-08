@@ -1,0 +1,223 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { eq, inArray } from "drizzle-orm";
+import { db, pool } from "../db";
+import {
+  agentCategories,
+  agentCategoryAssignments,
+  carrierCategories,
+  operationalRules,
+  ruleAuditLogs,
+  userPermissions,
+  users,
+} from "../../shared/schema";
+import {
+  OPERATIONAL_ACCESS_POINTS,
+  computeEffectiveOperationalAccess,
+} from "../../shared/operational-rules";
+import {
+  createOperationalRule,
+  deleteOperationalRule,
+  ensureOperationalRulesTables,
+  getEffectiveOperationalAccessForUser,
+  getOperationalRuleGrantedPermissions,
+  invalidateOperationalRulesCache,
+  listAgentAssignmentOverviews,
+  listEnrichedOperationalRules,
+  updateOperationalRule,
+} from "./operationalRules";
+
+test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-escalation, and agent assignments", async (t) => {
+  await ensureOperationalRulesTables();
+  const suffix = `oprules-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+  const adminId = `${suffix}-admin`;
+  const managerId = `${suffix}-manager`;
+  const agentId = `${suffix}-agent`;
+  const unassignedAgentId = `${suffix}-unassigned`;
+
+  const createdRuleIds: number[] = [];
+  let agentCatId: number | null = null;
+  let carrierCatId: number | null = null;
+
+  await db.insert(users).values([
+    { id: adminId, email: `${adminId}@example.invalid`, firstName: "Admin", lastName: "Tester", role: "admin", status: "active" },
+    { id: managerId, email: `${managerId}@example.invalid`, firstName: "Manager", lastName: "Tester", role: "manager", status: "active" },
+    { id: agentId, email: `${agentId}@example.invalid`, firstName: "AR", lastName: "Specialist", role: "employee", status: "active" },
+    { id: unassignedAgentId, email: `${unassignedAgentId}@example.invalid`, firstName: "Unassigned", lastName: "Agent", role: "employee", status: "active" },
+  ]);
+
+  const [agentCat] = await db.insert(agentCategories).values({
+    name: `AR Team ${suffix}`,
+    slug: `ar-team-${suffix}`,
+    active: true,
+  }).returning({ id: agentCategories.id });
+  agentCatId = agentCat.id;
+  await db.insert(agentCategoryAssignments).values({ categoryId: agentCatId, userId: agentId });
+
+  const [carrierCat] = await db.insert(carrierCategories).values({
+    name: `Reefer Fleet ${suffix}`,
+    slug: `reefer-fleet-${suffix}`,
+    active: true,
+  }).returning({ id: carrierCategories.id });
+  carrierCatId = carrierCat.id;
+
+  const adminActor = { id: adminId, role: "admin", effectivePermissions: ["admin", "rules", "reports", "followups", "factoring"] };
+
+  t.after(async () => {
+    if (createdRuleIds.length > 0) {
+      await db.delete(operationalRules).where(inArray(operationalRules.id, createdRuleIds));
+    }
+    if (agentCatId) await db.delete(agentCategories).where(eq(agentCategories.id, agentCatId));
+    if (carrierCatId) await db.delete(carrierCategories).where(eq(carrierCategories.id, carrierCatId));
+    await db.delete(userPermissions).where(inArray(userPermissions.userId, [adminId, managerId, agentId, unassignedAgentId]));
+    await db.delete(ruleAuditLogs).where(inArray(ruleAuditLogs.actorId, [adminId, managerId, agentId]));
+    await db.delete(users).where(inArray(users.id, [adminId, managerId, agentId, unassignedAgentId]));
+    invalidateOperationalRulesCache();
+  });
+
+  await t.test("access point catalog contains only real FactorFlux capabilities and never grants admin", () => {
+    assert.ok(OPERATIONAL_ACCESS_POINTS.length >= 17);
+    for (const ap of OPERATIONAL_ACCESS_POINTS) {
+      assert.notEqual(ap.permission, "admin", `${ap.key} must never map to admin`);
+      assert.ok(ap.supportedLevels.length > 0);
+      assert.ok(ap.routes.length > 0);
+    }
+  });
+
+  await t.test("agent without rule has no rule-granted reports access; active AR Reviews rule grants it; deactivation revokes it", async () => {
+    const before = await getOperationalRuleGrantedPermissions(agentId, "employee");
+    assert.equal(before.includes("reports"), false);
+
+    const rule = await createOperationalRule(
+      {
+        name: `AR Reviews Specialist ${suffix}`,
+        description: "Handles AR aging and broker follow-ups",
+        agentIds: [agentId],
+        agentCategoryIds: [],
+        accessPoints: [
+          { accessPointKey: "ar_reviews", authorizationLevels: ["view", "review", "export"], grantsAccess: true },
+          { accessPointKey: "collections", authorizationLevels: ["view", "manage"], grantsAccess: false },
+        ],
+        portfolioScope: "carrier_categories",
+        allCarrierCategories: false,
+        carrierCategoryIds: [carrierCatId!],
+        responsibilityType: "primary_owner",
+        requiresManagementApproval: false,
+        active: true,
+        priority: 50,
+      },
+      adminActor,
+    );
+    createdRuleIds.push(rule.id);
+
+    // Grants "reports" (grantsAccess: true) but NOT "followups" (collections had grantsAccess: false — responsibility only!)
+    const during = await getOperationalRuleGrantedPermissions(agentId, "employee");
+    assert.equal(during.includes("reports"), true, "Active AR Reviews rule must grant reports permission");
+    assert.equal(during.includes("followups"), false, "Responsibility-only collections entry must NOT grant followups permission");
+
+    const effective = await getEffectiveOperationalAccessForUser(agentId);
+    assert.equal(effective.effectivePermissions.includes("reports"), true);
+    assert.equal(effective.effectivePermissions.includes("followups"), false);
+    assert.equal(effective.accessPoints.some(ap => ap.accessPointKey === "collections" && !ap.grantsAccess), true);
+
+    // Deactivation immediately revokes rule-granted permission
+    await updateOperationalRule(rule.id, { active: false }, adminActor);
+    const afterDeactivate = await getOperationalRuleGrantedPermissions(agentId, "employee");
+    assert.equal(afterDeactivate.includes("reports"), false, "Deactivating rule must immediately revoke reports access");
+
+    // Re-activate for subsequent overlap test
+    await updateOperationalRule(rule.id, { active: true }, adminActor);
+  });
+
+  await t.test("overlapping rules via agent category merge deterministically and enforce financial approval ceiling for employees", async () => {
+    const groupRule = await createOperationalRule(
+      {
+        name: `Funding Review Team ${suffix}`,
+        agentIds: [],
+        agentCategoryIds: [agentCatId!],
+        accessPoints: [
+          { accessPointKey: "funding_approval", authorizationLevels: ["view", "review", "approve"], grantsAccess: true },
+          { accessPointKey: "ar_reviews", authorizationLevels: ["view"], grantsAccess: true },
+        ],
+        portfolioScope: "all",
+        allCarrierCategories: true,
+        carrierCategoryIds: [],
+        responsibilityType: "reviewer",
+        requiresManagementApproval: false,
+        active: true,
+        priority: 100,
+      },
+      adminActor,
+    );
+    createdRuleIds.push(groupRule.id);
+
+    const effective = await getEffectiveOperationalAccessForUser(agentId);
+    assert.equal(effective.matchedRuleIds.length, 2, "Agent matches both direct rule and category rule");
+    const funding = effective.accessPoints.find(ap => ap.accessPointKey === "funding_approval");
+    assert.ok(funding, "Funding approval access point is present");
+    assert.equal(funding.levels.includes("approve"), false, "Employee must NEVER receive approve on funding_approval");
+    assert.equal(funding.levels.includes("review"), true);
+    assert.equal(funding.managementApprovalRequired, true, "Management approval must be forced true");
+    assert.ok(effective.ceilingNotes.length > 0, "Ceiling note explains separation of duties");
+    assert.equal(effective.effectivePermissions.includes("admin"), false);
+  });
+
+  await t.test("privilege escalation prevention blocks employees and managers from granting permissions they do not hold", async () => {
+    // Employee cannot create rules
+    await assert.rejects(
+      () => createOperationalRule(
+        {
+          name: "Unauthorized Employee Rule",
+          agentIds: [agentId],
+          accessPoints: [{ accessPointKey: "reports", authorizationLevels: ["view"], grantsAccess: true }],
+        },
+        { id: agentId, role: "employee", effectivePermissions: ["dashboard", "invoices"] },
+      ),
+      (err: any) => err?.status === 403,
+    );
+
+    // Manager lacking "payments" cannot grant payout_review access
+    await assert.rejects(
+      () => createOperationalRule(
+        {
+          name: "Manager Escalation Attempt",
+          agentIds: [agentId],
+          accessPoints: [{ accessPointKey: "payout_review", authorizationLevels: ["view"], grantsAccess: true }],
+        },
+        { id: managerId, role: "manager", effectivePermissions: ["dashboard", "invoices", "rules"] },
+      ),
+      (err: any) => err?.status === 403 && /Privilege escalation blocked/i.test(err?.message || ""),
+    );
+  });
+
+  await t.test("agent assignments overview reports assigned rules, effective permissions, KPIs, and deletion cleans up", async () => {
+    const overview = await listAgentAssignmentOverviews();
+    const assigned = overview.agents.find(a => a.id === agentId);
+    const unassigned = overview.agents.find(a => a.id === unassignedAgentId);
+    assert.ok(assigned, "Assigned agent appears in overview");
+    assert.ok(unassigned, "Unassigned agent appears in overview");
+    assert.equal(assigned.assignedRules.filter(r => r.active).length, 2);
+    assert.equal(unassigned.assignedRules.filter(r => r.active).length, 0);
+    assert.ok(overview.summary.activeRules >= 2);
+    assert.ok(overview.summary.assignedAgents >= 1);
+    assert.ok(overview.summary.unassignedAgents >= 1);
+
+    // Pure resolver sanity check: admin gets approve without ceiling
+    const adminPreview = computeEffectiveOperationalAccess({
+      userId: adminId,
+      role: "admin",
+      basePermissions: ["factoring", "admin"],
+      rules: await listEnrichedOperationalRules(),
+    });
+    assert.equal(adminPreview.ceilingNotes.length, 0);
+
+    // Delete one created rule and verify audit trail recorded it
+    const toDelete = createdRuleIds.pop()!;
+    await deleteOperationalRule(toDelete, adminId);
+    const audits = (await pool.query(
+      "SELECT action FROM rule_audit_logs WHERE entity_type='operational_rule' AND entity_id=$1",
+      [String(toDelete)],
+    )).rows;
+    assert.ok(audits.some(r => r.action === "delete"));
+  });
+});

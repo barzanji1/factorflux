@@ -33,8 +33,16 @@ import {
   type CategorySummary,
   type EnrichedDocumentRule,
 } from "@shared/rules-engine";
+import {
+  OPERATIONAL_ACCESS_POINTS,
+  type AgentAssignmentOverview,
+  type EnrichedOperationalRule,
+  type OperationalAccessPointDefinition,
+} from "@shared/operational-rules";
 import { SearchableMultiSelect } from "@/components/rules/SearchableMultiSelect";
 import { CsvImportModal } from "@/components/rules/CsvImportModal";
+import { OperationalRuleModal } from "@/components/rules/OperationalRuleModal";
+import { AgentAssignmentsPanel } from "@/components/rules/AgentAssignmentsPanel";
 import {
   FileCheck,
   Plus,
@@ -49,9 +57,16 @@ import {
   Globe,
   Filter,
   UserCheck,
+  ShieldCheck,
 } from "lucide-react";
 
-type TabId = "rules" | "carrier_categories" | "agent_categories" | "audit";
+type TabId =
+  | "operational"
+  | "agent_assignments"
+  | "agent_categories"
+  | "carrier_categories"
+  | "document_rules"
+  | "audit";
 
 interface AuditLogEntry {
   id: number;
@@ -600,9 +615,19 @@ export default function DocumentRules() {
   const isAdmin = user?.role === "admin";
   const isManager = user?.role === "manager" || isAdmin;
 
-  const [tab, setTab] = useState<TabId>("rules");
+  const [tab, setTab] = useState<TabId>("operational");
 
-  // Filters
+  // Operational rules filters & modals
+  const [opSearch, setOpSearch] = useState("");
+  const [opAccessFilter, setOpAccessFilter] = useState("all");
+  const [opStatusFilter, setOpStatusFilter] = useState("all");
+  const [opAgentFilter, setOpAgentFilter] = useState("all");
+  const [showAddOpRule, setShowAddOpRule] = useState(false);
+  const [preselectedAgentId, setPreselectedAgentId] = useState<string | null>(null);
+  const [editOpRule, setEditOpRule] = useState<EnrichedOperationalRule | null>(null);
+  const [deleteOpRuleId, setDeleteOpRuleId] = useState<number | null>(null);
+
+  // Document rule filters
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -610,7 +635,7 @@ export default function DocumentRules() {
   const [agentCatFilter, setAgentCatFilter] = useState("all");
   const [agentFilter, setAgentFilter] = useState("all");
 
-  // Modals
+  // Document rule & category modals
   const [showAddRule, setShowAddRule] = useState(false);
   const [editRule, setEditRule] = useState<EnrichedDocumentRule | null>(null);
   const [deleteRuleId, setDeleteRuleId] = useState<number | null>(null);
@@ -620,6 +645,25 @@ export default function DocumentRules() {
   const [csvTarget, setCsvTarget] = useState<"carrier_categories" | "agent_categories" | null>(null);
 
   // Queries
+  const { data: operationalRules = [], isLoading: loadingOpRules } = useQuery<EnrichedOperationalRule[]>({
+    queryKey: ["/api/rules/operational"],
+  });
+  const { data: accessPoints = OPERATIONAL_ACCESS_POINTS as unknown as OperationalAccessPointDefinition[] } = useQuery<OperationalAccessPointDefinition[]>({
+    queryKey: ["/api/rules/access-points"],
+  });
+  const { data: agentAssignmentsData, isLoading: loadingAssignments } = useQuery<{
+    agents: AgentAssignmentOverview[];
+    summary: {
+      activeRules: number;
+      totalRules: number;
+      assignedAgents: number;
+      unassignedAgents: number;
+      governedAccessPoints: number;
+      supportedAccessPoints: number;
+    };
+  }>({
+    queryKey: ["/api/rules/agent-assignments"],
+  });
   const { data: rules = [], isLoading: loadingRules } = useQuery<EnrichedDocumentRule[]>({
     queryKey: ["/api/document-rules"],
   });
@@ -641,6 +685,8 @@ export default function DocumentRules() {
   });
 
   const invalidateAll = () => {
+    qc.invalidateQueries({ queryKey: ["/api/rules/operational"] });
+    qc.invalidateQueries({ queryKey: ["/api/rules/agent-assignments"] });
     qc.invalidateQueries({ queryKey: ["/api/document-rules"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/carrier-categories"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/agent-categories"] });
@@ -648,6 +694,43 @@ export default function DocumentRules() {
     qc.invalidateQueries({ queryKey: ["/api/rules/assignable-carriers"] });
     qc.invalidateQueries({ queryKey: ["/api/rules/audit-logs"] });
   };
+
+  // Operational Rule mutations
+  const createOpRuleMut = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      apiRequest("POST", "/api/rules/operational", payload).then(r => r.json()),
+    onSuccess: () => {
+      toast({ title: "Operational rule created" });
+      invalidateAll();
+      setShowAddOpRule(false);
+      setPreselectedAgentId(null);
+    },
+    onError: (err: any) =>
+      toast({ title: "Could not create operational rule", variant: "destructive", description: err?.message }),
+  });
+
+  const updateOpRuleMut = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Record<string, unknown> }) =>
+      apiRequest("PUT", `/api/rules/operational/${id}`, payload).then(r => r.json()),
+    onSuccess: () => {
+      toast({ title: "Operational rule updated" });
+      invalidateAll();
+      setEditOpRule(null);
+    },
+    onError: (err: any) =>
+      toast({ title: "Could not update operational rule", variant: "destructive", description: err?.message }),
+  });
+
+  const deleteOpRuleMut = useMutation({
+    mutationFn: (id: number) => apiRequest("DELETE", `/api/rules/operational/${id}`),
+    onSuccess: () => {
+      toast({ title: "Operational rule deleted" });
+      invalidateAll();
+      setDeleteOpRuleId(null);
+    },
+    onError: (err: any) =>
+      toast({ title: "Could not delete operational rule", variant: "destructive", description: err?.message }),
+  });
 
   // Rule mutations
   const createRuleMut = useMutation({
@@ -783,32 +866,83 @@ export default function DocumentRules() {
     });
   }, [rules, search, stageFilter, statusFilter, carrierCatFilter, agentCatFilter, agentFilter]);
 
+  const filteredOperationalRules = useMemo(() => {
+    const q = opSearch.trim().toLowerCase();
+    return operationalRules.filter(r => {
+      if (opStatusFilter === "active" && !r.active) return false;
+      if (opStatusFilter === "inactive" && r.active) return false;
+      if (opAccessFilter !== "all" && !r.accessPoints.some(ap => ap.accessPointKey === opAccessFilter)) return false;
+      if (opAgentFilter !== "all" && !r.agentIds.includes(opAgentFilter)) return false;
+      if (q) {
+        const hay = [
+          r.name,
+          r.description ?? "",
+          r.responsibilityType,
+          ...r.agents.map(a => `${a.name} ${a.email}`),
+          ...r.agentCategories.map(c => c.name),
+          ...r.carrierCategories.map(c => c.name),
+          ...r.accessPoints.map(ap => `${ap.label} ${ap.authorizationLevels.join(" ")}`),
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [operationalRules, opSearch, opStatusFilter, opAccessFilter, opAgentFilter]);
+
+  const opSummary = useMemo(() => {
+    if (agentAssignmentsData?.summary) return agentAssignmentsData.summary;
+    const active = operationalRules.filter(r => r.active);
+    const governed = new Set<string>();
+    for (const r of active) for (const ap of r.accessPoints) governed.add(ap.accessPointKey);
+    return {
+      activeRules: active.length,
+      totalRules: operationalRules.length,
+      assignedAgents: 0,
+      unassignedAgents: agents.filter(a => a.role !== "admin").length,
+      governedAccessPoints: governed.size,
+      supportedAccessPoints: accessPoints.length,
+    };
+  }, [agentAssignmentsData, operationalRules, agents, accessPoints]);
+
   return (
     <div className="flex h-[100dvh] min-h-[100dvh] bg-[#08121e]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav
-          title="Rules Engine"
-          subtitle="Category-based document requirements, carrier & agent groups, and workflow enforcement"
+          title="Operational Rules & Agent Access"
+          subtitle="Centralized agent authorization, operational responsibilities, carrier scope, and document rules"
           group="Admin"
         />
 
         <div className="ff-rules-arctic custom-scrollbar flex-1 overflow-auto">
-          <PageInsights entity="document-rules" title="Document rule activity" />
+          <PageInsights entity="document-rules" title="Operational rules activity" />
           <div className="mx-auto w-full max-w-[1320px] space-y-6 p-5 xl:p-8">
             {/* Header & Primary Actions */}
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-white">
-                  Category Rules & Agent Assignment Engine
+                  Operational Rules &amp; Agent Access
                 </h1>
                 <p className="mt-1 text-sm text-slate-300">
-                  Configure mandatory documents by carrier category, assign responsible agent groups, and enforce stage gates across invoices and portal submissions.
+                  Govern agent operational access points, granular authorization levels, responsibility routing, and carrier portfolio scope across FactorFlux.
                 </p>
               </div>
               {isManager && (
                 <div className="flex flex-wrap items-center gap-2.5">
-                  {tab === "rules" && (
+                  {(tab === "operational" || tab === "agent_assignments") && (
+                    <button
+                      type="button"
+                      className="ff-rules-btn-primary"
+                      onClick={() => {
+                        setPreselectedAgentId(null);
+                        setShowAddOpRule(true);
+                      }}
+                    >
+                      <Plus className="h-4 w-4" />
+                      Add Rule
+                    </button>
+                  )}
+                  {tab === "document_rules" && (
                     <button type="button" className="ff-rules-btn-primary" onClick={() => setShowAddRule(true)}>
                       <Plus className="h-4 w-4" />
                       Add Document Rule
@@ -858,33 +992,34 @@ export default function DocumentRules() {
               )}
             </div>
 
-            {/* KPI Summary Row */}
+            {/* Operational KPI Summary Row */}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="ff-rules-arctic-stat">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Active Rules</div>
                 <div className="mt-1.5 text-2xl font-bold text-white">
-                  {rules.filter(r => r.active).length}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">/ {rules.length} total</span>
+                  {opSummary.activeRules}
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">/ {opSummary.totalRules} total</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Category-Scoped Rules</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Assigned Agents</div>
                 <div className="mt-1.5 text-2xl font-bold text-white">
-                  {rules.filter(r => !r.allCarrierCategories).length}
+                  {opSummary.assignedAgents}
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">covered</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Carrier Categories</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Operational Access Points</div>
                 <div className="mt-1.5 text-2xl font-bold text-white">
-                  {carrierCategories.filter(c => c.active).length}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">active</span>
+                  {opSummary.governedAccessPoints}
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">/ {opSummary.supportedAccessPoints} supported</span>
                 </div>
               </div>
               <div className="ff-rules-arctic-stat">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Agent Categories</div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">Unassigned Agents</div>
                 <div className="mt-1.5 text-2xl font-bold text-white">
-                  {agentCategories.filter(c => c.active).length}
-                  <span className="ml-1.5 text-xs font-medium text-slate-400">active</span>
+                  {opSummary.unassignedAgents}
+                  <span className="ml-1.5 text-xs font-medium text-slate-400">non-admin</span>
                 </div>
               </div>
             </div>
@@ -894,12 +1029,32 @@ export default function DocumentRules() {
               <button
                 type="button"
                 role="tab"
-                data-active={tab === "rules"}
+                data-active={tab === "operational"}
                 className="ff-rules-arctic-tab"
-                onClick={() => setTab("rules")}
+                onClick={() => setTab("operational")}
               >
-                <Shield className="h-4 w-4" />
-                Document Rules ({rules.length})
+                <ShieldCheck className="h-4 w-4" />
+                Operational Rules ({operationalRules.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-active={tab === "agent_assignments"}
+                className="ff-rules-arctic-tab"
+                onClick={() => setTab("agent_assignments")}
+              >
+                <UserCheck className="h-4 w-4" />
+                Agent Assignments ({agentAssignmentsData?.agents.length ?? agents.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-active={tab === "agent_categories"}
+                className="ff-rules-arctic-tab"
+                onClick={() => setTab("agent_categories")}
+              >
+                <Users className="h-4 w-4" />
+                Agent Categories ({agentCategories.length})
               </button>
               <button
                 type="button"
@@ -914,12 +1069,12 @@ export default function DocumentRules() {
               <button
                 type="button"
                 role="tab"
-                data-active={tab === "agent_categories"}
+                data-active={tab === "document_rules"}
                 className="ff-rules-arctic-tab"
-                onClick={() => setTab("agent_categories")}
+                onClick={() => setTab("document_rules")}
               >
-                <Users className="h-4 w-4" />
-                Agent Categories ({agentCategories.length})
+                <Shield className="h-4 w-4" />
+                Document Rules ({rules.length})
               </button>
               {isManager && (
                 <button
@@ -935,8 +1090,226 @@ export default function DocumentRules() {
               )}
             </div>
 
-            {/* TAB 1: DOCUMENT RULES */}
-            {tab === "rules" && (
+            {/* TAB 1: OPERATIONAL RULES */}
+            {tab === "operational" && (
+              <div className="space-y-4">
+                <div className="ff-rules-arctic-card p-4">
+                  <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                    <Filter className="h-3.5 w-3.5" style={{ color: "var(--ff-user-accent-text, #54D3D2)" }} />
+                    Filter Operational Rules
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="relative lg:col-span-2">
+                      <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        value={opSearch}
+                        onChange={e => setOpSearch(e.target.value)}
+                        placeholder="Search rule name, agent, access point, or category..."
+                        className="ff-rules-input ff-rules-input--search py-1.5 text-xs"
+                      />
+                    </div>
+                    <select
+                      aria-label="Filter by operational access point"
+                      value={opAccessFilter}
+                      onChange={e => setOpAccessFilter(e.target.value)}
+                      className="ff-rules-select py-1.5 text-xs"
+                    >
+                      <option value="all">All Access Points</option>
+                      {accessPoints.map(ap => (
+                        <option key={ap.key} value={ap.key}>{ap.label}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by assigned agent"
+                      value={opAgentFilter}
+                      onChange={e => setOpAgentFilter(e.target.value)}
+                      className="ff-rules-select py-1.5 text-xs"
+                    >
+                      <option value="all">All Staff Agents</option>
+                      {agents.map(a => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by operational rule status"
+                      value={opStatusFilter}
+                      onChange={e => setOpStatusFilter(e.target.value)}
+                      className="ff-rules-select py-1.5 text-xs"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="active">Active Only</option>
+                      <option value="inactive">Inactive Only</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="ff-rules-arctic-card overflow-hidden">
+                  {loadingOpRules ? (
+                    <div className="space-y-3 p-6">
+                      <Skeleton className="h-12 w-full bg-slate-800/60" />
+                      <Skeleton className="h-12 w-full bg-slate-800/60" />
+                    </div>
+                  ) : filteredOperationalRules.length === 0 ? (
+                    <div className="p-10 text-center">
+                      <ShieldCheck className="mx-auto h-9 w-9 text-slate-500" />
+                      <div className="mt-2 text-sm font-semibold text-white">No operational rules found</div>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Create an operational rule to assign staff agents and groups to FactorFlux access points and responsibilities.
+                      </p>
+                      {isManager && (
+                        <button
+                          type="button"
+                          className="ff-rules-btn-primary mt-4"
+                          onClick={() => {
+                            setPreselectedAgentId(null);
+                            setShowAddOpRule(true);
+                          }}
+                        >
+                          <Plus className="h-4 w-4" />
+                          Add Rule
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-700/70 bg-slate-900/40 text-[11px] uppercase tracking-wider text-slate-400">
+                            <th className="px-4 py-3">Rule &amp; Responsibility</th>
+                            <th className="px-4 py-3">Assigned Agents &amp; Groups</th>
+                            <th className="px-4 py-3">Operational Access Points</th>
+                            <th className="px-4 py-3">Carrier Scope</th>
+                            <th className="px-4 py-3">Status</th>
+                            {isManager && <th className="px-4 py-3 text-right">Actions</th>}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/80">
+                          {filteredOperationalRules.map(rule => (
+                            <tr key={rule.id} className="hover:bg-slate-800/30">
+                              <td className="px-4 py-3 align-top">
+                                <div className="font-semibold text-white">{rule.name}</div>
+                                {rule.description && (
+                                  <div className="mt-0.5 max-w-xs text-[11px] text-slate-400">{rule.description}</div>
+                                )}
+                                <div className="mt-1.5 flex flex-wrap gap-1">
+                                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-300">
+                                    {rule.responsibilityType.replace(/_/g, " ")}
+                                  </span>
+                                  {rule.requiresManagementApproval && (
+                                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                                      Mgmt approval
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                <div className="flex flex-wrap gap-1">
+                                  {rule.agents.map(a => (
+                                    <span key={a.id} className="rounded border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-200">
+                                      {a.name}
+                                    </span>
+                                  ))}
+                                  {rule.agentCategories.map(c => (
+                                    <span key={c.id} className="rounded border border-[var(--ff-user-accent,#54D3D2)]/40 bg-[var(--ff-user-accent,#54D3D2)]/12 px-2 py-0.5 text-[11px] text-white">
+                                      Group: {c.name} ({c.memberCount})
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                <div className="flex flex-wrap gap-1">
+                                  {rule.accessPoints.map(ap => (
+                                    <span
+                                      key={ap.accessPointKey}
+                                      className="rounded border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] text-slate-200"
+                                    >
+                                      {ap.label}
+                                      <span className="ml-1 text-[10px] text-[var(--ff-user-accent,#54D3D2)]">
+                                        {ap.authorizationLevels.join("/")}
+                                      </span>
+                                      {!ap.grantsAccess && (
+                                        <span className="ml-1 text-[10px] text-amber-300">(resp-only)</span>
+                                      )}
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td className="px-4 py-3 align-top text-slate-300">
+                                {rule.portfolioScope === "all" || rule.allCarrierCategories ? (
+                                  <span>All carriers</span>
+                                ) : rule.portfolioScope === "assigned_only" ? (
+                                  <span>Assigned portfolio</span>
+                                ) : (
+                                  <div className="flex flex-wrap gap-1">
+                                    {rule.carrierCategories.map(c => (
+                                      <span key={c.id} className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">{c.name}</span>
+                                    ))}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 align-top">
+                                {isManager ? (
+                                  <Switch
+                                    checked={rule.active}
+                                    onCheckedChange={checked => updateOpRuleMut.mutate({ id: rule.id, payload: { active: checked } })}
+                                    aria-label={`Toggle ${rule.name}`}
+                                  />
+                                ) : (
+                                  <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${rule.active ? "bg-emerald-500/20 text-emerald-200" : "bg-slate-700 text-slate-300"}`}>
+                                    {rule.active ? "Active" : "Inactive"}
+                                  </span>
+                                )}
+                              </td>
+                              {isManager && (
+                                <td className="px-4 py-3 text-right align-top">
+                                  <div className="flex justify-end gap-1.5">
+                                    <button
+                                      type="button"
+                                      className="ff-rules-btn-secondary p-1.5"
+                                      onClick={() => setEditOpRule(rule)}
+                                      aria-label={`Edit ${rule.name}`}
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </button>
+                                    {isAdmin && (
+                                      <button
+                                        type="button"
+                                        className="ff-rules-btn-secondary p-1.5 text-rose-300 hover:border-rose-500/50"
+                                        onClick={() => setDeleteOpRuleId(rule.id)}
+                                        aria-label={`Delete ${rule.name}`}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: AGENT ASSIGNMENTS */}
+            {tab === "agent_assignments" && (
+              <AgentAssignmentsPanel
+                agents={agentAssignmentsData?.agents ?? []}
+                loading={loadingAssignments}
+                isManager={isManager}
+                onAssignRuleForAgent={(agentId) => {
+                  setPreselectedAgentId(agentId);
+                  setShowAddOpRule(true);
+                }}
+              />
+            )}
+
+            {/* TAB 5: DOCUMENT RULES (subordinate module preserved intact) */}
+            {tab === "document_rules" && (
               <div className="space-y-4">
                 {/* Filter Bar */}
                 <div className="ff-rules-arctic-card p-4">
@@ -1390,6 +1763,51 @@ export default function DocumentRules() {
         }}
         isSaving={saveMembersMut.isPending}
       />
+
+      {/* Create / Edit Operational Rule Modal */}
+      <OperationalRuleModal
+        open={showAddOpRule || Boolean(editOpRule)}
+        initial={editOpRule}
+        agents={agents}
+        agentCategories={agentCategories}
+        carrierCategories={carrierCategories}
+        accessPoints={accessPoints}
+        preselectedAgentId={preselectedAgentId}
+        onClose={() => {
+          setShowAddOpRule(false);
+          setEditOpRule(null);
+          setPreselectedAgentId(null);
+        }}
+        onSubmit={payload => {
+          if (editOpRule) {
+            updateOpRuleMut.mutate({ id: editOpRule.id, payload });
+          } else {
+            createOpRuleMut.mutate(payload);
+          }
+        }}
+        saving={createOpRuleMut.isPending || updateOpRuleMut.isPending}
+      />
+
+      {/* Delete Operational Rule Confirmation */}
+      <AlertDialog open={deleteOpRuleId !== null} onOpenChange={v => { if (!v) setDeleteOpRuleId(null); }}>
+        <AlertDialogContent className="ff-rules-dialog">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">Delete this operational rule?</AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-300">
+              Assigned agents will immediately lose any access permissions granted exclusively by this rule, and the deletion will be logged in audit history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="ff-rules-btn-secondary">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+              onClick={() => deleteOpRuleId !== null && deleteOpRuleMut.mutate(deleteOpRuleId)}
+            >
+              Delete Rule
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* CSV Import Modal */}
       {csvTarget && (

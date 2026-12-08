@@ -2352,6 +2352,60 @@ export const ruleAuditLogs = pgTable("rule_audit_logs", {
   index("rule_audit_logs_entity_idx").on(table.entityType, table.entityId),
 ]);
 
+// ─── Operational Rules & Agent Access Engine ──────────────────────────────────
+export const operationalRules = pgTable("operational_rules", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  responsibilityType: varchar("responsibility_type", { length: 32 }).default("primary_owner").notNull(),
+  portfolioScope: varchar("portfolio_scope", { length: 32 }).default("all").notNull(),
+  allCarrierCategories: boolean("all_carrier_categories").default(true).notNull(),
+  carrierCategoryIds: jsonb("carrier_category_ids").$type<number[]>().default([]).notNull(),
+  requiresManagementApproval: boolean("requires_management_approval").default(false).notNull(),
+  active: boolean("active").default(true).notNull(),
+  priority: integer("priority").default(100).notNull(),
+  createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
+  updatedBy: varchar("updated_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  index("operational_rules_active_priority_idx").on(table.active, table.priority, table.id),
+]);
+
+export const operationalRuleAgents = pgTable("operational_rule_agents", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").references(() => operationalRules.id, { onDelete: "cascade" }).notNull(),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("operational_rule_agents_pk").on(table.ruleId, table.userId),
+  index("operational_rule_agents_user_idx").on(table.userId),
+]);
+
+export const operationalRuleAgentCategories = pgTable("operational_rule_agent_categories", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").references(() => operationalRules.id, { onDelete: "cascade" }).notNull(),
+  categoryId: integer("category_id").references(() => agentCategories.id, { onDelete: "cascade" }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("operational_rule_agent_categories_pk").on(table.ruleId, table.categoryId),
+  index("operational_rule_agent_categories_cat_idx").on(table.categoryId),
+]);
+
+export const operationalRuleAccessPoints = pgTable("operational_rule_access_points", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").references(() => operationalRules.id, { onDelete: "cascade" }).notNull(),
+  accessPointKey: varchar("access_point_key", { length: 64 }).notNull(),
+  authorizationLevels: jsonb("authorization_levels").$type<string[]>().default(["view"]).notNull(),
+  grantsAccess: boolean("grants_access").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("operational_rule_access_points_pk").on(table.ruleId, table.accessPointKey),
+  index("operational_rule_access_points_key_idx").on(table.accessPointKey),
+]);
+
+export type OperationalRule = typeof operationalRules.$inferSelect;
+
 export const insertDocumentRuleSchema = createInsertSchema(documentRules).omit({ id: true, createdAt: true, updatedAt: true });
 export type DocumentRule = typeof documentRules.$inferSelect;
 export type InsertDocumentRule = z.infer<typeof insertDocumentRuleSchema>;
