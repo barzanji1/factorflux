@@ -956,8 +956,8 @@ export default function DocumentRules() {
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav
-          title="Rules & Access"
-          subtitle="Admin Workspace"
+          title="Rules"
+          subtitle="Admin"
           group="Admin"
         />
 
