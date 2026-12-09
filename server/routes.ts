@@ -637,7 +637,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const employeeCanAccessDocument = async (req: any, documentId: number) => {
     if (req.user?.role !== "employee") return true;
     const document = await storage.getDocument(documentId);
-    return !!document?.invoiceId && employeeCanAccessInvoice(req, document.invoiceId);
+    if (!document) return false;
+    if (document.invoiceId) return employeeCanAccessInvoice(req, document.invoiceId);
+    return document.uploadedBy === req.user.id;
   };
 
   const employeeCanModifyInvoice = async (req: any, invoiceId: number) => {
@@ -650,7 +652,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const employeeCanModifyDocument = async (req: any, documentId: number) => {
     if (req.user?.role !== "employee") return true;
     const document = await storage.getDocument(documentId);
-    return !!document?.invoiceId && employeeCanModifyInvoice(req, document.invoiceId);
+    if (!document) return false;
+    if (document.invoiceId) return employeeCanModifyInvoice(req, document.invoiceId);
+    return document.uploadedBy === req.user.id;
   };
 
   const isPrivilegedUser = (req: any) => req.user?.role === "manager" || req.user?.role === "admin";
@@ -2282,21 +2286,241 @@ ${message}
     }
   });
 
+  const sanitizeRichDocumentHtml = (rawHtml: string): string => {
+    return String(rawHtml || "")
+      .replace(/<\s*(script|iframe|object|embed|style|meta|link|base)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+      .replace(/<\s*(script|iframe|object|embed|style|meta|link|base)[^>]*\/?>/gi, "")
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/(href|src)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]+)/gi, '$1="#"');
+  };
+
+  const ALLOWED_FOLDER_UPLOAD_MIMES = new Set([
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/jpg",
+    "image/webp",
+    "image/gif",
+    "image/heic",
+    "image/heif",
+    "text/plain",
+    "text/csv",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ]);
+  const MAX_FOLDER_UPLOAD_BYTES = 25 * 1024 * 1024;
+
+  const verifyFolderAccess = async (req: any, folderId: number): Promise<void> => {
+    const found = await db.execute<{ id: number; created_by: string | null }>(
+      sql`SELECT id, created_by FROM document_folders WHERE id = ${folderId} LIMIT 1`,
+    );
+    const folder = found.rows[0];
+    if (!folder) throw Object.assign(new Error("Target folder not found"), { status: 404 });
+    if (req.user.role === "employee" && folder.created_by !== req.user.id) {
+      throw Object.assign(new Error("You do not have permission to add files to this folder"), { status: 403 });
+    }
+  };
+
+  app.post("/api/documents/text", requireAuth, async (req: any, res) => {
+    try {
+      const schema = z.object({
+        title: z.string().trim().min(1, "Document title is required").max(200, "Title must be 200 characters or fewer"),
+        contentHtml: z.string().max(500_000, "Document content is too large").default(""),
+        folderId: z.coerce.number().int().positive().nullable().optional(),
+      });
+      const parsed = schema.parse(req.body);
+      const folderId = parsed.folderId ?? null;
+      if (folderId !== null) await verifyFolderAccess(req, folderId);
+
+      const cleanHtml = sanitizeRichDocumentHtml(parsed.contentHtml);
+      const byteSize = Buffer.byteLength(cleanHtml, "utf8");
+      const now = new Date();
+      const fileUuid = `text-${crypto.randomUUID()}`;
+
+      const [created] = await db
+        .insert(documentsTable)
+        .values({
+          filename: fileUuid,
+          originalName: parsed.title,
+          mimeType: "text/html",
+          size: byteSize,
+          docKind: "text",
+          contentHtml: cleanHtml,
+          documentType: "other",
+          loadId: null,
+          invoiceId: null,
+          uploadedBy: req.user.id,
+          updatedBy: req.user.id,
+          updatedAt: now,
+          sourceChannel: "manual",
+          status: "processed",
+        } as any)
+        .returning();
+
+      if (folderId !== null) {
+        await db.execute(
+          sql`INSERT INTO document_folder_items (document_id, folder_id, assigned_by, assigned_at)
+              VALUES (${created.id}, ${folderId}, ${req.user.id}, NOW())
+              ON CONFLICT (document_id) DO UPDATE SET folder_id = EXCLUDED.folder_id, assigned_by = EXCLUDED.assigned_by, assigned_at = EXCLUDED.assigned_at`,
+        );
+      }
+
+      await storage.createActivity({
+        userId: req.user.id,
+        type: "document_created",
+        description: `Created text document: ${created.originalName}`,
+        entityType: "document",
+        entityId: created.id,
+        metadata: buildDocumentMetadata(created),
+      });
+
+      res.status(201).json({ ...created, folderId });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message ?? "Invalid document payload" });
+      if (error?.status) return res.status(error.status).json({ message: error.message });
+      console.error("Error creating text document:", error);
+      res.status(500).json({ message: "Failed to create text document" });
+    }
+  });
+
+  app.patch("/api/documents/:id/content", requireAuth, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid document ID" });
+      if (!await employeeCanModifyDocument(req, id)) {
+        return res.status(403).json({ message: "You do not have permission to edit this document" });
+      }
+      const existing = await storage.getDocument(id);
+      if (!existing) return res.status(404).json({ message: "Document not found" });
+      if ((existing as any).docKind !== "text") {
+        return res.status(400).json({ message: "Only written text documents support content editing" });
+      }
+      const schema = z.object({
+        title: z.string().trim().min(1, "Document title is required").max(200).optional(),
+        contentHtml: z.string().max(500_000, "Document content is too large").optional(),
+      });
+      const parsed = schema.parse(req.body);
+      const nextHtml = parsed.contentHtml !== undefined ? sanitizeRichDocumentHtml(parsed.contentHtml) : ((existing as any).contentHtml ?? "");
+      const nextTitle = parsed.title ?? existing.originalName;
+      const now = new Date();
+
+      const [updated] = await db
+        .update(documentsTable)
+        .set({
+          originalName: nextTitle,
+          contentHtml: nextHtml,
+          size: Buffer.byteLength(nextHtml, "utf8"),
+          updatedBy: req.user.id,
+          updatedAt: now,
+        } as any)
+        .where(eq(documentsTable.id, id))
+        .returning();
+
+      await storage.createActivity({
+        userId: req.user.id,
+        type: "document_updated",
+        description: `Updated text document: ${updated.originalName}`,
+        entityType: "document",
+        entityId: updated.id,
+      });
+
+      res.json(updated);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message ?? "Invalid document update" });
+      console.error("Error updating text document:", error);
+      res.status(500).json({ message: "Failed to save document changes" });
+    }
+  });
+
+  app.patch("/api/documents/:id/rename", requireAuth, async (req: any, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (Number.isNaN(id)) return res.status(400).json({ message: "Invalid document ID" });
+      if (!await employeeCanModifyDocument(req, id)) {
+        return res.status(403).json({ message: "You do not have permission to rename this document" });
+      }
+      const { name } = z.object({
+        name: z.string().trim().min(1, "Document name is required").max(200, "Name must be 200 characters or fewer")
+          .regex(/^[^\u0000-\u001f\u007f]+$/, "Name cannot contain control characters"),
+      }).parse(req.body);
+      const [updated] = await db
+        .update(documentsTable)
+        .set({ originalName: name, updatedBy: req.user.id, updatedAt: new Date() } as any)
+        .where(eq(documentsTable.id, id))
+        .returning();
+      if (!updated) return res.status(404).json({ message: "Document not found" });
+
+      await storage.createActivity({
+        userId: req.user.id,
+        type: "document_renamed",
+        description: `Renamed document #${id} to ${name}`,
+        entityType: "document",
+        entityId: id,
+      });
+
+      res.json(updated);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: error.issues[0]?.message ?? "Invalid document name" });
+      console.error("Error renaming document:", error);
+      res.status(500).json({ message: "Failed to rename document" });
+    }
+  });
+
   app.post("/api/documents/upload", requireAuth, handleUpload("file"), async (req: any, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
       }
+      if (req.file.size > MAX_FOLDER_UPLOAD_BYTES) {
+        return res.status(400).json({ message: "File exceeds the 25 MB maximum upload size." });
+      }
+      if (req.file.mimetype && !ALLOWED_FOLDER_UPLOAD_MIMES.has(req.file.mimetype.toLowerCase())) {
+        return res.status(400).json({
+          message: `Unsupported file type (${req.file.mimetype}). Allowed types: PDF, images (PNG, JPEG, WEBP, GIF), TXT, CSV, Word, and Excel.`,
+        });
+      }
 
-      const { documentType, loadId, invoiceId, sourceChannel } = req.body;
+      const { documentType, loadId, invoiceId, sourceChannel, folderId: rawFolderId } = req.body;
+      const parsedFolderId =
+        rawFolderId !== undefined && rawFolderId !== null && rawFolderId !== "" && rawFolderId !== "undefined" && rawFolderId !== "null"
+          ? parseInt(String(rawFolderId), 10)
+          : null;
+      if (parsedFolderId !== null) {
+        if (!Number.isInteger(parsedFolderId) || parsedFolderId <= 0) {
+          return res.status(400).json({ message: "Invalid target folder ID" });
+        }
+        await verifyFolderAccess(req, parsedFolderId);
+      }
       if (invoiceId && !await employeeCanModifyInvoice(req, Number(invoiceId))) {
         return res.status(403).json({ message: "Documents can only be changed on your own draft or correction-required invoices" });
+      }
+
+      const processedOriginalName = sanitizeOriginalName(req.file.originalname);
+      const sourceSha256 = crypto.createHash("sha256").update(req.file.buffer).digest("hex");
+
+      // Prevent duplicate uploads caused by repeated submissions in the same folder
+      if (parsedFolderId !== null) {
+        const dup = await db.execute<{ id: number; original_name: string }>(sql`
+          SELECT d.id, d.original_name
+          FROM documents d
+          JOIN document_folder_items dfi ON dfi.document_id = d.id
+          WHERE dfi.folder_id = ${parsedFolderId}
+            AND d.source_sha256 = ${sourceSha256}
+          LIMIT 1
+        `);
+        if (dup.rows[0]) {
+          return res.status(409).json({
+            message: `Duplicate upload prevented: "${dup.rows[0].original_name}" with identical content already exists in this folder.`,
+            existingDocumentId: dup.rows[0].id,
+          });
+        }
       }
 
       const fileUuid = crypto.randomUUID();
       const s3Key = await uploadDocumentToS3(req.file, `documents/${fileUuid}`);
       const processedMimeType = req.file.mimetype;
-      const processedOriginalName = sanitizeOriginalName(req.file.originalname);
       // Write to /tmp for OCR pipeline (ephemeral, not uploads/)
       const tmpPath = path.join("/tmp", fileUuid);
       fs.writeFileSync(tmpPath, req.file.buffer);
@@ -2306,17 +2530,29 @@ ${message}
         originalName: processedOriginalName,
         mimeType: processedMimeType,
         size: req.file.size,
+        sourceSha256,
         ...documentSizeMetadata(req.file),
         s3Key,
+        docKind: "file",
         documentType: documentType || "other",
         loadId: loadId && loadId !== "undefined" ? parseInt(loadId, 10) : null,
         invoiceId: invoiceId && invoiceId !== "undefined" ? parseInt(invoiceId, 10) : null,
         uploadedBy: req.user.id,
+        updatedBy: req.user.id,
+        updatedAt: new Date(),
         sourceChannel: sourceChannel || "manual",
         status: "processing" as const,
       };
 
       const document = await storage.createDocument(documentData);
+
+      if (parsedFolderId !== null) {
+        await db.execute(
+          sql`INSERT INTO document_folder_items (document_id, folder_id, assigned_by, assigned_at)
+              VALUES (${document.id}, ${parsedFolderId}, ${req.user.id}, NOW())
+              ON CONFLICT (document_id) DO UPDATE SET folder_id = EXCLUDED.folder_id, assigned_by = EXCLUDED.assigned_by, assigned_at = EXCLUDED.assigned_at`,
+        );
+      }
 
       await storage.createActivity({
         userId: req.user.id,
@@ -2337,9 +2573,11 @@ ${message}
 
       res.status(201).json({
         ...document,
+        folderId: parsedFolderId,
         ...buildDocumentMetadata(document),
       });
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.status) return res.status(error.status).json({ message: error.message });
       console.error("Error uploading document:", error);
       res.status(500).json({ message: "Failed to upload document" });
     }
@@ -2398,6 +2636,14 @@ ${message}
         return res.status(404).json({ message: "Document not found" });
       }
 
+      if ((document as any).docKind === "text") {
+        const html = `<!doctype html><html><head><meta charset="utf-8"><title>${document.originalName.replace(/</g, "&lt;")}</title></head><body>${(document as any).contentHtml || ""}</body></html>`;
+        const safeName = document.originalName.replace(/[^a-zA-Z0-9._ -]/g, "_").replace(/\.html?$/i, "") + ".html";
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+        return res.send(html);
+      }
+
       if ((document as any).s3Key) {
         const url = await getSignedDownloadUrl((document as any).s3Key, document.originalName);
         return res.redirect(url);
@@ -2437,6 +2683,12 @@ ${message}
 
       if (!document) {
         return res.status(404).json({ message: "Document not found" });
+      }
+
+      if ((document as any).docKind === "text") {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Content-Disposition", `inline; filename="${document.originalName.replace(/[^a-zA-Z0-9._ -]/g, "_")}.html"`);
+        return res.send((document as any).contentHtml || "");
       }
 
       if ((document as any).s3Key) {

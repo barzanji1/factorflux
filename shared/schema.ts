@@ -632,6 +632,10 @@ export const documents = pgTable("documents", {
   compressedSize: integer("compressed_size"),
   storageKey: varchar("storage_key"),
   s3Key: text("s3_key"),
+  docKind: varchar("doc_kind", { length: 24 }).notNull().default("file"),
+  contentHtml: text("content_html"),
+  updatedBy: varchar("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at"),
   documentType: varchar("document_type", {
     enum: [
       "invoice",

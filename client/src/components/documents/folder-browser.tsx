@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DocumentFolder, DocumentFoldersResponse, DocumentFolderSelection } from "@shared/document-folders";
 import { apiRequest } from "@/lib/queryClient";
 import { NeuButton, NeuInput } from "@/styles/neu/components";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertTriangle, ChevronLeft, ChevronRight, FolderPlus, Grid2X2, List, Loader2, Pencil, RefreshCw, Search, X, MoveRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, FilePlus2, FolderPlus, Grid2X2, List, Loader2, Pencil, RefreshCw, Search, Upload, X, MoveRight } from "lucide-react";
 
 const PAGE_SIZE = 12;
 const FOLDER_QUERY_KEY = ["/api/document-folders"] as const;
@@ -52,15 +52,39 @@ async function loadFolders(page: number, q: string, sort: string, signal?: Abort
   return response.json() as Promise<DocumentFoldersResponse>;
 }
 
+type UploadProgressState = {
+  active: boolean;
+  currentName?: string;
+  completed: number;
+  total: number;
+  errors: string[];
+};
+
 type FolderBrowserProps = {
   selection: DocumentFolderSelection;
   onSelect: (selection: DocumentFolderSelection) => void;
   moveDocumentId: number | null;
   onMoveDialogChange: (id: number | null) => void;
+  onNewDocument?: () => void;
+  onUploadFiles?: (files: FileList | File[]) => void;
+  uploadProgress?: UploadProgressState;
+  onClearUploadErrors?: () => void;
+  onBreadcrumbsLoaded?: (breadcrumbs: { id: number; name: string }[]) => void;
 };
 
-export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialogChange }: FolderBrowserProps) {
+export function FolderBrowser({
+  selection,
+  onSelect,
+  moveDocumentId,
+  onMoveDialogChange,
+  onNewDocument,
+  onUploadFiles,
+  uploadProgress,
+  onClearUploadErrors,
+}: FolderBrowserProps) {
   const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"name" | "newest">("name");
@@ -150,7 +174,36 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
   const totalPages = Math.max(1, Math.ceil((foldersQuery.data?.total ?? 0) / PAGE_SIZE));
   const moveTotalPages = Math.max(1, Math.ceil((moveChoicesQuery.data?.total ?? 0) / PAGE_SIZE));
   return (
-    <section className="overflow-hidden rounded-xl border border-[#263d55] bg-[#0d1d2e] text-[#e1eaf3] shadow-[0_16px_35px_rgba(7,19,32,.18)]" aria-label="Document folders">
+    <section
+      className={`relative overflow-hidden rounded-xl border bg-[#0d1d2e] text-[#e1eaf3] shadow-[0_16px_35px_rgba(7,19,32,.18)] transition-colors ${isDragging ? "border-[#38bdf8] ring-2 ring-[#38bdf8]/40" : "border-[#263d55]"}`}
+      aria-label="Document folders"
+      onDragOver={(e) => {
+        if (!onUploadFiles) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        if (!isDragging) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        if (onUploadFiles && e.dataTransfer.files?.length) {
+          onUploadFiles(e.dataTransfer.files);
+        }
+      }}
+    >
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0a1b2e]/90 text-center">
+          <Upload className="h-9 w-9 text-[#38bdf8]" />
+          <p className="mt-2 text-sm font-semibold text-white">
+            Drop files to upload{selection.kind === "folder" ? ` into ${selection.name}` : ""}
+          </p>
+          <p className="mt-0.5 text-xs text-[#95b1ca]">PDF, images, spreadsheets, and documents up to 25 MB</p>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#263d55] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2" aria-label="Document locations">
           {([
@@ -167,14 +220,77 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
             >{item.label}</button>
           ))}
           {selection.kind === "folder" && (foldersQuery.data?.breadcrumbs ?? [{ id: selection.id, name: selection.name }]).map(folder =>
-            <button key={folder.id} type="button" onClick={() => selectFolder({ kind: "folder", id: folder.id, name: folder.name })} className="max-w-48 truncate border-l border-[#39516a] pl-3 text-xs text-[#d3dee8]" aria-current={folder.id === parentId ? "page" : undefined}>{folder.name}</button>)}
+            <button key={folder.id} type="button" onClick={() => selectFolder({ kind: "folder", id: folder.id, name: folder.name })} className="max-w-48 truncate border-l border-[#39516a] pl-3 text-xs font-medium text-[#d3dee8] hover:text-white" aria-current={folder.id === parentId ? "page" : undefined}>{folder.name}</button>)}
         </div>
-        {showFolders && (
-          <NeuButton onClick={openCreate} className="min-h-9 rounded-lg border border-[#41576c] !bg-[#172b40] px-3 text-xs !text-[#eff5fa] shadow-none hover:!bg-[#243c53]">
-            <FolderPlus className="h-4 w-4 text-[#f29a50]" />New folder
-          </NeuButton>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {showFolders && (
+            <NeuButton onClick={openCreate} data-testid="btn-new-folder" className="min-h-9 rounded-lg border border-[#41576c] !bg-[#172b40] px-3 text-xs !text-[#eff5fa] shadow-none hover:!bg-[#243c53]">
+              <FolderPlus className="h-4 w-4 text-[#f29a50]" />New Folder
+            </NeuButton>
+          )}
+          {onNewDocument && (
+            <NeuButton onClick={onNewDocument} data-testid="btn-new-document" className="min-h-9 rounded-lg border border-[#3a6882] !bg-[#12334a] px-3 text-xs !text-[#eff5fa] shadow-none hover:!bg-[#1b4664]">
+              <FilePlus2 className="h-4 w-4 text-[#38bdf8]" />New Document
+            </NeuButton>
+          )}
+          {onUploadFiles && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                data-testid="input-upload-files"
+                className="hidden"
+                accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx"
+                onChange={(e) => {
+                  if (e.target.files?.length) onUploadFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <NeuButton
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadProgress?.active}
+                data-testid="btn-upload-files"
+                className="min-h-9 rounded-lg border border-[#2f6e68] !bg-[#113936] px-3 text-xs !text-[#eff5fa] shadow-none hover:!bg-[#184d49]"
+              >
+                {uploadProgress?.active ? <Loader2 className="h-4 w-4 animate-spin text-[#5eead4]" /> : <Upload className="h-4 w-4 text-[#5eead4]" />}
+                {uploadProgress?.active ? `Uploading ${uploadProgress.completed + 1}/${uploadProgress.total}…` : "Upload Files"}
+              </NeuButton>
+            </>
+          )}
+        </div>
       </div>
+
+      {uploadProgress && (uploadProgress.active || uploadProgress.errors.length > 0) && (
+        <div className="border-b border-[#263d55] bg-[#102438] px-4 py-2.5 text-xs">
+          {uploadProgress.active && (
+            <div className="flex items-center gap-3">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38bdf8]" />
+              <span className="text-[#d6e5f3]">
+                Uploading {uploadProgress.currentName || "file"} ({uploadProgress.completed} of {uploadProgress.total} complete)…
+              </span>
+              <div className="ml-auto h-1.5 w-36 overflow-hidden rounded-full bg-[#1e354c]">
+                <div
+                  className="h-full bg-[#38bdf8] transition-all"
+                  style={{ width: `${Math.round(((uploadProgress.completed + 0.3) / Math.max(1, uploadProgress.total)) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {uploadProgress.errors.length > 0 && (
+            <div className="mt-1 flex items-start justify-between gap-2 text-[#ffb38b]" role="alert">
+              <ul className="space-y-0.5">
+                {uploadProgress.errors.map((err, i) => <li key={i}>{err}</li>)}
+              </ul>
+              {onClearUploadErrors && (
+                <button type="button" onClick={onClearUploadErrors} className="shrink-0 text-[#9db4c9] hover:text-white" aria-label="Dismiss upload errors">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {showFolders && (
         <>
@@ -221,13 +337,21 @@ export function FolderBrowser({ selection, onSelect, moveDocumentId, onMoveDialo
                     {layout === "grid" && <span className="mt-1 text-[9px] uppercase tracking-[.14em] text-[#8499ad]">Folder</span>}
                   </button>
                   <div className={`flex items-center justify-between border-t border-[#2b425a] px-3 py-2 pr-20 font-mono text-[10px] text-[#9cb0c2] ${layout === "list" ? "w-full shrink-0 sm:w-56 sm:border-l sm:border-t-0 sm:py-0" : ""}`}>
-                    <span>{folder.fileCount} {folder.fileCount === 1 ? "file" : "files"}</span>
+                    <span>
+                      {(folder.subfolderCount ?? 0) > 0 ? `${folder.subfolderCount} ${folder.subfolderCount === 1 ? "folder" : "folders"} · ` : ""}
+                      {folder.fileCount} {folder.fileCount === 1 ? "file" : "files"}
+                    </span>
                     <span>{formatSize(folder.sizeBytes)}</span>
                   </div>
                   {folder.canRename && <button type="button" aria-label={`Move folder ${folder.name}`} onClick={() => { setMoveFolderTarget(folder); setMoveError(""); setMoveSearch(""); setMovePage(1); }} className={`absolute right-11 flex h-8 w-8 items-center justify-center rounded-md border border-[#30465b] bg-[#12263a] text-[#b6c6d5] ${layout === "grid" ? "bottom-1" : "top-3 sm:top-1/2 sm:-translate-y-1/2"}`}><MoveRight className="h-3.5 w-3.5" /></button>}
                   {folder.canRename && <button type="button" onClick={() => openRename(folder)} aria-label={`Rename ${folder.name}`} className={`absolute right-2 flex h-8 w-8 items-center justify-center rounded-md border border-[#30465b] bg-[#12263a] text-[#b6c6d5] hover:bg-[#294159] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f39a4c] ${layout === "grid" ? "bottom-1" : "top-3 sm:top-1/2 sm:-translate-y-1/2"}`}><Pencil className="h-3.5 w-3.5" /></button>}
                 </article>
               ))}
+            </div>
+          ) : selection.kind === "folder" && !search.trim() ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-[#95adc2]">
+              <span>No subfolders here yet. Drop files anywhere on this panel, click <strong className="text-white">New Document</strong>, or click <strong className="text-white">Upload Files</strong>.</span>
+              <NeuButton onClick={openCreate} className="min-h-8 px-3 text-xs"><FolderPlus className="h-3.5 w-3.5 text-[#f29a50]" />New Subfolder</NeuButton>
             </div>
           ) : (
             <div className="flex flex-col items-center px-5 py-12 text-center">

@@ -9,10 +9,12 @@ import {
   ChevronRight,
   Download,
   Eye,
+  FilePlus2,
   FileQuestion,
   FileText,
   Loader2,
   FolderInput,
+  Pencil,
   RefreshCw,
   Search,
   Sparkles,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useServerArrayPage } from "@/hooks/use-server-array-page";
 import { apiRequest } from "@/lib/queryClient";
@@ -31,6 +34,8 @@ import type { DocumentFolderSelection } from "@shared/document-folders";
 import { CompressionInfo } from "@/components/documents/compression-info";
 import { DocumentsOverview } from "@/components/documents/documents-overview";
 import { FolderBrowser } from "@/components/documents/folder-browser";
+import { TextDocumentEditor, type EditableTextDocument } from "@/components/documents/text-document-editor";
+import { DocumentPreviewDrawer } from "@/components/documents/document-preview-drawer";
 import EntityNotes from "@/components/shared/EntityNotes";
 import { documentClassification, documentClassificationLabel } from "@shared/document-display";
 import {
@@ -48,7 +53,7 @@ import {
   NeuTableRow,
 } from "@/styles/neu/components";
 
-interface AIDocument extends Omit<Document, "aiClassifiedAt"> {
+interface AIDocument extends Omit<Document, "aiClassifiedAt" | "updatedAt" | "docKind" | "contentHtml"> {
   ocrJob?: { id: number; status: string; errorMessage: string | null; parserName: string | null } | null;
   aiDocumentType: string | null;
   aiClassificationConfidence: string | null;
@@ -62,6 +67,11 @@ interface AIDocument extends Omit<Document, "aiClassifiedAt"> {
   carrierId?: number | null;
   ocrConfidence: number | null;
   processingState?: "pending" | "processing" | "processed" | "failed";
+  docKind?: string | null;
+  contentHtml?: string | null;
+  createdByName?: string | null;
+  updatedByName?: string | null;
+  updatedAt?: string | Date | null;
 }
 
 interface ExtractionSummary {
@@ -295,16 +305,19 @@ function ExtractionDetails({ doc }: { doc: AIDocument }) {
   );
 }
 
-function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
+function DocumentRow({ doc, focusTargetId, onView, onEditText, onRename, onDownload, onMove }: {
   doc: AIDocument;
   focusTargetId: number | null;
-  onView: (id: number) => void;
+  onView: (doc: AIDocument) => void;
+  onEditText: (doc: AIDocument) => void;
+  onRename: (doc: AIDocument) => void;
   onDownload: (id: number) => void;
   onMove: (id: number) => void;
 }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [expanded, setExpanded] = useState(false);
+  const isTextDoc = doc.docKind === "text" || doc.mimeType === "text/html";
   const displayType = documentClassification(doc);
   const confidence = documentConfidence(doc);
   const source = doc.classificationSource ?? "rules";
@@ -352,7 +365,8 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
             <div className="min-w-0 flex-1">
               <p className="whitespace-normal break-all text-sm font-semibold text-[#354548]" title={doc.originalName}>{doc.originalName}</p>
               <p className="mt-1 text-[11px] text-[#7c898a]">
-                {doc.size ? `${(doc.size / 1024).toFixed(1)} KB` : "Size unavailable"}
+                {doc.size ? `${(doc.size / 1024).toFixed(1)} KB` : "0 KB"}
+                {doc.createdByName ? ` · By ${doc.createdByName}` : ""}
               </p>
               <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
             </div>
@@ -360,12 +374,16 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
         </NeuTableCell>
         <NeuTableCell>
           <div className="flex flex-col items-start gap-1.5">
-              <NeuBadge className={cn(
-                displayType === "rate_confirmation" && "bg-blue-100 text-blue-800",
-                ["invoice", "freight_invoice", "carrier_invoice", "commercial_invoice"].includes(displayType) && "bg-violet-100 text-violet-800",
-                ["bol", "bol_pod", "bill_of_lading", "pod", "proof_of_delivery"].includes(displayType) && "bg-emerald-100 text-emerald-800",
-                displayType === "noa" && "bg-amber-100 text-amber-800",
-              )}>{typeLabel(displayType)}</NeuBadge>
+              {isTextDoc ? (
+                <NeuBadge tone="accent">Text Document</NeuBadge>
+              ) : (
+                <NeuBadge className={cn(
+                  displayType === "rate_confirmation" && "bg-blue-100 text-blue-800",
+                  ["invoice", "freight_invoice", "carrier_invoice", "commercial_invoice"].includes(displayType) && "bg-violet-100 text-violet-800",
+                  ["bol", "bol_pod", "bill_of_lading", "pod", "proof_of_delivery"].includes(displayType) && "bg-emerald-100 text-emerald-800",
+                  displayType === "noa" && "bg-amber-100 text-amber-800",
+                )}>{typeLabel(displayType)}</NeuBadge>
+              )}
             <SourceBadge source={source} model={doc.aiClassificationModel} />
           </div>
         </NeuTableCell>
@@ -399,18 +417,34 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
         <NeuTableCell>
           <div className="flex flex-wrap items-center gap-1.5">
             <NeuButton
-              onClick={() => onView(doc.id)}
+              onClick={() => onView(doc)}
               data-testid={`document-view-${doc.id}`}
               aria-label={`View ${doc.originalName}`}
               className="h-10 min-h-10 rounded-lg px-3 text-xs"
             ><Eye className="h-4 w-4" /><span className="sr-only sm:not-sr-only">View</span></NeuButton>
+            {isTextDoc && (
+              <NeuButton
+                onClick={() => onEditText(doc)}
+                data-testid={`document-edit-${doc.id}`}
+                aria-label={`Edit ${doc.originalName}`}
+                className="h-10 min-h-10 rounded-lg px-3 text-xs"
+              ><Pencil className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Edit</span></NeuButton>
+            )}
+            <NeuButton
+              onClick={() => onRename(doc)}
+              data-testid={`document-rename-${doc.id}`}
+              aria-label={`Rename ${doc.originalName}`}
+              className="h-10 min-h-10 rounded-lg px-3 text-xs"
+            ><Pencil className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Rename</span></NeuButton>
             <NeuButton
               onClick={() => onDownload(doc.id)}
+              data-testid={`document-download-${doc.id}`}
               aria-label={`Download ${doc.originalName}`}
               className="h-10 min-h-10 rounded-lg px-3 text-xs"
             ><Download className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Download</span></NeuButton>
             <NeuButton
               onClick={() => onMove(doc.id)}
+              data-testid={`document-move-${doc.id}`}
               aria-label={`Move ${doc.originalName} to a folder`}
               className="h-10 min-h-10 rounded-lg px-3 text-xs"
             ><FolderInput className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Move</span></NeuButton>
@@ -438,13 +472,53 @@ function DocumentRow({ doc, focusTargetId, onView, onDownload, onMove }: {
   );
 }
 
+function parseSelectionFromSearch(queryString: string, requestedDocumentId: number | null): DocumentFolderSelection {
+  if (requestedDocumentId !== null) return { kind: "all" };
+  const params = new URLSearchParams(queryString);
+  const folderIdParam = params.get("folderId");
+  if (folderIdParam && /^\d+$/.test(folderIdParam)) {
+    const id = Number(folderIdParam);
+    const name = params.get("folderName") || `Folder #${id}`;
+    return { kind: "folder", id, name };
+  }
+  const view = params.get("view");
+  if (view === "unfiled") return { kind: "unfiled" };
+  if (view === "all") return { kind: "all" };
+  return { kind: "root" };
+}
+
+function buildDocumentsUrl(next: DocumentFolderSelection): string {
+  if (next.kind === "folder") {
+    const params = new URLSearchParams({ folderId: String(next.id), folderName: next.name });
+    return `/documents?${params.toString()}`;
+  }
+  if (next.kind === "unfiled") return "/documents?view=unfiled";
+  if (next.kind === "all") return "/documents?view=all";
+  return "/documents";
+}
+
 export default function Documents() {
   const [, navigate] = useLocation();
   const queryString = useSearch();
   const requestedValue = new URLSearchParams(queryString).get("documentId");
   const requestedDocumentId = requestedValue && /^\d+$/.test(requestedValue) ? Number(requestedValue) : null;
-  const [folderSelection, setFolderSelection] = useState<DocumentFolderSelection>(() => requestedDocumentId !== null ? { kind: "all" } : { kind: "root" });
+  const folderSelection = useMemo<DocumentFolderSelection>(
+    () => parseSelectionFromSearch(queryString, requestedDocumentId),
+    [queryString, requestedDocumentId],
+  );
   const [moveDocumentId, setMoveDocumentId] = useState<number | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<AIDocument | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingDoc, setEditingDoc] = useState<EditableTextDocument | null>(null);
+  const [renameDocTarget, setRenameDocTarget] = useState<AIDocument | null>(null);
+  const [renameDocValue, setRenameDocValue] = useState("");
+  const [renameDocError, setRenameDocError] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<{ active: boolean; currentName?: string; completed: number; total: number; errors: string[] }>({
+    active: false,
+    completed: 0,
+    total: 0,
+    errors: [],
+  });
   const handledFocusId = useRef<number | null>(null);
   const pendingFocusId = useRef<number | null>(null);
   const { toast } = useToast();
@@ -512,7 +586,84 @@ export default function Documents() {
     params: queryParams,
     enabled: folderSelection.kind !== "root",
     resetKey: JSON.stringify([scopedFilterParams, folderSelection.kind]),
-    refetchInterval: 5000,
+    refetchInterval: false,
+  });
+
+  const activeFolderId = folderSelection.kind === "folder" ? folderSelection.id : null;
+  const activeFolderName = folderSelection.kind === "folder" ? folderSelection.name : null;
+
+  const handleUploadFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+    setUploadProgress({ active: true, currentName: files[0].name, completed: 0, total: files.length, errors: [] });
+    const errors: string[] = [];
+    let uploadedCount = 0;
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      setUploadProgress({ active: true, currentName: file.name, completed: i, total: files.length, errors: [...errors] });
+      if (file.size > 25 * 1024 * 1024) {
+        errors.push(`${file.name}: exceeds 25 MB limit.`);
+        continue;
+      }
+      const formData = new FormData();
+      formData.append("file", file);
+      if (activeFolderId !== null) formData.append("folderId", String(activeFolderId));
+      try {
+        const response = await fetch("/api/documents/upload", {
+          method: "POST",
+          body: formData,
+          credentials: "include",
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          errors.push(`${file.name}: ${body.message || `Upload failed (HTTP ${response.status}).`}`);
+          continue;
+        }
+        uploadedCount += 1;
+      } catch (err) {
+        errors.push(`${file.name}: ${err instanceof Error ? err.message : "Network error during upload."}`);
+      }
+    }
+
+    setUploadProgress({ active: false, completed: files.length, total: files.length, errors });
+    if (uploadedCount > 0) {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["/api/documents"] }),
+        qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
+      ]);
+      toast({
+        title: uploadedCount === 1 ? "File uploaded" : `${uploadedCount} files uploaded`,
+        description: activeFolderName ? `Saved in ${activeFolderName}.` : "Saved to Documents.",
+      });
+    }
+    if (errors.length > 0 && uploadedCount === 0) {
+      toast({ title: "Upload issue", description: errors[0], variant: "destructive" });
+    }
+  };
+
+  const renameDocMutation = useMutation({
+    mutationFn: async () => {
+      if (!renameDocTarget) throw new Error("No document selected.");
+      const name = renameDocValue.trim();
+      if (!name) throw new Error("Document name is required.");
+      const res = await apiRequest("PATCH", `/api/documents/${renameDocTarget.id}/rename`, { name });
+      return res.json();
+    },
+    onSuccess: async (updated) => {
+      setRenameDocTarget(null);
+      setRenameDocValue("");
+      setRenameDocError("");
+      if (previewDoc && previewDoc.id === updated.id) {
+        setPreviewDoc({ ...previewDoc, originalName: updated.originalName });
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["/api/documents"] }),
+        qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
+      ]);
+      toast({ title: "Document renamed", description: updated.originalName });
+    },
+    onError: (err: Error) => setRenameDocError(err.message || "Could not rename document."),
   });
 
   const batchMutation = useMutation({
@@ -528,8 +679,33 @@ export default function Documents() {
     },
   });
 
-  const handleView = (id: number) => {
-    window.open(`/api/documents/${id}/view`, "_blank", "noopener,noreferrer");
+  const handleView = (doc: AIDocument) => {
+    setPreviewDoc(doc);
+  };
+
+  const handleOpenNewDocument = () => {
+    setEditingDoc(null);
+    setEditorOpen(true);
+  };
+
+  const handleOpenEditText = (doc: AIDocument) => {
+    setPreviewDoc(null);
+    setEditingDoc({
+      id: doc.id,
+      originalName: doc.originalName,
+      contentHtml: doc.contentHtml,
+      createdByName: doc.createdByName,
+      updatedByName: doc.updatedByName,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    });
+    setEditorOpen(true);
+  };
+
+  const handleOpenRename = (doc: AIDocument) => {
+    setRenameDocTarget(doc);
+    setRenameDocValue(doc.originalName);
+    setRenameDocError("");
   };
 
   const handleDownload = (id: number) => {
@@ -548,7 +724,6 @@ export default function Documents() {
     handledFocusId.current = null;
     pendingFocusId.current = null;
     setResolvedFocusId(null);
-    if (requestedDocumentId !== null) setFolderSelection({ kind: "all" });
   }, [requestedDocumentId]);
 
   useEffect(() => {
@@ -591,7 +766,6 @@ export default function Documents() {
 
   const clearDocumentFocus = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
-    setFolderSelection({ kind: "all" });
     setSearch("");
     setTypeFilter("all");
     setSrcFilter("all");
@@ -600,7 +774,7 @@ export default function Documents() {
     setFromDate("");
     setToDate("");
     setPage(1);
-    navigate("/documents");
+    navigate("/documents?view=all");
   };
 
   const exportCsv = async () => {
@@ -652,7 +826,7 @@ export default function Documents() {
     if (next.kind === folderSelection.kind && (next.kind !== "folder" || (folderSelection.kind === "folder" && next.id === folderSelection.id))) return;
     clearFilters();
     setPage(1);
-    setFolderSelection(next);
+    navigate(buildDocumentsUrl(next));
   };
 
   return (
@@ -673,6 +847,10 @@ export default function Documents() {
               onSelect={handleFolderSelect}
               moveDocumentId={moveDocumentId}
               onMoveDialogChange={setMoveDocumentId}
+              onNewDocument={handleOpenNewDocument}
+              onUploadFiles={handleUploadFiles}
+              uploadProgress={uploadProgress}
+              onClearUploadErrors={() => setUploadProgress(prev => ({ ...prev, errors: [] }))}
             />
 
             {folderSelection.kind !== "root" && <>
@@ -760,11 +938,17 @@ export default function Documents() {
                   <NeuButton onClick={() => refetch()} className="mt-4 min-h-10 px-4 text-xs"><RefreshCw className="h-4 w-4" />Retry loading</NeuButton>
                 </div>
               ) : documents.length === 0 ? (
-                <div className="flex flex-col items-center py-14 text-center">
+                <div className="flex flex-col items-center py-12 text-center">
                   <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#d9d9d9]"><FileQuestion className="h-6 w-6 text-[#788b8d]" /></div>
-                  <p className="font-semibold text-[#354548]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? "No documents in the queue" : "No documents match these filters"}</p>
-                  <p className="mt-1 max-w-md text-sm text-[#758587]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? "Documents attached to invoices appear here for OCR and classification review." : "Adjust search, date, status, or confidence filters to widen the queue."}</p>
-                  {Object.keys(filterParams).length > 0 && <NeuButton onClick={clearFilters} className="mt-4 min-h-10 px-4 text-xs">Clear filters</NeuButton>}
+                  <p className="font-semibold text-[#354548]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? (folderSelection.kind === "folder" ? `No documents in ${folderSelection.name} yet` : "No documents in the queue") : "No documents match these filters"}</p>
+                  <p className="mt-1 max-w-md text-sm text-[#758587]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? "Create a written document or upload files above to populate this folder." : "Adjust search, date, status, or confidence filters to widen the queue."}</p>
+                  {Object.keys(filterParams).length > 0 ? (
+                    <NeuButton onClick={clearFilters} className="mt-4 min-h-10 px-4 text-xs">Clear filters</NeuButton>
+                  ) : (
+                    <div className="mt-4 flex flex-wrap justify-center gap-2">
+                      <NeuButton onClick={handleOpenNewDocument} variant="accent" className="min-h-10 px-4 text-xs"><FilePlus2 className="h-4 w-4" />New Document</NeuButton>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -775,7 +959,18 @@ export default function Documents() {
                       </tr>
                     </NeuTableHeader>
                     <NeuTableBody>
-                      {pageDocuments.map(doc => <DocumentRow key={doc.id} doc={doc} focusTargetId={requestedDocumentId} onView={handleView} onDownload={handleDownload} onMove={setMoveDocumentId} />)}
+                      {pageDocuments.map(doc => (
+                        <DocumentRow
+                          key={doc.id}
+                          doc={doc}
+                          focusTargetId={requestedDocumentId}
+                          onView={handleView}
+                          onEditText={handleOpenEditText}
+                          onRename={handleOpenRename}
+                          onDownload={handleDownload}
+                          onMove={setMoveDocumentId}
+                        />
+                      ))}
                     </NeuTableBody>
                   </NeuTable>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#c5c5c5] px-1 pt-3">
@@ -795,6 +990,59 @@ export default function Documents() {
           </div>
         </NeuPageShell>
       </div>
+
+      <TextDocumentEditor
+        open={editorOpen}
+        onOpenChange={(next) => {
+          setEditorOpen(next);
+          if (!next) setEditingDoc(null);
+        }}
+        folderId={activeFolderId}
+        folderName={activeFolderName}
+        document={editingDoc}
+      />
+
+      <DocumentPreviewDrawer
+        document={previewDoc}
+        onClose={() => setPreviewDoc(null)}
+        onEditText={(d) => handleOpenEditText(d as AIDocument)}
+        onRename={(d) => handleOpenRename(d as AIDocument)}
+        onMove={(id) => {
+          setPreviewDoc(null);
+          setMoveDocumentId(id);
+        }}
+        onDownload={handleDownload}
+      />
+
+      <Dialog open={renameDocTarget !== null} onOpenChange={(open) => { if (!open && !renameDocMutation.isPending) setRenameDocTarget(null); }}>
+        <DialogContent className="border border-[#344b61] !bg-[#12263a] text-[#e7eef5] sm:rounded-xl">
+          <DialogHeader>
+            <DialogTitle>Rename document</DialogTitle>
+            <DialogDescription className="!text-[#a9bac9]">Update the display name without altering its folder, S3 file, or invoice links.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => { e.preventDefault(); if (!renameDocMutation.isPending) renameDocMutation.mutate(); }} className="space-y-3">
+            <label className="block text-xs font-semibold text-[#bdcbd7]">
+              Document name
+              <NeuInput
+                autoFocus
+                maxLength={200}
+                value={renameDocValue}
+                onChange={(e) => { setRenameDocValue(e.target.value); setRenameDocError(""); }}
+                data-testid="input-rename-document"
+                className="mt-1 !border !border-[#344b61] !bg-[#0d1d2e] !text-[#e7eef5]"
+              />
+            </label>
+            {renameDocError && <p role="alert" className="text-sm text-[#ffb38b]">{renameDocError}</p>}
+            <DialogFooter>
+              <NeuButton type="button" onClick={() => setRenameDocTarget(null)} disabled={renameDocMutation.isPending} className="min-h-10 px-4 text-xs">Cancel</NeuButton>
+              <NeuButton type="submit" disabled={!renameDocValue.trim() || renameDocMutation.isPending} data-testid="btn-confirm-rename-document" className="min-h-10 px-4 text-xs">
+                {renameDocMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {renameDocMutation.isPending ? "Saving…" : "Save name"}
+              </NeuButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

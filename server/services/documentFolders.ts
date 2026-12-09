@@ -26,7 +26,7 @@ const staff = (actor: Actor) => {
   if (!actor.id || !["admin", "manager", "employee"].includes(actor.role)) throw new DocumentFolderError(403, "Staff access required");
 };
 const documentScope = (actor: Actor) => actor.role === "employee"
-  ? sql`EXISTS (SELECT 1 FROM invoices owned WHERE owned.id=d.invoice_id AND owned.submitted_by=${actor.id})`
+  ? sql`(EXISTS (SELECT 1 FROM invoices owned WHERE owned.id=d.invoice_id AND owned.submitted_by=${actor.id}) OR (d.invoice_id IS NULL AND d.uploaded_by=${actor.id}))`
   : sql`true`;
 const folderScope = (actor: Actor) => actor.role === "employee" ? sql`(
   EXISTS (
@@ -75,6 +75,7 @@ export function createDocumentFolderService(store: Store = db) {
           SELECT f.id, f.name,f.parent_id AS "parentId", f.created_at AT TIME ZONE 'UTC' AS "createdAt",
             f.updated_at AT TIME ZONE 'UTC' AS "updatedAt",
             count(d.id)::int AS "fileCount", coalesce(sum(d.bytes),0)::bigint AS "sizeBytes",
+            (SELECT count(*)::int FROM document_folders sub WHERE sub.parent_id=f.id)::int AS "subfolderCount",
             (${actor.role !== "employee"} OR coalesce(f.created_by=${actor.id},false)) AS "canRename"
           FROM document_folders f
           LEFT JOIN document_folder_items item ON item.folder_id=f.id

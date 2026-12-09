@@ -5,7 +5,7 @@ export type DocumentFolderSelection =
   | { kind: "unfiled" }
   | { kind: "folder"; id: number; name: string };
 
-export type DocumentFolderTotals = { fileCount: number; sizeBytes: number };
+export type DocumentFolderTotals = { fileCount: number; sizeBytes: number; subfolderCount?: number };
 export type DocumentFolder = DocumentFolderTotals & {
   id: number;
   parentId?: number | null;

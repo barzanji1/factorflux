@@ -27,7 +27,7 @@ const documentPageFilters = z.object({
 export async function readDocumentPageIds(input: unknown, user: { id: string; role: string }) {
   const f = documentPageFilters.parse(input);
   const where = [sql`true`];
-  if (user.role === "employee") where.push(sql`submitted_by = ${user.id}`);
+  if (user.role === "employee") where.push(sql`(submitted_by = ${user.id} OR (invoice_id IS NULL AND uploaded_by = ${user.id}))`);
   if (f.folderId === "unfiled") where.push(sql`folder_id IS NULL`);
   else if (f.folderId !== undefined) where.push(sql`folder_id = ${f.folderId}`);
   if (f.q) {
@@ -49,7 +49,7 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
   if (f.to) where.push(sql`created_at <= ${f.to}::timestamptz AT TIME ZONE 'UTC'`);
   const query = await db.execute(sql`
     WITH source AS (
-      SELECT d.id, d.original_name, d.invoice_id, d.created_at, i.invoice_number, i.submitted_by, c.name AS carrier_name, filing.folder_id,
+      SELECT d.id, d.original_name, d.invoice_id, d.uploaded_by, d.created_at, i.invoice_number, i.submitted_by, c.name AS carrier_name, filing.folder_id,
         CASE WHEN d.classification_source = 'agent' THEN coalesce(nullif(d.final_document_type,''), nullif(d.document_type,''), 'other')
           ELSE coalesce(nullif(d.ai_document_type,''), nullif(d.candidate_document_type,''), nullif(d.final_document_type,''), nullif(d.document_type,''), 'other') END AS classification,
         coalesce(d.classification_source,'rules') AS source,
@@ -75,7 +75,9 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
 }
 
 export async function readDocumentStats(user: { id: string; role: string }) {
-  const scope = user.role === "employee" ? sql`i.submitted_by = ${user.id}` : sql`true`;
+  const scope = user.role === "employee"
+    ? sql`(i.submitted_by = ${user.id} OR (d.invoice_id IS NULL AND d.uploaded_by = ${user.id}))`
+    : sql`true`;
   const result = await db.execute(sql`
     SELECT d.status, d.created_at AS "createdAt", d.document_type AS "documentType",
       d.final_document_type AS "finalDocumentType", d.candidate_document_type AS "candidateDocumentType",
@@ -95,9 +97,14 @@ export async function documentListMetadata(ids: number[]) {
   if (!ids.length) return new Map();
   const result = await db.execute(sql`
     SELECT d.id, i.invoice_number AS "invoiceNumber", c.id AS "carrierId", c.name AS "carrierName",
-      d.status, job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
+      d.status, d.doc_kind AS "docKind", d.updated_at AS "updatedAt",
+      trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
+      trim(concat_ws(' ', editor.first_name, editor.last_name)) AS "updatedByName",
+      job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
     FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
     LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
+    LEFT JOIN users creator ON creator.id = d.uploaded_by
+    LEFT JOIN users editor ON editor.id = d.updated_by
     LEFT JOIN document_folder_items filing ON filing.document_id=d.id
     ${jobLookup} ${resultLookup}
     WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
@@ -106,6 +113,10 @@ export async function documentListMetadata(ids: number[]) {
     const processingState = documentProcessingState(String(row.status), row.jobStatus as string | null);
     return [Number(row.id), {
       invoiceNumber: row.invoiceNumber ?? null, carrierId: row.carrierId ?? null, carrierName: row.carrierName ?? null, folderId: row.folderId ?? null,
+      docKind: row.docKind ?? "file",
+      updatedAt: row.updatedAt ?? null,
+      createdByName: (row.createdByName as string) || null,
+      updatedByName: (row.updatedByName as string) || null,
       processingState, ocrConfidence: processingState === "processed" ? normalizeDocumentConfidence(row.confidence) : null,
     }];
   }));
