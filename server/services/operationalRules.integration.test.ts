@@ -24,7 +24,9 @@ import {
   deleteOperationalRule,
   ensureOperationalRulesTables,
   getAgentCategoryScope,
+  getAllowedEntitySetsForUser,
   getEffectiveOperationalAccessForUser,
+  getOperationalResponsibilitiesForAgent,
   getOperationalRuleGrantedPermissions,
   invalidateOperationalRulesCache,
   isBrokerAllowedForUser,
@@ -32,6 +34,7 @@ import {
   listAgentAssignmentOverviews,
   listEnrichedOperationalRules,
   updateOperationalRule,
+  validateOperationalRulesSchema,
 } from "./operationalRules";
 import {
   createBrokerCategory,
@@ -354,5 +357,79 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     assert.equal(permsBAfterDelete.includes("ar_reviews"), false, "Deleted rule must immediately remove ar_reviews access");
     await deleteOperationalRule(ruleA.id, adminId);
     await db.delete(users).where(inArray(users.id, [agentAId, agentBId]));
+  });
+
+  await t.test("overlapping rules cannot broaden carrier or broker category restrictions, and startup schema validation passes", async () => {
+    const schemaCheck = await validateOperationalRulesSchema(true);
+    assert.equal(schemaCheck.ready, true, `Schema must be validated ready; missing: ${schemaCheck.missing.join(", ")}`);
+
+    const overlapAgentId = `op_overlap_${suffix}`;
+    await db.insert(users).values({
+      id: overlapAgentId,
+      email: `${overlapAgentId}@example.invalid`,
+      firstName: "Overlap",
+      lastName: "Agent",
+      role: "employee",
+      status: "active",
+    });
+
+    const [brokerCat] = await db
+      .insert(brokerCategories)
+      .values({ name: `Overlap Broker Cat ${suffix}`, slug: `overlap_broker_${suffix}`, active: true })
+      .returning();
+
+    const r1 = await createOperationalRule(
+      {
+        name: `Carrier Restricted Rule ${suffix}`,
+        agentIds: [overlapAgentId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: "carrier_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
+        portfolioScope: "carrier_categories",
+        allCarrierCategories: false,
+        carrierCategoryIds: [carrierCatId!],
+        allBrokerCategories: true,
+        brokerCategoryIds: [],
+        responsibilityType: "primary_owner",
+        requiresManagementApproval: false,
+        active: true,
+      },
+      adminActor,
+    );
+
+    const r2 = await createOperationalRule(
+      {
+        name: `Broker Restricted Rule ${suffix}`,
+        agentIds: [overlapAgentId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: "ar_reviews", authorizationLevels: ["view"], grantsAccess: true }],
+        portfolioScope: "carrier_categories",
+        allCarrierCategories: true,
+        carrierCategoryIds: [],
+        allBrokerCategories: false,
+        brokerCategoryIds: [brokerCat.id],
+        responsibilityType: "reviewer",
+        requiresManagementApproval: false,
+        active: true,
+      },
+      adminActor,
+    );
+
+    const scope = await getAgentCategoryScope(overlapAgentId, "employee");
+    assert.equal(scope.allCarriers, false, "Overlapping rule with default allCarriers MUST NOT broaden explicit carrier restriction");
+    assert.deepEqual(scope.allowedCarrierCategoryIds, [carrierCatId!]);
+    assert.equal(scope.allBrokers, false, "Overlapping rule with default allBrokers MUST NOT broaden explicit broker restriction");
+    assert.deepEqual(scope.allowedBrokerCategoryIds, [brokerCat.id]);
+
+    const entitySets = await getAllowedEntitySetsForUser(overlapAgentId, "employee");
+    assert.equal(entitySets.allCarriers, false);
+    assert.equal(entitySets.allBrokers, false);
+
+    const responsibilities = await getOperationalResponsibilitiesForAgent(overlapAgentId, "employee");
+    assert.equal(responsibilities.length, 2, "Agent must receive both active operational responsibilities");
+
+    await deleteOperationalRule(r1.id, adminId);
+    await deleteOperationalRule(r2.id, adminId);
+    await db.delete(brokerCategories).where(eq(brokerCategories.id, brokerCat.id));
+    await db.delete(users).where(eq(users.id, overlapAgentId));
   });
 });

@@ -280,6 +280,11 @@ export async function startServer(
     console.warn("[templateSeed] error:", e?.message)
   );
 
+  // Validate Operational Rules Engine schema at startup (no request-time DDL)
+  import("./services/operationalRules").then(m => m.validateOperationalRulesSchema()).catch(e =>
+    console.warn("[operationalRules] schema validation error:", e?.message)
+  );
+
   // Seed default document validation rules (no-op if already seeded)
   import("./services/docValidation").then(m => m.seedDocumentRules()).catch(e =>
     console.warn("[docValidation] seed error:", e?.message)

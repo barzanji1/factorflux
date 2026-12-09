@@ -43,100 +43,76 @@ function formatStaffName(u: { firstName?: string | null; lastName?: string | nul
   return full || u.email || u.id;
 }
 
-let tablesReadyPromise: Promise<void> | null = null;
+const REQUIRED_OPERATIONAL_TABLES = [
+  "broker_categories",
+  "broker_category_assignments",
+  "operational_rules",
+  "operational_rule_agents",
+  "operational_rule_agent_categories",
+  "operational_rule_access_points",
+] as const;
+
+const REQUIRED_OPERATIONAL_COLUMNS = [
+  { table: "operational_rules", column: "all_broker_categories" },
+  { table: "operational_rules", column: "broker_category_ids" },
+] as const;
+
+let schemaValidationPromise: Promise<{ ready: boolean; missing: string[] }> | null = null;
 
 /**
- * Ensures the additive operational_rules tables exist in dev/test environments.
- * Idempotent and non-destructive; never drops or alters existing tables.
+ * Validates that the Operational Rules Engine schema (migrations/0093_operational_rules_engine.sql)
+ * is present without executing request-time DDL. Called at server startup and cached.
  */
-export async function ensureOperationalRulesTables(): Promise<void> {
-  if (!tablesReadyPromise) {
-    tablesReadyPromise = (async () => {
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS operational_rules (
-          id SERIAL PRIMARY KEY,
-          name VARCHAR(120) NOT NULL,
-          description TEXT,
-          responsibility_type VARCHAR(32) NOT NULL DEFAULT 'primary_owner',
-          portfolio_scope VARCHAR(32) NOT NULL DEFAULT 'all',
-          all_carrier_categories BOOLEAN NOT NULL DEFAULT true,
-          carrier_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
-          all_broker_categories BOOLEAN NOT NULL DEFAULT true,
-          broker_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
-          requires_management_approval BOOLEAN NOT NULL DEFAULT false,
-          active BOOLEAN NOT NULL DEFAULT true,
-          priority INTEGER NOT NULL DEFAULT 100,
-          created_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
-          updated_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMP NOT NULL DEFAULT NOW()
-        );
-        ALTER TABLE operational_rules ADD COLUMN IF NOT EXISTS all_broker_categories BOOLEAN NOT NULL DEFAULT true;
-        ALTER TABLE operational_rules ADD COLUMN IF NOT EXISTS broker_category_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
-        CREATE INDEX IF NOT EXISTS operational_rules_active_priority_idx
-          ON operational_rules(active, priority, id);
-
-        CREATE TABLE IF NOT EXISTS broker_categories (
-          id SERIAL PRIMARY KEY,
-          name VARCHAR(120) NOT NULL,
-          slug VARCHAR(120) NOT NULL UNIQUE,
-          description TEXT,
-          active BOOLEAN NOT NULL DEFAULT true,
-          created_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMP DEFAULT NOW(),
-          updated_at TIMESTAMP DEFAULT NOW()
-        );
-        CREATE TABLE IF NOT EXISTS broker_category_assignments (
-          id SERIAL PRIMARY KEY,
-          broker_id INTEGER NOT NULL REFERENCES brokers(id) ON DELETE CASCADE,
-          category_id INTEGER NOT NULL REFERENCES broker_categories(id) ON DELETE CASCADE,
-          assigned_by VARCHAR REFERENCES users(id) ON DELETE SET NULL,
-          created_at TIMESTAMP DEFAULT NOW()
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS broker_category_assignments_broker_cat_unique
-          ON broker_category_assignments(broker_id, category_id);
-
-        CREATE TABLE IF NOT EXISTS operational_rule_agents (
-          id SERIAL PRIMARY KEY,
-          rule_id INTEGER NOT NULL REFERENCES operational_rules(id) ON DELETE CASCADE,
-          user_id VARCHAR NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          created_at TIMESTAMP NOT NULL DEFAULT NOW()
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS operational_rule_agents_pk
-          ON operational_rule_agents(rule_id, user_id);
-        CREATE INDEX IF NOT EXISTS operational_rule_agents_user_idx
-          ON operational_rule_agents(user_id);
-
-        CREATE TABLE IF NOT EXISTS operational_rule_agent_categories (
-          id SERIAL PRIMARY KEY,
-          rule_id INTEGER NOT NULL REFERENCES operational_rules(id) ON DELETE CASCADE,
-          category_id INTEGER NOT NULL REFERENCES agent_categories(id) ON DELETE CASCADE,
-          created_at TIMESTAMP NOT NULL DEFAULT NOW()
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS operational_rule_agent_categories_pk
-          ON operational_rule_agent_categories(rule_id, category_id);
-        CREATE INDEX IF NOT EXISTS operational_rule_agent_categories_cat_idx
-          ON operational_rule_agent_categories(category_id);
-
-        CREATE TABLE IF NOT EXISTS operational_rule_access_points (
-          id SERIAL PRIMARY KEY,
-          rule_id INTEGER NOT NULL REFERENCES operational_rules(id) ON DELETE CASCADE,
-          access_point_key VARCHAR(64) NOT NULL,
-          authorization_levels JSONB NOT NULL DEFAULT '["view"]'::jsonb,
-          grants_access BOOLEAN NOT NULL DEFAULT true,
-          created_at TIMESTAMP NOT NULL DEFAULT NOW()
-        );
-        CREATE UNIQUE INDEX IF NOT EXISTS operational_rule_access_points_pk
-          ON operational_rule_access_points(rule_id, access_point_key);
-        CREATE INDEX IF NOT EXISTS operational_rule_access_points_key_idx
-          ON operational_rule_access_points(access_point_key);
-      `);
+export async function validateOperationalRulesSchema(force = false): Promise<{ ready: boolean; missing: string[] }> {
+  if (force || !schemaValidationPromise) {
+    schemaValidationPromise = (async () => {
+      const [tablesRes, colsRes] = await Promise.all([
+        pool.query<{ table_name: string }>(
+          `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
+          [Array.from(REQUIRED_OPERATIONAL_TABLES)],
+        ),
+        pool.query<{ table_name: string; column_name: string }>(
+          `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'operational_rules'`,
+        ),
+      ]);
+      const presentTables = new Set(tablesRes.rows.map((r) => r.table_name));
+      const presentCols = new Set(colsRes.rows.map((r) => `${r.table_name}.${r.column_name}`));
+      const missing: string[] = [];
+      for (const t of REQUIRED_OPERATIONAL_TABLES) {
+        if (!presentTables.has(t)) missing.push(`table:${t}`);
+      }
+      for (const c of REQUIRED_OPERATIONAL_COLUMNS) {
+        if (!presentCols.has(`${c.table}.${c.column}`)) missing.push(`column:${c.table}.${c.column}`);
+      }
+      if (missing.length > 0) {
+        console.error(JSON.stringify({
+          level: "error",
+          event: "operational_rules_schema_missing",
+          migration: "migrations/0093_operational_rules_engine.sql",
+          missing,
+        }));
+      }
+      return { ready: missing.length === 0, missing };
     })().catch((err) => {
-      tablesReadyPromise = null;
+      schemaValidationPromise = null;
       throw err;
     });
   }
-  await tablesReadyPromise;
+  return schemaValidationPromise;
+}
+
+/**
+ * Read-only schema readiness guard (no request-time DDL).
+ * Throws a safe 503 error if migrations/0093_operational_rules_engine.sql has not been applied.
+ */
+export async function ensureOperationalRulesTables(): Promise<void> {
+  const result = await validateOperationalRulesSchema();
+  if (!result.ready) {
+    throw httpError(
+      503,
+      `Operational Rules Engine schema is not initialized (apply migrations/0093_operational_rules_engine.sql). Missing: ${result.missing.join(", ")}`,
+    );
+  }
 }
 
 // Short TTL cache for hot-path RBAC permission resolution so P0 pool budget stays unaffected.
@@ -896,32 +872,38 @@ export async function getAgentCategoryScope(userId: string, role?: string): Prom
       return { allCarriers: true, allowedCarrierCategoryIds: [], allBrokers: true, allowedBrokerCategoryIds: [] };
     }
 
-    let allCarriers = false;
-    let allBrokers = false;
+    let hasCarrierRestriction = false;
+    let hasBrokerRestriction = false;
     const carrierCatIds = new Set<number>();
     const brokerCatIds = new Set<number>();
 
+    // Overlapping rules MUST NOT broaden an explicit category restriction:
+    // if ANY active rule restricts carrier categories (all_carrier_categories = false),
+    // another rule's unrestricted default cannot widen scope back to all carriers.
+    // Same rule applies independently to broker categories.
     for (const row of res.rows) {
-      if (row.all_carrier_categories) {
-        allCarriers = true;
-      } else if (Array.isArray(row.carrier_category_ids)) {
-        for (const id of row.carrier_category_ids) {
-          if (Number.isInteger(id)) carrierCatIds.add(id);
+      if (row.all_carrier_categories === false) {
+        hasCarrierRestriction = true;
+        if (Array.isArray(row.carrier_category_ids)) {
+          for (const id of row.carrier_category_ids) {
+            if (Number.isInteger(id)) carrierCatIds.add(id);
+          }
         }
       }
-      if (row.all_broker_categories !== false) {
-        allBrokers = true;
-      } else if (Array.isArray(row.broker_category_ids)) {
-        for (const id of row.broker_category_ids) {
-          if (Number.isInteger(id)) brokerCatIds.add(id);
+      if (row.all_broker_categories === false) {
+        hasBrokerRestriction = true;
+        if (Array.isArray(row.broker_category_ids)) {
+          for (const id of row.broker_category_ids) {
+            if (Number.isInteger(id)) brokerCatIds.add(id);
+          }
         }
       }
     }
 
     return {
-      allCarriers,
+      allCarriers: !hasCarrierRestriction,
       allowedCarrierCategoryIds: Array.from(carrierCatIds).sort((a, b) => a - b),
-      allBrokers,
+      allBrokers: !hasBrokerRestriction,
       allowedBrokerCategoryIds: Array.from(brokerCatIds).sort((a, b) => a - b),
     };
   } catch (err: any) {

@@ -2604,6 +2604,9 @@ ${message}
       const client = await storage.getClient(id);
       if (!client) return res.status(404).json({ message: "Carrier not found" });
       if (!canAccessAssignedRecord(req, client.assignedProcessor)) return res.status(403).json({ message: "You can only access carriers assigned to you" });
+      if (!(await isCarrierAllowedForUser(req.user.id, req.user.role, id))) {
+        return res.status(403).json({ message: "Carrier is outside your assigned carrier categories" });
+      }
       res.json(await readCarrierFinancial(id));
     } catch (error) {
       console.error("Error reading carrier financial summary:", error);
@@ -5490,7 +5493,20 @@ ${message}
       const userId = req.user.id;
       const limit = parseInt(req.query.limit as string, 10) || 20;
       const notifications = await storage.getNotifications(userId, limit);
-      res.json(notifications);
+      const entitySets = await getAllowedEntitySetsForUser(req.user.id, req.user.role);
+      const filtered =
+        entitySets.allCarriers && entitySets.allBrokers
+          ? notifications
+          : notifications.filter((n: any) => {
+              if ((n.entityType === "client" || n.entityType === "carrier") && typeof n.entityId === "number" && !entitySets.allCarriers) {
+                return entitySets.allowedCarrierIds?.has(n.entityId) ?? false;
+              }
+              if (n.entityType === "broker" && typeof n.entityId === "number" && !entitySets.allBrokers) {
+                return entitySets.allowedBrokerIds?.has(n.entityId) ?? false;
+              }
+              return true;
+            });
+      res.json(filtered);
     } catch (error) {
       console.error("Error fetching notifications:", error);
       res.status(500).json({ message: "Failed to fetch notifications" });
@@ -6421,6 +6437,9 @@ Trucking Pros Financial Team
   app.post("/api/follow-ups", requireAuth, async (req: any, res) => {
     try {
       const data = insertFollowUpSchema.parse(req.body);
+      if (data.clientId && !(await isCarrierAllowedForUser(req.user.id, req.user.role, data.clientId))) {
+        return res.status(403).json({ message: "Carrier is outside your assigned carrier categories" });
+      }
       const followUp = await storage.createFollowUp(data);
 
       await storage.createActivity({
@@ -6441,6 +6460,11 @@ Trucking Pros Financial Team
   app.patch("/api/follow-ups/:id", requireAuth, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      const existingFuRes = await db.execute<{ client_id: number | null }>(sql`SELECT client_id FROM follow_ups WHERE id = ${id} LIMIT 1`);
+      const existingFuClientId = existingFuRes.rows[0]?.client_id;
+      if (existingFuClientId && !(await isCarrierAllowedForUser(req.user.id, req.user.role, existingFuClientId))) {
+        return res.status(403).json({ message: "Carrier is outside your assigned carrier categories" });
+      }
       const followUp = await storage.updateFollowUp(id, req.body);
 
       await storage.createActivity({
@@ -6461,6 +6485,11 @@ Trucking Pros Financial Team
   app.delete("/api/follow-ups/:id", requireAuth, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id, 10);
+      const existingFuRes = await db.execute<{ client_id: number | null }>(sql`SELECT client_id FROM follow_ups WHERE id = ${id} LIMIT 1`);
+      const existingFuClientId = existingFuRes.rows[0]?.client_id;
+      if (existingFuClientId && !(await isCarrierAllowedForUser(req.user.id, req.user.role, existingFuClientId))) {
+        return res.status(403).json({ message: "Carrier is outside your assigned carrier categories" });
+      }
       await storage.deleteFollowUp(id);
 
       await storage.createActivity({
@@ -7269,6 +7298,9 @@ Trucking Pros Financial Team
         .from(brokers).where(eq(brokers.id, id)).limit(1);
       if (!broker) return res.status(404).json({ message: "Broker not found" });
       if (!canAccessAssignedRecord(req, broker.assignedProcessor)) return res.status(403).json({ message: "You can only access brokers assigned to you" });
+      if (!(await isBrokerAllowedForUser(req.user.id, req.user.role, id))) {
+        return res.status(403).json({ message: "Broker is outside your assigned broker categories" });
+      }
       res.json(await readBrokerFinancial(id, broker.creditGrade));
     } catch (error) {
       console.error("Error reading broker financial summary:", error);
@@ -9562,12 +9594,37 @@ Trucking Pros Financial Team
     };
   };
 
-  app.get("/api/reports/carrier-ar", requireAuth, async (req, res) => {
-    try { res.json(await buildArReport("carrier", req.query)); }
+  const scopeArReportForUser = async (
+    mode: "carrier" | "broker",
+    report: Awaited<ReturnType<typeof buildArReport>>,
+    user: { id: string; role?: string },
+  ) => {
+    const entitySets = await getAllowedEntitySetsForUser(user.id, user.role);
+    if (mode === "carrier" && entitySets.allCarriers) return report;
+    if (mode === "broker" && entitySets.allBrokers) return report;
+    const allowedSet = mode === "carrier" ? entitySets.allowedCarrierIds : entitySets.allowedBrokerIds;
+    const filteredResults = report.results.filter((row: any) => {
+      const entityId = mode === "carrier" ? row.carrierId : row.brokerId;
+      return typeof entityId === "number" && (allowedSet?.has(entityId) ?? false);
+    });
+    const totals = filteredResults.reduce(
+      (acc: any, r: any) => ({
+        totalOutstanding: acc.totalOutstanding + (Number(r.totalOutstanding) || 0),
+        reserveHeld: acc.reserveHeld + (Number(r.reserveHeld) || 0),
+        totalCollected: acc.totalCollected + (Number(r.totalCollected) || 0),
+        chargebackExposure: acc.chargebackExposure + (Number(r.chargebackExposure) || 0),
+      }),
+      { totalOutstanding: 0, reserveHeld: 0, totalCollected: 0, chargebackExposure: 0 },
+    );
+    return { ...report, totals, results: filteredResults };
+  };
+
+  app.get("/api/reports/carrier-ar", requireAuth, async (req: any, res) => {
+    try { res.json(await scopeArReportForUser("carrier", await buildArReport("carrier", req.query), req.user)); }
     catch (error: any) { res.status(400).json({ message: error.message || "Failed to generate carrier AR report" }); }
   });
-  app.get("/api/reports/broker-ar", requireAuth, async (req, res) => {
-    try { res.json(await buildArReport("broker", req.query)); }
+  app.get("/api/reports/broker-ar", requireAuth, async (req: any, res) => {
+    try { res.json(await scopeArReportForUser("broker", await buildArReport("broker", req.query), req.user)); }
     catch (error: any) { res.status(400).json({ message: error.message || "Failed to generate broker AR report" }); }
   });
 
@@ -9753,9 +9810,9 @@ Trucking Pros Financial Team
       doc.end();
     } catch (error: any) { res.status(400).json({ message: error.message || "Failed to generate carrier/broker PDF" }); }
   });
-  app.get("/api/reports/carrier-ar/pdf", requireAuth, async (req, res) => {
+  app.get("/api/reports/carrier-ar/pdf", requireAuth, async (req: any, res) => {
     try {
-      const report = await buildArReport("carrier", req.query);
+      const report = await scopeArReportForUser("carrier", await buildArReport("carrier", req.query), req.user);
       const doc = new PDFDocument({ size: "LETTER", margin: 36, info: { Title: "Carrier AR Report", Author: "Trucking Pros Financial" } });
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader("Content-Disposition", "attachment; filename=carrier-ar-report.pdf");

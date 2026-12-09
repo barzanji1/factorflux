@@ -9,6 +9,7 @@ import type {
 import type { InvoicePreflightAlert } from "./invoicePreflight";
 import { dashboardPreflights } from "./dashboardPreflight";
 import { invoiceWork, unacknowledgedCodes } from "./agentDashboardWork";
+import { getAllowedEntitySetsForUser, getOperationalResponsibilitiesForAgent } from "./operationalRules";
 
 export const DASHBOARD_LIMIT = 20;
 type Store = typeof db;
@@ -28,9 +29,51 @@ type QueueSource = {
   ackCodes: string[]; notices: { severity: string; code: string; message?: string }[];
 };
 
+const WORK_ROUTING_ACCESS_POINTS = new Set([
+  "invoices",
+  "collections",
+  "ar_reviews",
+  "carrier_follow_ups",
+  "broker_follow_ups",
+  "portal_submissions",
+  "funding",
+]);
+
+function buildCategoryScopeSql(
+  entitySets: { allCarriers: boolean; allowedCarrierIds: Set<number> | null; allBrokers: boolean; allowedBrokerIds: Set<number> | null },
+  clientCol = "i.client_id",
+  brokerCol: string | null = "i.broker_id",
+) {
+  const parts = [];
+  if (!entitySets.allCarriers) {
+    const ids = Array.from(entitySets.allowedCarrierIds ?? []);
+    if (ids.length === 0) return sql`false`;
+    parts.push(sql`${sql.raw(clientCol)} = ANY(ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::int[])`);
+  }
+  if (brokerCol && !entitySets.allBrokers) {
+    const ids = Array.from(entitySets.allowedBrokerIds ?? []);
+    if (ids.length === 0) return sql`false`;
+    parts.push(sql`(${sql.raw(brokerCol)} IS NULL OR ${sql.raw(brokerCol)} = ANY(ARRAY[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::int[]))`);
+  }
+  return parts.length > 0 ? sql.join(parts, sql` AND `) : sql`true`;
+}
+
 export async function readDashboardQueue(viewer: DashboardViewer, store: Store = db, now = new Date()): Promise<DashboardQueue> {
   const manager = viewer.role !== "employee";
-  const scope = manager ? sql`true` : sql`coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id}`;
+  const [entitySets, responsibilities] = await Promise.all([
+    getAllowedEntitySetsForUser(viewer.id, viewer.role),
+    manager ? Promise.resolve([]) : getOperationalResponsibilitiesForAgent(viewer.id, viewer.role),
+  ]);
+  const hasWorkRoutingRule = responsibilities.some((r) =>
+    r.accessPointKeys.some((k) => WORK_ROUTING_ACCESS_POINTS.has(k)),
+  );
+  const categoryFilter = buildCategoryScopeSql(entitySets, "i.client_id", "i.broker_id");
+  const ownerFilter = manager
+    ? sql`true`
+    : hasWorkRoutingRule
+      ? sql`(coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id} OR coalesce(i.assigned_to,c.assigned_processor) IS NULL)`
+      : sql`coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id}`;
+  const scope = sql`(${ownerFilter}) AND (${categoryFilter})`;
   const [staff, data] = await Promise.all([
     dashboardQuery("queue", "staff", store.select({ id: users.id, first: users.firstName, last: users.lastName }).from(users)
       .where(manager ? and(eq(users.status, "active"), eq(users.isTestAccount, false)) : eq(users.id, viewer.id))
@@ -129,6 +172,26 @@ export async function readDashboardQueue(viewer: DashboardViewer, store: Store =
 }
 
 export async function readDashboardFollowUps(viewer: DashboardViewer, store: Store = db, now = new Date()): Promise<DashboardFollowUps> {
+  const manager = viewer.role !== "employee";
+  const [entitySets, responsibilities] = await Promise.all([
+    getAllowedEntitySetsForUser(viewer.id, viewer.role),
+    manager ? Promise.resolve([]) : getOperationalResponsibilitiesForAgent(viewer.id, viewer.role),
+  ]);
+  const routesCarrierFollowUps = responsibilities.some((r) =>
+    r.accessPointKeys.some((k) => k === "carrier_follow_ups" || k === "collections"),
+  );
+  const routesBrokerFollowUps = responsibilities.some((r) =>
+    r.accessPointKeys.some((k) => k === "broker_follow_ups" || k === "collections" || k === "ar_reviews"),
+  );
+  const carrierCatFilter = buildCategoryScopeSql(entitySets, "c.id", null);
+  const invoiceCatFilter = buildCategoryScopeSql(entitySets, "i.client_id", "i.broker_id");
+  const followUpOwner = routesCarrierFollowUps
+    ? sql`(c.assigned_processor=${viewer.id} OR c.assigned_processor IS NULL)`
+    : sql`c.assigned_processor=${viewer.id}`;
+  const brokerFollowUpOwner = routesBrokerFollowUps
+    ? sql`(coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id} OR coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor) IS NULL)`
+    : sql`coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id}`;
+
   const result = await dashboardQuery("followups", "bounded-followups-and-count", store.execute<{
     items: DashboardFollowUps["followUps"]; total: number;
   }>(sql`
@@ -137,15 +200,16 @@ export async function readDashboardFollowUps(viewer: DashboardViewer, store: Sto
         CASE WHEN t.confirmation_invoice_id IS NOT NULL THEN '/invoices/'||t.confirmation_invoice_id ELSE '/tasks?taskId='||t.id END AS href
       FROM tasks t LEFT JOIN clients c ON c.id=t.client_id WHERE t.assigned_to=${viewer.id} AND t.status<>'completed'
         AND (t.type IN ('followup','call') OR t.confirmation_invoice_id IS NOT NULL)
+        AND (t.client_id IS NULL OR (${carrierCatFilter}))
       UNION ALL
       SELECT 'follow_up:'||f.id,'follow_up',f.title,c.name,f.status,f.priority,f.due_date,'/follow-up?followupId='||f.id
-      FROM follow_ups f JOIN clients c ON c.id=f.client_id WHERE c.assigned_processor=${viewer.id} AND f.status<>'completed'
+      FROM follow_ups f JOIN clients c ON c.id=f.client_id WHERE (${followUpOwner}) AND (${carrierCatFilter}) AND f.status<>'completed'
       UNION ALL
       SELECT 'broker_follow_up:'||f.id,'broker_follow_up',f.subject,c.name,f.status,'medium',
         coalesce((SELECT min(r.scheduled_send_at) FROM broker_follow_up_reminders r
           WHERE r.follow_up_id=f.id AND r.status IN ('scheduled','sending')),f.created_at),'/invoices/'||i.id
       FROM broker_follow_ups f JOIN invoices i ON i.id=f.invoice_id JOIN clients c ON c.id=i.client_id
-      WHERE f.status<>'acknowledged' AND coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id}
+      WHERE f.status<>'acknowledged' AND (${brokerFollowUpOwner}) AND (${invoiceCatFilter})
     )
     SELECT (SELECT count(*)::int FROM open_followups) AS total,
       coalesce((SELECT jsonb_agg(to_jsonb(t) ORDER BY "dueDate" ASC NULLS LAST,id)
