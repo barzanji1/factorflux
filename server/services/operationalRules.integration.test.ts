@@ -121,20 +121,22 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     );
     createdRuleIds.push(rule.id);
 
-    // Grants "reports" (grantsAccess: true) but NOT "followups" (collections had grantsAccess: false — responsibility only!)
+    // Grants granular "ar_reviews" (grantsAccess: true) — NEVER broad "reports" or responsibility-only "followups"
     const during = await getOperationalRuleGrantedPermissions(agentId, "employee");
-    assert.equal(during.includes("reports"), true, "Active AR Reviews rule must grant reports permission");
+    assert.equal(during.includes("ar_reviews"), true, "Active AR Reviews rule must grant granular ar_reviews permission");
+    assert.equal(during.includes("reports"), false, "Active AR Reviews rule must NOT grant broad financial reports permission");
     assert.equal(during.includes("followups"), false, "Responsibility-only collections entry must NOT grant followups permission");
 
     const effective = await getEffectiveOperationalAccessForUser(agentId);
-    assert.equal(effective.effectivePermissions.includes("reports"), true);
+    assert.equal(effective.effectivePermissions.includes("ar_reviews"), true);
+    assert.equal(effective.effectivePermissions.includes("reports"), false);
     assert.equal(effective.effectivePermissions.includes("followups"), false);
     assert.equal(effective.accessPoints.some(ap => ap.accessPointKey === "collections" && !ap.grantsAccess), true);
 
     // Deactivation immediately revokes rule-granted permission
     await updateOperationalRule(rule.id, { active: false }, adminActor);
     const afterDeactivate = await getOperationalRuleGrantedPermissions(agentId, "employee");
-    assert.equal(afterDeactivate.includes("reports"), false, "Deactivating rule must immediately revoke reports access");
+    assert.equal(afterDeactivate.includes("ar_reviews"), false, "Deactivating rule must immediately revoke ar_reviews access");
 
     // Re-activate for subsequent overlap test
     await updateOperationalRule(rule.id, { active: true }, adminActor);
@@ -331,9 +333,11 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     const permsB = await getOperationalRuleGrantedPermissions(agentBId, "employee");
 
     assert.ok(permsA.includes("followups"), "Agent A must receive followups permission");
-    assert.equal(permsA.includes("reports"), false, "Agent A must NOT receive reports (AR Reviews) permission");
+    assert.equal(permsA.includes("ar_reviews"), false, "Agent A must NOT receive ar_reviews permission");
+    assert.equal(permsA.includes("reports"), false, "Agent A must NOT receive broad reports permission");
 
-    assert.ok(permsB.includes("reports"), "Agent B must receive reports (AR Reviews) permission");
+    assert.ok(permsB.includes("ar_reviews"), "Agent B must receive granular ar_reviews permission");
+    assert.equal(permsB.includes("reports"), false, "AR Reviews must NOT unintentionally grant unrelated financial reports");
     assert.equal(permsB.includes("followups"), false, "Agent B must NOT receive followups permission");
 
     // Revoke Agent A's rule (deactivate) and verify immediate server-side revocation without restart
@@ -343,11 +347,11 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
 
     // Agent B remains unaffected
     const permsBStillActive = await getOperationalRuleGrantedPermissions(agentBId, "employee");
-    assert.ok(permsBStillActive.includes("reports"), "Agent B retains reports permission after Agent A revocation");
+    assert.ok(permsBStillActive.includes("ar_reviews"), "Agent B retains ar_reviews permission after Agent A revocation");
 
     await deleteOperationalRule(ruleB.id, adminId);
     const permsBAfterDelete = await getOperationalRuleGrantedPermissions(agentBId, "employee");
-    assert.equal(permsBAfterDelete.includes("reports"), false, "Deleted rule must immediately remove reports access");
+    assert.equal(permsBAfterDelete.includes("ar_reviews"), false, "Deleted rule must immediately remove ar_reviews access");
     await deleteOperationalRule(ruleA.id, adminId);
     await db.delete(users).where(inArray(users.id, [agentAId, agentBId]));
   });

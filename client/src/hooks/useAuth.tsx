@@ -118,7 +118,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasPermission = useCallback((key: string): boolean => {
     if (user?.role === "admin") return true;
-    return permissions.includes(key);
+    if (permissions.includes(key)) return true;
+    if (key === "ar_reviews" && permissions.includes("reports")) return true;
+    return false;
   }, [user?.role, permissions]);
 
   const checkAuth = useCallback(async () => {

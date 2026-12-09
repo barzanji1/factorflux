@@ -268,6 +268,11 @@ function Router() {
           <Activities />
         </ProtectedRoute>
       </Route>
+      <Route path="/aging-report">
+        <ProtectedRoute>
+          <Reports />
+        </ProtectedRoute>
+      </Route>
       <Route path="/reports">
         <ProtectedRoute>
           <Reports />

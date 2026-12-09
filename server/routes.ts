@@ -187,7 +187,7 @@ import {
 } from "@shared/schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveStaffPermissions } from "./services/staff-permissions";
-import { getAgentCategoryScope, getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
+import { getAllowedEntitySetsForUser, getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
 import { jobQueue } from "./services/jobQueue";
 import { classifyDocumentAI, reviewDocumentType } from "./services/aiClassifier";
@@ -982,6 +982,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     ["/api/drivers", "trucks"],
     ["/api/payroll", "payroll"],
     ["/api/contractor-payroll", "all_authenticated"],
+    ["/api/reports/carrier-ar", "ar_reviews"],
+    ["/api/reports/broker-ar", "ar_reviews"],
+    ["/api/reports/carrier-broker-aging", "ar_reviews"],
+    ["/api/reports/carrier-broker-invoices", "ar_reviews"],
+    ["/api/reports/carrier-broker-pdf", "ar_reviews"],
+    ["/api/reports/short-pay", "ar_reviews"],
+    ["/api/reports/aging-pdf", "ar_reviews"],
+    ["/api/reports/aging", "ar_reviews"],
+    ["/api/reports/daily-ar", "ar_reviews"],
+    ["/api/reports/confirmation-aging", "ar_reviews"],
     ["/api/reports", "reports"],
     ["/api/follow-ups", "followups"],
     ["/api/followups", "followups"],
@@ -2527,6 +2537,14 @@ ${message}
       if (_req.user.role === "employee" || _req.query.processor === "me") {
         conditions.push(eq(clients.assignedProcessor, _req.user.id));
       }
+      const entitySets = await getAllowedEntitySetsForUser(_req.user.id, _req.user.role);
+      if (!entitySets.allCarriers) {
+        const ids = Array.from(entitySets.allowedCarrierIds ?? []);
+        if (ids.length === 0) {
+          return all ? res.json([]) : res.json({ data: [], total: 0, page: 1, totalPages: 0 });
+        }
+        conditions.push(inArray(clients.id, ids));
+      }
       const where = conditions.length ? and(...conditions) : undefined;
       if (all) {
         const rows = await db.select().from(clients).where(where).orderBy(clients.name);
@@ -2549,7 +2567,11 @@ ${message}
       const { q } = req.query;
       if (!q || typeof q !== "string") return res.status(400).json({ message: "Search query is required" });
       const results = await storage.searchClients(q);
-      const visibleResults = results.filter(client => canAccessAssignedRecord(req, client.assignedProcessor));
+      const entitySets = await getAllowedEntitySetsForUser(req.user.id, req.user.role);
+      const visibleResults = results.filter(client =>
+        canAccessAssignedRecord(req, client.assignedProcessor)
+        && (entitySets.allCarriers || Boolean(entitySets.allowedCarrierIds?.has(client.id)))
+      );
       const enriched = await enrichAssignments(visibleResults);
       res.json(enriched.map(client => sanitizeClientResponse(client, req.user.role)));
     } catch (error) {
@@ -2720,6 +2742,9 @@ ${message}
       }
       if (!canAccessAssignedRecord(req, existingClient.assignedProcessor)) {
         return res.status(403).json({ message: "You can only edit carriers assigned to you" });
+      }
+      if (!(await isCarrierAllowedForUser(req.user.id, req.user.role, id))) {
+        return res.status(403).json({ message: "Carrier is outside your assigned carrier categories" });
       }
       if (Object.prototype.hasOwnProperty.call(req.body, "assignedProcessor")) {
         return res.status(403).json({ message: "Use the assignment endpoint to change the assigned processor" });
@@ -4804,12 +4829,20 @@ ${message}
         )).limit(5),
       ]);
 
+      const entitySets = await getAllowedEntitySetsForUser(req.user.id, req.user.role);
+      const visibleCarrierResults = entitySets.allCarriers
+        ? carrierResults
+        : carrierResults.filter(item => entitySets.allowedCarrierIds?.has(item.id));
+      const visibleBrokerResults = entitySets.allBrokers
+        ? brokerResults
+        : brokerResults.filter(item => entitySets.allowedBrokerIds?.has(item.id));
+
       res.json({
         groups: [
           {
             type: "carriers",
             label: "Carriers",
-            results: carrierResults.map(item => ({
+            results: visibleCarrierResults.map(item => ({
               id: item.id,
               title: item.name,
               subtitle: [item.mcNumber && `MC ${item.mcNumber}`, item.dotNumber && `DOT ${item.dotNumber}`, item.contactPerson].filter(Boolean).join(" · "),
@@ -4819,7 +4852,7 @@ ${message}
           {
             type: "brokers",
             label: "Brokers",
-            results: brokerResults.map(item => ({
+            results: visibleBrokerResults.map(item => ({
               id: item.id,
               title: item.name,
               subtitle: [item.mcNumber && `MC ${item.mcNumber}`, item.contactPerson].filter(Boolean).join(" · "),
@@ -6344,14 +6377,21 @@ Trucking Pros Financial Team
   // Follow-ups
   app.get("/api/follow-ups", requireAuth, async (req: any, res) => {
     try {
+      const entitySets = await getAllowedEntitySetsForUser(req.user.id, req.user.role);
       if (req.query.page) {
         const result = await followUpPage(req.query);
-        res.setHeader("X-Total-Count", result.total);
+        const rows = entitySets.allCarriers
+          ? result.rows
+          : result.rows.filter((r: any) => !r.clientId || entitySets.allowedCarrierIds?.has(r.clientId));
+        res.setHeader("X-Total-Count", entitySets.allCarriers ? result.total : rows.length);
         res.setHeader("X-Page-Size", result.limit);
-        return res.json(result.rows);
+        return res.json(rows);
       }
       const followUps = await storage.getAllFollowUps();
-      res.json(followUps);
+      const visibleFollowUps = entitySets.allCarriers
+        ? followUps
+        : followUps.filter((f: any) => !f.clientId || entitySets.allowedCarrierIds?.has(f.clientId));
+      res.json(visibleFollowUps);
     } catch (error) {
       console.error("Error fetching follow-ups:", error);
       res.status(500).json({ message: "Failed to fetch follow-ups" });
@@ -6360,18 +6400,13 @@ Trucking Pros Financial Team
 
   app.get("/api/follow-up-clients", requireAuth, async (req: any, res) => {
     try {
-      const clients = await storage.getClients();
-      const scope = await getAgentCategoryScope(req.user.id, req.user.role);
-      const visibleClients = scope.allCarriers
-        ? clients
-        : (await Promise.all(
-            clients.map(async (c) => ({
-              client: c,
-              allowed: await isCarrierAllowedForUser(req.user.id, req.user.role, c.id),
-            })),
-          ))
-            .filter((entry) => entry.allowed)
-            .map((entry) => entry.client);
+      const [clientsList, entitySets] = await Promise.all([
+        storage.getClients(),
+        getAllowedEntitySetsForUser(req.user.id, req.user.role),
+      ]);
+      const visibleClients = entitySets.allCarriers
+        ? clientsList
+        : clientsList.filter((c) => entitySets.allowedCarrierIds?.has(c.id));
       res.json(visibleClients.map((client) => ({
         id: client.id,
         name: client.name,
@@ -7091,6 +7126,14 @@ Trucking Pros Financial Team
       if (req.user.role === "employee" || req.query.processor === "me") {
         conditions.push(eq(brokers.assignedProcessor, req.user.id));
       }
+      const entitySets = await getAllowedEntitySetsForUser(req.user.id, req.user.role);
+      if (!entitySets.allBrokers) {
+        const ids = Array.from(entitySets.allowedBrokerIds ?? []);
+        if (ids.length === 0) {
+          return req.query.all === "true" ? res.json([]) : res.json({ data: [], total: 0, page: 1, totalPages: 0 });
+        }
+        conditions.push(inArray(brokers.id, ids));
+      }
       const where = conditions.length ? and(...conditions) : undefined;
       const creditSort = req.query.creditSort === "asc" || req.query.creditSort === "desc"
         ? req.query.creditSort
@@ -7289,6 +7332,9 @@ Trucking Pros Financial Team
       if (!existingBroker) return res.status(404).json({ message: "Broker not found" });
       if (!canAccessAssignedRecord(req, existingBroker.assignedProcessor)) {
         return res.status(403).json({ message: "You can only edit brokers assigned to you" });
+      }
+      if (!(await isBrokerAllowedForUser(req.user.id, req.user.role, id))) {
+        return res.status(403).json({ message: "Broker is outside your assigned broker categories" });
       }
       if (Object.prototype.hasOwnProperty.call(req.body, "assignedProcessor")) {
         return res.status(403).json({ message: "Use the assignment endpoint to change the assigned processor" });

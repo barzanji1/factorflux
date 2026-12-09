@@ -30,6 +30,7 @@ const PERMISSION_PRESENTATION: Record<string, PermissionPresentation> = {
   calendar: { label: "Calendar", group: "Workspace" },
   bulk_sms: { label: "Bulk SMS", group: "Workspace" },
   followups: { label: "Followups", group: "Recovery" },
+  ar_reviews: { label: "AR Reviews", group: "Recovery" },
   reports: { label: "Reports", group: "Recovery" },
   payroll: { label: "Payroll", group: "Admin" },
   expenses: { label: "Expenses", group: "Admin" },

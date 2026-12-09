@@ -14,7 +14,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading, permissions, permissionsLoaded, permissionsReadyForRoute, permissionsError, refreshPermissions, user } = useAuth();
+  const { isAuthenticated, isLoading, permissionsLoaded, permissionsReadyForRoute, permissionsError, refreshPermissions, hasPermission, user } = useAuth();
   const [location] = useLocation();
 
 
@@ -62,7 +62,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   const requiredPermission = pathToPermission(location);
-  if (requiredPermission && user?.role !== "admin" && !permissions.includes(requiredPermission)) {
+  if (requiredPermission && user?.role !== "admin" && !hasPermission(requiredPermission)) {
     return <AccessDenied className="ff-institutional-root" />;
   }
 

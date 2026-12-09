@@ -3,6 +3,7 @@ import type { DashboardViewer, DashboardSection } from "../../shared/agent-dashb
 import { readDashboardQueue, readDashboardFollowUps, readDashboardActivity, readDashboardAlerts, DASHBOARD_LIMIT } from "./agentDashboardQueries";
 import { readDashboardFinancial } from "./dashboardFinancial";
 import { readDashboardActivityPage } from "./dashboardActivity";
+import { getOperationalResponsibilitiesForAgent } from "./operationalRules";
 export type { DashboardViewer } from "../../shared/agent-dashboard";
 export { invoiceWork, unacknowledgedCodes, fmcsaAuthorityHealth } from "./agentDashboardWork";
 export const dashboardReaders = {
@@ -15,6 +16,7 @@ export async function readAgentDashboard(viewer: DashboardViewer, store = db, no
   const results = await Promise.allSettled([
     readDashboardQueue(viewer, store, now), readDashboardFollowUps(viewer, store, now),
     readDashboardActivity(viewer, store, now), readDashboardAlerts(viewer, store, now),
+    getOperationalResponsibilitiesForAgent(viewer.id, viewer.role),
   ] as const);
   const meta = { viewer, generatedAt: now.toISOString() };
   const sectionErrors: Partial<Record<DashboardSection, string>> = {};
@@ -27,6 +29,7 @@ export async function readAgentDashboard(viewer: DashboardViewer, store = db, no
     ...(results[1].status === "fulfilled" ? results[1].value : { followUps: [], totalCount: 0, limit: DASHBOARD_LIMIT }),
     ...(results[2].status === "fulfilled" ? results[2].value : { activity: [] }),
     ...(results[3].status === "fulfilled" ? results[3].value : { alerts: [], alertCounts: { email_bounced: 0, ocr_failed: 0 } }),
+    operationalResponsibilities: results[4].status === "fulfilled" ? results[4].value : [],
     sectionErrors,
   };
 }

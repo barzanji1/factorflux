@@ -3417,7 +3417,7 @@ export const ALL_PERMISSIONS = [
   "factoring","payments","lockbox","fuel_advance","bank_transfers",
   "dispatchers","trucks","release_letters",
   "brokers","cb_reviews","mc_check","held","logs","calendar","bulk_sms",
-  "followups","reports",
+  "followups","ar_reviews","reports",
   "payroll","expenses","vault","help","settings","rules","workflow_builder","admin",
   "earl","chat","tickets","client_email",
 ] as const;

@@ -967,3 +967,129 @@ export async function isBrokerAllowedForUser(userId: string, role: string | unde
   const allowedSet = new Set(scope.allowedBrokerCategoryIds);
   return assignments.some(a => allowedSet.has(a.categoryId));
 }
+
+export interface AllowedEntitySets {
+  allCarriers: boolean;
+  allowedCarrierIds: Set<number> | null;
+  allBrokers: boolean;
+  allowedBrokerIds: Set<number> | null;
+}
+
+/**
+ * Resolves the exact allowed carrier IDs and broker IDs for list, search, export,
+ * and work-queue endpoints in O(1) per record without N+1 queries.
+ */
+export async function getAllowedEntitySetsForUser(
+  userId: string,
+  role: string | undefined,
+): Promise<AllowedEntitySets> {
+  const scope = await getAgentCategoryScope(userId, role);
+
+  let allowedCarrierIds: Set<number> | null = null;
+  if (!scope.allCarriers) {
+    allowedCarrierIds = new Set<number>();
+    if (scope.allowedCarrierCategoryIds.length > 0) {
+      const [explicitRows, cargoCats] = await Promise.all([
+        db.select({ clientId: carrierCategoryAssignments.clientId })
+          .from(carrierCategoryAssignments)
+          .where(inArray(carrierCategoryAssignments.categoryId, scope.allowedCarrierCategoryIds)),
+        db.select({ cargoType: carrierCategories.cargoType })
+          .from(carrierCategories)
+          .where(inArray(carrierCategories.id, scope.allowedCarrierCategoryIds)),
+      ]);
+      for (const r of explicitRows) allowedCarrierIds.add(r.clientId);
+      const cargoTypes = cargoCats.map(c => c.cargoType).filter((ct): ct is string => Boolean(ct));
+      if (cargoTypes.length > 0) {
+        const matchedByCargo = await db
+          .select({ id: clients.id })
+          .from(clients)
+          .where(inArray(clients.cargoType, cargoTypes as any));
+        for (const r of matchedByCargo) allowedCarrierIds.add(r.id);
+      }
+    }
+  }
+
+  let allowedBrokerIds: Set<number> | null = null;
+  if (!scope.allBrokers) {
+    allowedBrokerIds = new Set<number>();
+    if (scope.allowedBrokerCategoryIds.length > 0) {
+      const explicitBrokers = await db
+        .select({ brokerId: brokerCategoryAssignments.brokerId })
+        .from(brokerCategoryAssignments)
+        .where(inArray(brokerCategoryAssignments.categoryId, scope.allowedBrokerCategoryIds));
+      for (const r of explicitBrokers) allowedBrokerIds.add(r.brokerId);
+    }
+  }
+
+  return {
+    allCarriers: scope.allCarriers,
+    allowedCarrierIds,
+    allBrokers: scope.allBrokers,
+    allowedBrokerIds,
+  };
+}
+
+export interface AgentWorkQueueResponsibility {
+  ruleId: number;
+  ruleName: string;
+  responsibilityType: string;
+  accessPointKeys: string[];
+  allCarriers: boolean;
+  carrierCategoryIds: number[];
+  allBrokers: boolean;
+  brokerCategoryIds: number[];
+}
+
+/**
+ * Connects operational responsibility assignments to work queues and dashboards
+ * so work routing reflects an agent's active rules, roles, and category scope.
+ */
+export async function getOperationalResponsibilitiesForAgent(
+  userId: string,
+  _role: string | undefined,
+): Promise<AgentWorkQueueResponsibility[]> {
+  if (!userId) return [];
+  try {
+    await ensureOperationalRulesTables();
+    const res = await pool.query<{
+      id: number;
+      name: string;
+      responsibility_type: string;
+      all_carrier_categories: boolean;
+      carrier_category_ids: number[] | null;
+      all_broker_categories: boolean;
+      broker_category_ids: number[] | null;
+      access_point_keys: string[] | null;
+    }>(
+      `
+      SELECT r.id, r.name, r.responsibility_type,
+             r.all_carrier_categories, r.carrier_category_ids,
+             r.all_broker_categories, r.broker_category_ids,
+             COALESCE(array_agg(DISTINCT ap.access_point_key) FILTER (WHERE ap.access_point_key IS NOT NULL), '{}') AS access_point_keys
+      FROM operational_rules r
+      LEFT JOIN operational_rule_agents ra ON ra.rule_id = r.id
+      LEFT JOIN operational_rule_agent_categories rac ON rac.rule_id = r.id
+      LEFT JOIN agent_category_assignments aca ON aca.category_id = rac.category_id
+      LEFT JOIN operational_rule_access_points ap ON ap.rule_id = r.id
+      WHERE r.active = true
+        AND (ra.user_id = $1 OR aca.user_id = $1)
+      GROUP BY r.id
+      ORDER BY r.priority ASC, r.id ASC
+      `,
+      [userId],
+    );
+    return res.rows.map((r) => ({
+      ruleId: r.id,
+      ruleName: r.name,
+      responsibilityType: r.responsibility_type,
+      accessPointKeys: r.access_point_keys ?? [],
+      allCarriers: Boolean(r.all_carrier_categories),
+      carrierCategoryIds: r.carrier_category_ids ?? [],
+      allBrokers: r.all_broker_categories !== false,
+      brokerCategoryIds: r.broker_category_ids ?? [],
+    }));
+  } catch (err: any) {
+    if (err?.code === "42P01") return [];
+    throw err;
+  }
+}

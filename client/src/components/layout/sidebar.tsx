@@ -141,6 +141,7 @@ const navSections: NavSection[] = [
     title: "Recovery",
     items: [
       { name: "Followups", href: "/follow-up", icon: RotateCcw, permission: "followups" },
+      { name: "AR Reviews", href: "/aging-report", icon: BarChart3, permission: "ar_reviews" },
       { name: "Reports",   href: "/reports",     icon: BarChart3, permission: "reports"   },
     ],
   },

@@ -25,6 +25,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, string> = {
   "/collections": "followups",
   "/follow-up": "followups",
   "/followups": "followups",
+  "/aging-report": "ar_reviews",
   "/reports": "reports",
   "/admin": "admin",
   "/payroll": "",

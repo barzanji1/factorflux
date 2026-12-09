@@ -82,6 +82,14 @@ async function authenticateUser(req: Request, res: Response, next: NextFunction,
   }
 }
 
+function satisfiesPermission(permissions: readonly string[], required: string): boolean {
+  if (permissions.includes(required)) return true;
+  // Full financial "reports" holders also satisfy granular "ar_reviews",
+  // while "ar_reviews" alone NEVER unlocks unrelated financial "reports".
+  if (required === "ar_reviews" && permissions.includes("reports")) return true;
+  return false;
+}
+
 export function requirePermission(permission: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     await authenticateCurrentUser(req, res, async () => {
@@ -103,7 +111,7 @@ export function requirePermission(permission: string) {
           permissions = Array.from(new Set([...resolvedBase, ...ruleGrants]));
           cache.set(user.id, permissions);
         }
-        if (!permissions.includes(permission)) {
+        if (!satisfiesPermission(permissions, permission)) {
           await auditAuthorizationDenial(req, user, permission);
           return res.status(403).json({ message: DENIED_MESSAGE });
         }

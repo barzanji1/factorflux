@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { ALL_PERMISSIONS, ROLE_DEFAULT_PERMISSIONS } from "@shared/schema";
 import { getPermissionCatalog, getRolePresetPermissions } from "./adminPermissions";
 
-test("admin catalog exposes all 36 registry keys exactly once", () => {
+test("admin catalog exposes all 37 registry keys exactly once", () => {
   const keys = getPermissionCatalog().flatMap(group => group.items.map(item => item.key));
-  assert.equal(ALL_PERMISSIONS.length, 36);
+  assert.equal(ALL_PERMISSIONS.length, 37);
   assert.deepEqual(keys, [...ALL_PERMISSIONS]);
   assert.equal(new Set(keys).size, keys.length);
-  for (const key of ["calendar", "bulk_sms", "expenses", "chat", "tickets", "client_email"]) assert.ok(keys.includes(key));
+  for (const key of ["calendar", "bulk_sms", "expenses", "chat", "tickets", "client_email", "ar_reviews"]) assert.ok(keys.includes(key));
 });
 
 test("admin preset grants the entire registry including email, other presets preserve shared security defaults", () => {
