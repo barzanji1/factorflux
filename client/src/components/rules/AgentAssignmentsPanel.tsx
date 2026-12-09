@@ -273,21 +273,14 @@ export function AgentAssignmentsPanel({
                     Effective Module Permissions ({previewAgent.effectivePermissions.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {previewAgent.effectivePermissions.map(perm => {
-                      const fromRule = previewAgent.ruleGrantedPermissions.includes(perm) && !previewAgent.basePermissions.includes(perm);
-                      return (
-                        <span
-                          key={perm}
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                            fromRule
-                              ? "border-[var(--ff-user-accent,#54D3D2)]/60 bg-[var(--ff-user-accent,#54D3D2)]/15 text-white"
-                              : "border-slate-700 bg-slate-900/60 text-slate-300"
-                          }`}
-                        >
-                          {perm}{fromRule ? " (via rule)" : ""}
-                        </span>
-                      );
-                    })}
+                    {previewAgent.effectivePermissions.map(perm => (
+                      <span
+                        key={perm}
+                        className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-0.5 text-[11px] font-medium text-slate-300"
+                      >
+                        {perm}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
@@ -311,9 +304,6 @@ export function AgentAssignmentsPanel({
                                 {l}
                               </span>
                             ))}
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
-                              {ap.grantsAccess ? "Grants Access" : "Responsibility Only"}
-                            </span>
                             {ap.managementApprovalRequired && (
                               <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-200">
                                 Management Approval Required

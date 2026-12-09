@@ -1304,9 +1304,6 @@ export default function DocumentRules() {
                                       <span className="ml-1 text-[10px] text-[var(--ff-user-accent,#54D3D2)]">
                                         {ap.authorizationLevels.join("/")}
                                       </span>
-                                      {!ap.grantsAccess && (
-                                        <span className="ml-1 text-[10px] text-amber-300">(resp-only)</span>
-                                      )}
                                     </span>
                                   ))}
                                 </div>

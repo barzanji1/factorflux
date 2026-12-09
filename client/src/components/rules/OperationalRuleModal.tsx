@@ -30,7 +30,6 @@ const LEVEL_LABELS: Record<AuthorizationLevel, string> = {
 
 interface SelectedAccessPoint {
   authorizationLevels: AuthorizationLevel[];
-  grantsAccess: boolean;
 }
 
 export interface AddStaffAgentInput {
@@ -121,7 +120,6 @@ export function OperationalRuleModal({
       for (const ap of initial.accessPoints) {
         map[ap.accessPointKey] = {
           authorizationLevels: ap.authorizationLevels,
-          grantsAccess: ap.grantsAccess,
         };
       }
       setSelectedAccess(map);
@@ -210,7 +208,6 @@ export function OperationalRuleModal({
       } else {
         next[def.key] = {
           authorizationLevels: ["view"],
-          grantsAccess: true,
         };
       }
       return next;
@@ -219,7 +216,7 @@ export function OperationalRuleModal({
 
   const toggleAccessLevel = (def: OperationalAccessPointDefinition, level: AuthorizationLevel) => {
     setSelectedAccess(prev => {
-      const cur = prev[def.key] ?? { authorizationLevels: [], grantsAccess: true };
+      const cur = prev[def.key] ?? { authorizationLevels: [] };
       const exists = cur.authorizationLevels.includes(level);
       const nextLevels = exists
         ? cur.authorizationLevels.filter(l => l !== level)
@@ -231,18 +228,7 @@ export function OperationalRuleModal({
       }
       return {
         ...prev,
-        [def.key]: { ...cur, authorizationLevels: nextLevels },
-      };
-    });
-  };
-
-  const toggleGrantsAccess = (key: string) => {
-    setSelectedAccess(prev => {
-      const cur = prev[key];
-      if (!cur) return prev;
-      return {
-        ...prev,
-        [key]: { ...cur, grantsAccess: !cur.grantsAccess },
+        [def.key]: { authorizationLevels: nextLevels },
       };
     });
   };
@@ -286,7 +272,6 @@ export function OperationalRuleModal({
       accessPoints: selectedAccessKeys.map(key => ({
         accessPointKey: key,
         authorizationLevels: selectedAccess[key].authorizationLevels,
-        grantsAccess: selectedAccess[key].grantsAccess,
       })),
       portfolioScope: derivedScope,
       allCarrierCategories,
@@ -742,22 +727,11 @@ export function OperationalRuleModal({
                                   );
                                 })}
                               </div>
-                              <div className="flex items-center justify-between gap-2 text-[11px]">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleGrantsAccess(def.key)}
-                                  className={`rounded border px-2 py-0.5 font-medium ${
-                                    sel.grantsAccess
-                                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                                      : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                                  }`}
-                                >
-                                  {sel.grantsAccess ? "Grants Access + Responsibility" : "Responsibility Only (No New Access)"}
-                                </button>
-                                {def.minRoleForApprove && (
-                                  <span className="text-[10px] text-amber-300">Approve: {def.minRoleForApprove}+</span>
-                                )}
-                              </div>
+                              {def.minRoleForApprove && (
+                                <div className="text-[10px] text-amber-300">
+                                  Approve: {def.minRoleForApprove}+
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>
