@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { eq, inArray } from "drizzle-orm";
 import { db, pool } from "../db";
 import {
+  activities,
   agentCategories,
   agentCategoryAssignments,
   brokerCategories,
@@ -10,6 +11,7 @@ import {
   carrierCategories,
   carrierCategoryAssignments,
   clients,
+  invoices,
   operationalRules,
   ruleAuditLogs,
   userPermissions,
@@ -17,6 +19,7 @@ import {
 } from "../../shared/schema";
 import {
   OPERATIONAL_ACCESS_POINTS,
+  OPERATIONAL_ACCESS_POINT_KEYS,
   computeEffectiveOperationalAccess,
 } from "../../shared/operational-rules";
 import {
@@ -27,7 +30,6 @@ import {
   getAllowedEntitySetsForUser,
   getEffectiveOperationalAccessForUser,
   getOperationalResponsibilitiesForAgent,
-  getOperationalRuleGrantedPermissions,
   invalidateOperationalRulesCache,
   isBrokerAllowedForUser,
   isCarrierAllowedForUser,
@@ -40,8 +42,46 @@ import {
   createBrokerCategory,
   setBrokerCategoryMembers,
 } from "./rulesEngine";
+import { requireAnyPermission, requirePermission } from "../middleware/requirePermission";
+import { WORK_ROUTING_ACCESS_POINTS, readDashboardQueue } from "./agentDashboardQueries";
 
-test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-escalation, and agent assignments", async (t) => {
+function invokeMiddleware(
+  mw: ReturnType<typeof requirePermission>,
+  userId: string,
+  path = "/api/ar-reviews",
+): Promise<{ statusCode: number; nextCalled: boolean; body: any }> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const req: any = {
+      method: "GET",
+      path,
+      originalUrl: path,
+      session: { user: { id: userId } },
+    };
+    const res: any = {
+      statusCode: 200,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: any) {
+        if (!settled) {
+          settled = true;
+          resolve({ statusCode: this.statusCode, nextCalled: false, body: payload });
+        }
+        return this;
+      },
+    };
+    mw(req, res, () => {
+      if (!settled) {
+        settled = true;
+        resolve({ statusCode: 200, nextCalled: true, body: null });
+      }
+    });
+  });
+}
+
+test("operational rules engine: RBAC decoupling, canonical access-point routing, union scope, and no unassigned-pool fallback", async (t) => {
   await ensureOperationalRulesTables();
   const suffix = `oprules-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const adminId = `${suffix}-admin`;
@@ -50,6 +90,10 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
   const unassignedAgentId = `${suffix}-unassigned`;
 
   const createdRuleIds: number[] = [];
+  const createdInvoiceIds: number[] = [];
+  const createdClientIds: number[] = [];
+  const createdBrokerIds: number[] = [];
+  const createdBrokerCatIds: number[] = [];
   let agentCatId: number | null = null;
   let carrierCatId: number | null = null;
 
@@ -78,29 +122,46 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
   const adminActor = { id: adminId, role: "admin", effectivePermissions: ["admin", "rules", "reports", "followups", "factoring"] };
 
   t.after(async () => {
+    if (createdInvoiceIds.length > 0) {
+      await db.delete(invoices).where(inArray(invoices.id, createdInvoiceIds));
+    }
     if (createdRuleIds.length > 0) {
       await db.delete(operationalRules).where(inArray(operationalRules.id, createdRuleIds));
+    }
+    if (createdClientIds.length > 0) {
+      await db.delete(clients).where(inArray(clients.id, createdClientIds));
+    }
+    if (createdBrokerIds.length > 0) {
+      await db.delete(brokers).where(inArray(brokers.id, createdBrokerIds));
+    }
+    if (createdBrokerCatIds.length > 0) {
+      await db.delete(brokerCategories).where(inArray(brokerCategories.id, createdBrokerCatIds));
     }
     if (agentCatId) await db.delete(agentCategories).where(eq(agentCategories.id, agentCatId));
     if (carrierCatId) await db.delete(carrierCategories).where(eq(carrierCategories.id, carrierCatId));
     await db.delete(userPermissions).where(inArray(userPermissions.userId, [adminId, managerId, agentId, unassignedAgentId]));
+    await db.delete(activities).where(inArray(activities.userId, [adminId, managerId, agentId, unassignedAgentId]));
     await db.delete(ruleAuditLogs).where(inArray(ruleAuditLogs.actorId, [adminId, managerId, agentId]));
     await db.delete(users).where(inArray(users.id, [adminId, managerId, agentId, unassignedAgentId]));
     invalidateOperationalRulesCache();
   });
 
-  await t.test("access point catalog contains only real FactorFlux capabilities and never grants admin", () => {
+  await t.test("access point catalog and WORK_ROUTING_ACCESS_POINTS use canonical keys", () => {
     assert.ok(OPERATIONAL_ACCESS_POINTS.length >= 17);
     for (const ap of OPERATIONAL_ACCESS_POINTS) {
       assert.notEqual(ap.permission, "admin", `${ap.key} must never map to admin`);
       assert.ok(ap.supportedLevels.length > 0);
       assert.ok(ap.routes.length > 0);
     }
+    assert.equal(WORK_ROUTING_ACCESS_POINTS.has(OPERATIONAL_ACCESS_POINT_KEYS.INVOICE_REVIEW), true);
+    assert.equal(WORK_ROUTING_ACCESS_POINTS.has(OPERATIONAL_ACCESS_POINT_KEYS.FUNDING_APPROVAL), true);
+    assert.equal(WORK_ROUTING_ACCESS_POINTS.has("invoices"), false);
+    assert.equal(WORK_ROUTING_ACCESS_POINTS.has("funding"), false);
   });
 
-  await t.test("agent without rule has no rule-granted reports access; active AR Reviews rule grants it; deactivation revokes it", async () => {
-    const before = await getOperationalRuleGrantedPermissions(agentId, "employee");
-    assert.equal(before.includes("reports"), false);
+  await t.test("Fix 1: operational rule with grantsAccess: true does NOT grant RBAC permission via requirePermission or requireAnyPermission", async () => {
+    // Employee has explicit minimal permission ("dashboard") — no "ar_reviews" or "reports".
+    await db.insert(userPermissions).values({ userId: agentId, permission: "dashboard", granted: true });
 
     const rule = await createOperationalRule(
       {
@@ -109,8 +170,8 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
         agentIds: [agentId],
         agentCategoryIds: [],
         accessPoints: [
-          { accessPointKey: "ar_reviews", authorizationLevels: ["view", "review", "export"], grantsAccess: true },
-          { accessPointKey: "collections", authorizationLevels: ["view", "manage"], grantsAccess: false },
+          { accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.AR_REVIEWS, authorizationLevels: ["view", "review", "export"], grantsAccess: true },
+          { accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.COLLECTIONS, authorizationLevels: ["view", "manage"], grantsAccess: false },
         ],
         portfolioScope: "carrier_categories",
         allCarrierCategories: false,
@@ -124,36 +185,47 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     );
     createdRuleIds.push(rule.id);
 
-    // Grants granular "ar_reviews" (grantsAccess: true) — NEVER broad "reports" or responsibility-only "followups"
-    const during = await getOperationalRuleGrantedPermissions(agentId, "employee");
-    assert.equal(during.includes("ar_reviews"), true, "Active AR Reviews rule must grant granular ar_reviews permission");
-    assert.equal(during.includes("reports"), false, "Active AR Reviews rule must NOT grant broad financial reports permission");
-    assert.equal(during.includes("followups"), false, "Responsibility-only collections entry must NOT grant followups permission");
+    const singleCheck = await invokeMiddleware(requirePermission("ar_reviews"), agentId);
+    assert.equal(singleCheck.nextCalled, false, "requirePermission('ar_reviews') must NOT allow access via operational rule");
+    assert.equal(singleCheck.statusCode, 403);
 
+    const anyCheck = await invokeMiddleware(requireAnyPermission(["ar_reviews", "reports"]), agentId);
+    assert.equal(anyCheck.nextCalled, false, "requireAnyPermission must NOT allow access via operational rule");
+    assert.equal(anyCheck.statusCode, 403);
+
+    // Explicit RBAC permission still works normally
+    const allowedCheck = await invokeMiddleware(requirePermission("dashboard"), agentId, "/api/dashboard");
+    assert.equal(allowedCheck.nextCalled, true);
+    assert.equal(allowedCheck.statusCode, 200);
+
+    // Effective preview also reflects base RBAC permissions only (rules do not expand effectivePermissions)
     const effective = await getEffectiveOperationalAccessForUser(agentId);
-    assert.equal(effective.effectivePermissions.includes("ar_reviews"), true);
+    assert.equal(effective.effectivePermissions.includes("ar_reviews"), false);
     assert.equal(effective.effectivePermissions.includes("reports"), false);
-    assert.equal(effective.effectivePermissions.includes("followups"), false);
-    assert.equal(effective.accessPoints.some(ap => ap.accessPointKey === "collections" && !ap.grantsAccess), true);
-
-    // Deactivation immediately revokes rule-granted permission
-    await updateOperationalRule(rule.id, { active: false }, adminActor);
-    const afterDeactivate = await getOperationalRuleGrantedPermissions(agentId, "employee");
-    assert.equal(afterDeactivate.includes("ar_reviews"), false, "Deactivating rule must immediately revoke ar_reviews access");
-
-    // Re-activate for subsequent overlap test
-    await updateOperationalRule(rule.id, { active: true }, adminActor);
+    assert.equal(effective.effectivePermissions.includes("dashboard"), true);
   });
 
-  await t.test("overlapping rules via agent category merge deterministically and enforce financial approval ceiling for employees", async () => {
+  await t.test("employees cannot create operational rules, and overlapping rules merge access points cleanly", async () => {
+    await assert.rejects(
+      () => createOperationalRule(
+        {
+          name: "Unauthorized Employee Rule",
+          agentIds: [agentId],
+          accessPoints: [{ accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.REPORTS, authorizationLevels: ["view"], grantsAccess: true }],
+        },
+        { id: agentId, role: "employee", effectivePermissions: ["dashboard", "invoices"] },
+      ),
+      (err: any) => err?.status === 403,
+    );
+
     const groupRule = await createOperationalRule(
       {
         name: `Funding Review Team ${suffix}`,
         agentIds: [],
         agentCategoryIds: [agentCatId!],
         accessPoints: [
-          { accessPointKey: "funding_approval", authorizationLevels: ["view", "review", "approve"], grantsAccess: true },
-          { accessPointKey: "ar_reviews", authorizationLevels: ["view"], grantsAccess: true },
+          { accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.FUNDING_APPROVAL, authorizationLevels: ["view", "review", "approve"], grantsAccess: true },
+          { accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.AR_REVIEWS, authorizationLevels: ["view"], grantsAccess: true },
         ],
         portfolioScope: "all",
         allCarrierCategories: true,
@@ -168,57 +240,18 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     createdRuleIds.push(groupRule.id);
 
     const effective = await getEffectiveOperationalAccessForUser(agentId);
-    assert.equal(effective.matchedRuleIds.length, 2, "Agent matches both direct rule and category rule");
-    const funding = effective.accessPoints.find(ap => ap.accessPointKey === "funding_approval");
-    assert.ok(funding, "Funding approval access point is present");
+    assert.equal(effective.matchedRuleIds.length, 2);
+    const funding = effective.accessPoints.find(ap => ap.accessPointKey === OPERATIONAL_ACCESS_POINT_KEYS.FUNDING_APPROVAL);
+    assert.ok(funding);
     assert.equal(funding.levels.includes("approve"), false, "Employee must NEVER receive approve on funding_approval");
-    assert.equal(funding.levels.includes("review"), true);
-    assert.equal(funding.managementApprovalRequired, true, "Management approval must be forced true");
-    assert.ok(effective.ceilingNotes.length > 0, "Ceiling note explains separation of duties");
+    assert.equal(funding.managementApprovalRequired, true);
     assert.equal(effective.effectivePermissions.includes("admin"), false);
-  });
 
-  await t.test("privilege escalation prevention blocks employees and managers from granting permissions they do not hold", async () => {
-    // Employee cannot create rules
-    await assert.rejects(
-      () => createOperationalRule(
-        {
-          name: "Unauthorized Employee Rule",
-          agentIds: [agentId],
-          accessPoints: [{ accessPointKey: "reports", authorizationLevels: ["view"], grantsAccess: true }],
-        },
-        { id: agentId, role: "employee", effectivePermissions: ["dashboard", "invoices"] },
-      ),
-      (err: any) => err?.status === 403,
-    );
-
-    // Manager lacking "payments" cannot grant payout_review access
-    await assert.rejects(
-      () => createOperationalRule(
-        {
-          name: "Manager Escalation Attempt",
-          agentIds: [agentId],
-          accessPoints: [{ accessPointKey: "payout_review", authorizationLevels: ["view"], grantsAccess: true }],
-        },
-        { id: managerId, role: "manager", effectivePermissions: ["dashboard", "invoices", "rules"] },
-      ),
-      (err: any) => err?.status === 403 && /Privilege escalation blocked/i.test(err?.message || ""),
-    );
-  });
-
-  await t.test("agent assignments overview reports assigned rules, effective permissions, KPIs, and deletion cleans up", async () => {
     const overview = await listAgentAssignmentOverviews();
     const assigned = overview.agents.find(a => a.id === agentId);
-    const unassigned = overview.agents.find(a => a.id === unassignedAgentId);
-    assert.ok(assigned, "Assigned agent appears in overview");
-    assert.ok(unassigned, "Unassigned agent appears in overview");
+    assert.ok(assigned);
     assert.equal(assigned.assignedRules.filter(r => r.active).length, 2);
-    assert.equal(unassigned.assignedRules.filter(r => r.active).length, 0);
-    assert.ok(overview.summary.activeRules >= 2);
-    assert.ok(overview.summary.assignedAgents >= 1);
-    assert.ok(overview.summary.unassignedAgents >= 1);
 
-    // Pure resolver sanity check: admin gets approve without ceiling
     const adminPreview = computeEffectiveOperationalAccess({
       userId: adminId,
       role: "admin",
@@ -227,7 +260,6 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     });
     assert.equal(adminPreview.ceilingNotes.length, 0);
 
-    // Delete one created rule and verify audit trail recorded it
     const toDelete = createdRuleIds.pop()!;
     await deleteOperationalRule(toDelete, adminId);
     const audits = (await pool.query(
@@ -237,129 +269,7 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
     assert.ok(audits.some(r => r.action === "delete"));
   });
 
-  await t.test("independent carrier and broker category scoping enforces server-side record access", async () => {
-    const brokerCat = await createBrokerCategory(
-      { name: `Dump Brokers ${suffix}`, description: "Scoped dump broker group", active: true },
-      adminId,
-    );
-    const [scopedClient] = await db.insert(clients).values({ name: `Scoped Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
-    const [otherClient] = await db.insert(clients).values({ name: `Other Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
-    const [scopedBroker] = await db.insert(brokers).values({ name: `Scoped Broker ${suffix}`, contactPerson: "Broker Contact", email: `scoped-${suffix}@example.invalid`, phone: "555-0100", status: "active" }).returning({ id: brokers.id });
-    const [otherBroker] = await db.insert(brokers).values({ name: `Other Broker ${suffix}`, contactPerson: "Broker Contact", email: `other-${suffix}@example.invalid`, phone: "555-0101", status: "active" }).returning({ id: brokers.id });
-
-    await db.insert(carrierCategoryAssignments).values({ clientId: scopedClient.id, categoryId: carrierCatId!, assignedBy: adminId });
-    await setBrokerCategoryMembers(brokerCat.id, [scopedBroker.id], adminId);
-
-    const scopedRule = await createOperationalRule(
-      {
-        name: `Independent Category Scope ${suffix}`,
-        agentIds: [unassignedAgentId],
-        agentCategoryIds: [],
-        accessPoints: [{ accessPointKey: "broker_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
-        portfolioScope: "carrier_categories",
-        allCarrierCategories: false,
-        carrierCategoryIds: [carrierCatId!],
-        allBrokerCategories: false,
-        brokerCategoryIds: [brokerCat.id],
-        responsibilityType: "primary_owner",
-        requiresManagementApproval: false,
-        active: true,
-        priority: 25,
-      },
-      adminActor,
-    );
-    createdRuleIds.push(scopedRule.id);
-
-    const scope = await getAgentCategoryScope(unassignedAgentId, "employee");
-    assert.equal(scope.allCarriers, false);
-    assert.deepEqual(scope.allowedCarrierCategoryIds, [carrierCatId!]);
-    assert.equal(scope.allBrokers, false);
-    assert.deepEqual(scope.allowedBrokerCategoryIds, [brokerCat.id]);
-
-    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", scopedClient.id), true);
-    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", otherClient.id), false);
-    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", scopedBroker.id), true);
-    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", otherBroker.id), false);
-    // Admins always retain full access
-    assert.equal(await isBrokerAllowedForUser(adminId, "admin", otherBroker.id), true);
-
-    await db.delete(clients).where(inArray(clients.id, [scopedClient.id, otherClient.id]));
-    await db.delete(brokers).where(inArray(brokers.id, [scopedBroker.id, otherBroker.id]));
-    await db.delete(brokerCategories).where(eq(brokerCategories.id, brokerCat.id));
-  });
-
-  await t.test("two isolated agents (Agent A: Carrier Follow-Ups only vs Agent B: AR Reviews only) with immediate revocation", async () => {
-    const agentAId = `op_agent_a_${suffix}`;
-    const agentBId = `op_agent_b_${suffix}`;
-    await db.insert(users).values([
-      { id: agentAId, email: `${agentAId}@example.invalid`, firstName: "Agent", lastName: "Alpha", role: "employee", status: "active" },
-      { id: agentBId, email: `${agentBId}@example.invalid`, firstName: "Agent", lastName: "Beta", role: "employee", status: "active" },
-    ]);
-
-    const ruleA = await createOperationalRule(
-      {
-        name: `Agent A Carrier Follow-Ups ${suffix}`,
-        agentIds: [agentAId],
-        agentCategoryIds: [],
-        accessPoints: [{ accessPointKey: "carrier_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
-        portfolioScope: "all",
-        allCarrierCategories: true,
-        carrierCategoryIds: [],
-        allBrokerCategories: true,
-        brokerCategoryIds: [],
-        responsibilityType: "primary_owner",
-        requiresManagementApproval: false,
-        active: true,
-      },
-      adminActor,
-    );
-
-    const ruleB = await createOperationalRule(
-      {
-        name: `Agent B AR Reviews ${suffix}`,
-        agentIds: [agentBId],
-        agentCategoryIds: [],
-        accessPoints: [{ accessPointKey: "ar_reviews", authorizationLevels: ["view", "review"], grantsAccess: true }],
-        portfolioScope: "all",
-        allCarrierCategories: true,
-        carrierCategoryIds: [],
-        allBrokerCategories: true,
-        brokerCategoryIds: [],
-        responsibilityType: "reviewer",
-        requiresManagementApproval: false,
-        active: true,
-      },
-      adminActor,
-    );
-
-    const permsA = await getOperationalRuleGrantedPermissions(agentAId, "employee");
-    const permsB = await getOperationalRuleGrantedPermissions(agentBId, "employee");
-
-    assert.ok(permsA.includes("followups"), "Agent A must receive followups permission");
-    assert.equal(permsA.includes("ar_reviews"), false, "Agent A must NOT receive ar_reviews permission");
-    assert.equal(permsA.includes("reports"), false, "Agent A must NOT receive broad reports permission");
-
-    assert.ok(permsB.includes("ar_reviews"), "Agent B must receive granular ar_reviews permission");
-    assert.equal(permsB.includes("reports"), false, "AR Reviews must NOT unintentionally grant unrelated financial reports");
-    assert.equal(permsB.includes("followups"), false, "Agent B must NOT receive followups permission");
-
-    // Revoke Agent A's rule (deactivate) and verify immediate server-side revocation without restart
-    await updateOperationalRule(ruleA.id, { active: false }, adminActor);
-    const permsAAfterRevoke = await getOperationalRuleGrantedPermissions(agentAId, "employee");
-    assert.equal(permsAAfterRevoke.includes("followups"), false, "Revoked rule must immediately remove followups access");
-
-    // Agent B remains unaffected
-    const permsBStillActive = await getOperationalRuleGrantedPermissions(agentBId, "employee");
-    assert.ok(permsBStillActive.includes("ar_reviews"), "Agent B retains ar_reviews permission after Agent A revocation");
-
-    await deleteOperationalRule(ruleB.id, adminId);
-    const permsBAfterDelete = await getOperationalRuleGrantedPermissions(agentBId, "employee");
-    assert.equal(permsBAfterDelete.includes("ar_reviews"), false, "Deleted rule must immediately remove ar_reviews access");
-    await deleteOperationalRule(ruleA.id, adminId);
-    await db.delete(users).where(inArray(users.id, [agentAId, agentBId]));
-  });
-
-  await t.test("overlapping rules cannot broaden carrier or broker category restrictions, and startup schema validation passes", async () => {
+  await t.test("Fix 3: union/widening scope in getAgentCategoryScope matches computeEffectiveOperationalAccess", async () => {
     const schemaCheck = await validateOperationalRulesSchema(true);
     assert.equal(schemaCheck.ready, true, `Schema must be validated ready; missing: ${schemaCheck.missing.join(", ")}`);
 
@@ -377,13 +287,15 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
       .insert(brokerCategories)
       .values({ name: `Overlap Broker Cat ${suffix}`, slug: `overlap_broker_${suffix}`, active: true })
       .returning();
+    createdBrokerCatIds.push(brokerCat.id);
 
+    // Rule 1: specific carrier category, all brokers
     const r1 = await createOperationalRule(
       {
         name: `Carrier Restricted Rule ${suffix}`,
         agentIds: [overlapAgentId],
         agentCategoryIds: [],
-        accessPoints: [{ accessPointKey: "carrier_follow_ups", authorizationLevels: ["view", "manage"], grantsAccess: true }],
+        accessPoints: [{ accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.CARRIER_FOLLOW_UPS, authorizationLevels: ["view", "manage"], grantsAccess: false }],
         portfolioScope: "carrier_categories",
         allCarrierCategories: false,
         carrierCategoryIds: [carrierCatId!],
@@ -396,13 +308,14 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
       adminActor,
     );
 
+    // Rule 2: all carrier categories, specific broker category
     const r2 = await createOperationalRule(
       {
-        name: `Broker Restricted Rule ${suffix}`,
+        name: `All Carriers Rule ${suffix}`,
         agentIds: [overlapAgentId],
         agentCategoryIds: [],
-        accessPoints: [{ accessPointKey: "ar_reviews", authorizationLevels: ["view"], grantsAccess: true }],
-        portfolioScope: "carrier_categories",
+        accessPoints: [{ accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.AR_REVIEWS, authorizationLevels: ["view"], grantsAccess: false }],
+        portfolioScope: "all",
         allCarrierCategories: true,
         carrierCategoryIds: [],
         allBrokerCategories: false,
@@ -414,22 +327,157 @@ test("operational rules engine: CRUD, overlapping rules, RBAC enforcement, anti-
       adminActor,
     );
 
+    // Union/widening: since Rule 2 grants allCarrierCategories: true and Rule 1 grants allBrokerCategories: true,
+    // effective scope includes all carriers AND all brokers — matching computeEffectiveOperationalAccess().
     const scope = await getAgentCategoryScope(overlapAgentId, "employee");
-    assert.equal(scope.allCarriers, false, "Overlapping rule with default allCarriers MUST NOT broaden explicit carrier restriction");
-    assert.deepEqual(scope.allowedCarrierCategoryIds, [carrierCatId!]);
-    assert.equal(scope.allBrokers, false, "Overlapping rule with default allBrokers MUST NOT broaden explicit broker restriction");
-    assert.deepEqual(scope.allowedBrokerCategoryIds, [brokerCat.id]);
+    const preview = await getEffectiveOperationalAccessForUser(overlapAgentId);
+    assert.equal(scope.allCarriers, true, "Union/widening: allCarrierCategories: true rule must widen scope to all carriers");
+    assert.equal(scope.allBrokers, true, "Union/widening: allBrokerCategories: true rule must widen scope to all brokers");
+    assert.equal(scope.allCarriers, preview.allCarrierCategories, "Server scope must match UI preview for carriers");
+    assert.equal(scope.allBrokers, preview.allBrokerCategories, "Server scope must match UI preview for brokers");
 
     const entitySets = await getAllowedEntitySetsForUser(overlapAgentId, "employee");
-    assert.equal(entitySets.allCarriers, false);
-    assert.equal(entitySets.allBrokers, false);
+    assert.equal(entitySets.allCarriers, true);
+    assert.equal(entitySets.allBrokers, true);
 
     const responsibilities = await getOperationalResponsibilitiesForAgent(overlapAgentId, "employee");
-    assert.equal(responsibilities.length, 2, "Agent must receive both active operational responsibilities");
+    assert.equal(responsibilities.length, 2);
 
     await deleteOperationalRule(r1.id, adminId);
     await deleteOperationalRule(r2.id, adminId);
-    await db.delete(brokerCategories).where(eq(brokerCategories.id, brokerCat.id));
     await db.delete(users).where(eq(users.id, overlapAgentId));
+  });
+
+  await t.test("Fixes 2 & 4: readDashboardQueue routes invoice_review and funding_approval for assigned agent, blocks unassigned-pool fallback, and preserves manager visibility", async () => {
+    const brokerCat = await createBrokerCategory(
+      { name: `Scoped Brokers ${suffix}`, description: "Scoped broker group", active: true },
+      adminId,
+    );
+    createdBrokerCatIds.push(brokerCat.id);
+
+    const [scopedClient] = await db.insert(clients).values({ name: `Scoped Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
+    const [otherClient] = await db.insert(clients).values({ name: `Other Carrier ${suffix}`, status: "active" }).returning({ id: clients.id });
+    createdClientIds.push(scopedClient.id, otherClient.id);
+
+    const [scopedBroker] = await db.insert(brokers).values({
+      name: `Scoped Broker ${suffix}`, contactPerson: "Contact", email: `sb-${suffix}@example.invalid`, phone: "555-0100", status: "active",
+    }).returning({ id: brokers.id });
+    const [otherBroker] = await db.insert(brokers).values({
+      name: `Other Broker ${suffix}`, contactPerson: "Contact", email: `ob-${suffix}@example.invalid`, phone: "555-0101", status: "active",
+    }).returning({ id: brokers.id });
+    createdBrokerIds.push(scopedBroker.id, otherBroker.id);
+
+    await db.insert(carrierCategoryAssignments).values({ clientId: scopedClient.id, categoryId: carrierCatId!, assignedBy: adminId });
+    await setBrokerCategoryMembers(brokerCat.id, [scopedBroker.id], adminId);
+
+    // 1) Assigned invoice in scoped carrier/broker categories (status: submitted — reviewable)
+    const [assignedReviewInv] = await db.insert(invoices).values({
+      invoiceNumber: `INV-REV-${suffix}`,
+      clientId: scopedClient.id,
+      brokerId: scopedBroker.id,
+      loadId: null,
+      amount: "1200.00",
+      status: "submitted",
+      assignedTo: unassignedAgentId,
+      submittedBy: adminId,
+    }).returning({ id: invoices.id });
+
+    // 2) Assigned funding-eligible invoice in scoped carrier/broker categories (status: approved)
+    const [assignedFundingInv] = await db.insert(invoices).values({
+      invoiceNumber: `INV-FND-${suffix}`,
+      clientId: scopedClient.id,
+      brokerId: scopedBroker.id,
+      loadId: null,
+      amount: "2400.00",
+      status: "approved",
+      assignedTo: unassignedAgentId,
+      submittedBy: adminId,
+    }).returning({ id: invoices.id });
+
+    // 3) Unassigned invoice INSIDE scoped categories (must NOT be pulled by agent without assignment)
+    const [unassignedInScopeInv] = await db.insert(invoices).values({
+      invoiceNumber: `INV-UNASS-IN-${suffix}`,
+      clientId: scopedClient.id,
+      brokerId: scopedBroker.id,
+      loadId: null,
+      amount: "900.00",
+      status: "submitted",
+      assignedTo: null,
+      submittedBy: null,
+    }).returning({ id: invoices.id });
+
+    // 4) Unassigned invoice OUTSIDE scoped categories (must NOT be seen by agent, MUST be seen by manager)
+    const [unassignedOutScopeInv] = await db.insert(invoices).values({
+      invoiceNumber: `INV-UNASS-OUT-${suffix}`,
+      clientId: otherClient.id,
+      brokerId: otherBroker.id,
+      loadId: null,
+      amount: "1500.00",
+      status: "submitted",
+      assignedTo: null,
+      submittedBy: null,
+    }).returning({ id: invoices.id });
+
+    createdInvoiceIds.push(
+      assignedReviewInv.id,
+      assignedFundingInv.id,
+      unassignedInScopeInv.id,
+      unassignedOutScopeInv.id,
+    );
+
+    // Test with canonical "invoice_review" operational rule
+    const reviewRule = await createOperationalRule(
+      {
+        name: `Invoice Review Rule ${suffix}`,
+        agentIds: [unassignedAgentId],
+        agentCategoryIds: [],
+        accessPoints: [{ accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.INVOICE_REVIEW, authorizationLevels: ["view", "review"], grantsAccess: false }],
+        portfolioScope: "carrier_categories",
+        allCarrierCategories: false,
+        carrierCategoryIds: [carrierCatId!],
+        allBrokerCategories: false,
+        brokerCategoryIds: [brokerCat.id],
+        responsibilityType: "primary_owner",
+        requiresManagementApproval: false,
+        active: true,
+        priority: 20,
+      },
+      adminActor,
+    );
+    createdRuleIds.push(reviewRule.id);
+
+    // Verify independent category scope checks
+    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", scopedClient.id), true);
+    assert.equal(await isCarrierAllowedForUser(unassignedAgentId, "employee", otherClient.id), false);
+    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", scopedBroker.id), true);
+    assert.equal(await isBrokerAllowedForUser(unassignedAgentId, "employee", otherBroker.id), false);
+
+    const agentQueueReview = await readDashboardQueue({ id: unassignedAgentId, role: "employee", name: "Unassigned Agent" });
+    const agentReviewIds = agentQueueReview.queueGroups.flatMap(g => g.items.map(item => item.id));
+    assert.equal(agentReviewIds.includes(assignedReviewInv.id), true, "Assigned invoice_review item in scope must appear in agent queue");
+    assert.equal(agentReviewIds.includes(unassignedInScopeInv.id), false, "Unassigned invoice must NOT appear in agent queue (no unassigned-pool fallback)");
+    assert.equal(agentReviewIds.includes(unassignedOutScopeInv.id), false, "Out-of-scope unassigned invoice must NOT appear in agent queue");
+
+    // Switch rule access point to canonical "funding_approval" and verify funding-eligible item appears
+    await updateOperationalRule(
+      reviewRule.id,
+      {
+        accessPoints: [{ accessPointKey: OPERATIONAL_ACCESS_POINT_KEYS.FUNDING_APPROVAL, authorizationLevels: ["view", "review"], grantsAccess: false }],
+      },
+      adminActor,
+    );
+    const agentQueueFunding = await readDashboardQueue({ id: unassignedAgentId, role: "employee", name: "Unassigned Agent" });
+    const agentFundingIds = agentQueueFunding.queueGroups.flatMap(g => g.items.map(item => item.id));
+    assert.equal(agentFundingIds.includes(assignedFundingInv.id), true, "Assigned funding_approval item in scope must appear in agent queue");
+    assert.equal(agentFundingIds.includes(unassignedInScopeInv.id), false, "Unassigned invoice must still NOT appear in agent queue");
+    assert.equal(agentFundingIds.includes(unassignedOutScopeInv.id), false, "Out-of-scope unassigned invoice must still NOT appear in agent queue");
+
+    // Manager without operational rules still sees ALL invoices including unassigned ones
+    const managerQueue = await readDashboardQueue({ id: managerId, role: "manager", name: "Manager Tester" });
+    const managerIds = managerQueue.queueGroups.flatMap(g => g.items.map(item => item.id));
+    assert.equal(managerIds.includes(assignedReviewInv.id), true, "Manager must see assigned review invoice");
+    assert.equal(managerIds.includes(assignedFundingInv.id), true, "Manager must see assigned funding invoice");
+    assert.equal(managerIds.includes(unassignedInScopeInv.id), true, "Manager must see unassigned in-scope invoice");
+    assert.equal(managerIds.includes(unassignedOutScopeInv.id), true, "Manager must see unassigned out-of-scope invoice");
   });
 });

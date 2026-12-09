@@ -187,7 +187,7 @@ import {
 } from "@shared/schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { resolveStaffPermissions } from "./services/staff-permissions";
-import { getAllowedEntitySetsForUser, getOperationalRuleGrantedPermissions, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
+import { getAllowedEntitySetsForUser, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
 import { jobQueue } from "./services/jobQueue";
 import { classifyDocumentAI, reviewDocumentType } from "./services/aiClassifier";
@@ -1165,9 +1165,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         profileImageUrl: dbUser.profileImageUrl || "",
         accentTheme: dbUser.accentTheme,
       };
-      const basePermissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
-      const ruleGrants = await getOperationalRuleGrantedPermissions(sessionUser.id, sessionUser.role);
-      const permissions = Array.from(new Set([...basePermissions, ...ruleGrants]));
+      const permissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
       (req.session as any).user = sessionUser;
       markStaffSessionOnline(req.session);
       await saveSession(req);
@@ -1200,9 +1198,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
     } catch {}
     try {
-      const basePermissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
-      const ruleGrants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
-      const permissions = Array.from(new Set([...basePermissions, ...ruleGrants]));
+      const permissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
       res.setHeader("Cache-Control", "no-store");
       return res.json({ user: sessionUser, permissions });
     } catch (error) {
@@ -2003,9 +1999,7 @@ ${message}
   app.get("/api/auth/permissions", requireAuth, async (req: any, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      const basePermissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
-      const ruleGrants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
-      const permissions = Array.from(new Set([...basePermissions, ...ruleGrants]));
+      const permissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
       res.json({ permissions });
     } catch (err) {
       console.error("Error fetching own permissions:", err);

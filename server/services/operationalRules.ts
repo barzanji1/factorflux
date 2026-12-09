@@ -115,16 +115,8 @@ export async function ensureOperationalRulesTables(): Promise<void> {
   }
 }
 
-// Short TTL cache for hot-path RBAC permission resolution so P0 pool budget stays unaffected.
-const GRANTS_CACHE_TTL_MS = 5_000;
-const ruleGrantsCache = new Map<string, { expiresAt: number; permissions: string[] }>();
-
-export function invalidateOperationalRulesCache(userId?: string): void {
-  if (userId) {
-    ruleGrantsCache.delete(userId);
-  } else {
-    ruleGrantsCache.clear();
-  }
+export function invalidateOperationalRulesCache(_userId?: string): void {
+  // Operational rules no longer cache or merge RBAC permission grants.
 }
 
 async function recordOperationalRuleAudit(
@@ -151,25 +143,18 @@ async function recordOperationalRuleAudit(
 
 function assertActorCanGrantAccessPoints(
   actorRole: string,
-  actorEffectivePermissions: readonly string[],
+  _actorEffectivePermissions: readonly string[],
   accessPoints: ReadonlyArray<{ accessPointKey: string; grantsAccess: boolean }>,
 ): void {
   if (actorRole === "admin") return;
   if (actorRole !== "manager") {
     throw httpError(403, "Only managers or administrators may manage operational rules");
   }
-  const actorPermSet = new Set(actorEffectivePermissions);
   for (const ap of accessPoints) {
     const def = OPERATIONAL_ACCESS_POINT_MAP.get(ap.accessPointKey);
     if (!def) throw httpError(400, `Unsupported operational access point: ${ap.accessPointKey}`);
     if (def.permission === "admin") {
-      throw httpError(403, "Operational rules cannot grant administrator permissions");
-    }
-    if (ap.grantsAccess && !actorPermSet.has(def.permission)) {
-      throw httpError(
-        403,
-        `Privilege escalation blocked: you cannot grant "${def.label}" (${def.permission}) without holding that permission yourself`,
-      );
+      throw httpError(403, "Operational rules cannot target administrator permissions");
     }
   }
 }
@@ -523,74 +508,6 @@ export async function deleteOperationalRule(id: number, actorId: string): Promis
   invalidateOperationalRulesCache();
 }
 
-/**
- * Fast, cached lookup of extra module PermissionKeys granted to a staff user via active Operational Rules.
- * Used by requirePermission() and resolveStaffPermissions() so operational rules enforce real server-side RBAC.
- * Fails closed (returns []) if the operational_rules tables are not yet initialized in an older DB.
- */
-export async function getOperationalRuleGrantedPermissions(userId: string, role?: string): Promise<string[]> {
-  if (!userId || role === "admin") return [];
-  const cached = ruleGrantsCache.get(userId);
-  if (cached && cached.expiresAt > Date.now()) return cached.permissions;
-
-  try {
-    await ensureOperationalRulesTables();
-    const res = await pool.query<{
-      access_point_key: string;
-      authorization_levels: string[] | null;
-      grants_access: boolean;
-    }>(
-      `
-      SELECT DISTINCT ap.access_point_key, ap.authorization_levels, ap.grants_access
-      FROM operational_rules r
-      JOIN operational_rule_access_points ap ON ap.rule_id = r.id
-      WHERE r.active = true
-        AND ap.grants_access = true
-        AND (
-          EXISTS (
-            SELECT 1 FROM operational_rule_agents ra
-            WHERE ra.rule_id = r.id AND ra.user_id = $1
-          )
-          OR EXISTS (
-            SELECT 1
-            FROM operational_rule_agent_categories rac
-            JOIN agent_categories ac ON ac.id = rac.category_id AND ac.active = true
-            JOIN agent_category_assignments aca ON aca.category_id = ac.id
-            WHERE rac.rule_id = r.id AND aca.user_id = $1
-          )
-        )
-      `,
-      [userId],
-    );
-
-    const granted = new Set<string>();
-    const isManagerOrAdmin = role === "manager" || role === "admin";
-    for (const row of res.rows) {
-      const def = OPERATIONAL_ACCESS_POINT_MAP.get(row.access_point_key);
-      if (!def || def.permission === "admin") continue;
-      const levels = Array.isArray(row.authorization_levels) ? row.authorization_levels : [];
-      const allowedLevels = levels.filter(lvl => {
-        if (!def.supportedLevels.includes(lvl as AuthorizationLevel)) return false;
-        if (lvl === "approve" && def.minRoleForApprove === "manager" && !isManagerOrAdmin) return false;
-        if (lvl === "approve" && def.minRoleForApprove === "admin") return false;
-        return true;
-      });
-      if (allowedLevels.length > 0) {
-        granted.add(def.permission);
-      }
-    }
-
-    const list = Array.from(granted);
-    ruleGrantsCache.set(userId, { expiresAt: Date.now() + GRANTS_CACHE_TTL_MS, permissions: list });
-    return list;
-  } catch (err: any) {
-    // Undefined table (42P01) in an unmigrated DB fails closed with zero extra grants.
-    if (err?.code === "42P01") return [];
-    console.warn("[operational-rules] permission grant lookup failed:", err instanceof Error ? err.message : err);
-    return [];
-  }
-}
-
 export async function getEffectiveOperationalAccessForUser(
   userId: string,
 ): Promise<EffectiveOperationalAccessResult> {
@@ -872,39 +789,37 @@ export async function getAgentCategoryScope(userId: string, role?: string): Prom
       return { allCarriers: true, allowedCarrierCategoryIds: [], allBrokers: true, allowedBrokerCategoryIds: [] };
     }
 
-    let hasCarrierRestriction = false;
-    let hasBrokerRestriction = false;
+    let anyAllCarriers = false;
+    let anyAllBrokers = false;
     const carrierCatIds = new Set<number>();
     const brokerCatIds = new Set<number>();
 
-    // Overlapping rules MUST NOT broaden an explicit category restriction:
-    // if ANY active rule restricts carrier categories (all_carrier_categories = false),
-    // another rule's unrestricted default cannot widen scope back to all carriers.
-    // Same rule applies independently to broker categories.
+    // Union/widening semantics (aligned with computeEffectiveOperationalAccess):
+    // If ANY active rule grants access to all carrier categories, effective scope includes
+    // all carriers; otherwise union the explicit carrier_category_ids across active rules.
+    // Same union/widening rule applies independently to broker categories.
     for (const row of res.rows) {
-      if (row.all_carrier_categories === false) {
-        hasCarrierRestriction = true;
-        if (Array.isArray(row.carrier_category_ids)) {
-          for (const id of row.carrier_category_ids) {
-            if (Number.isInteger(id)) carrierCatIds.add(id);
-          }
+      if (row.all_carrier_categories) {
+        anyAllCarriers = true;
+      } else if (Array.isArray(row.carrier_category_ids)) {
+        for (const id of row.carrier_category_ids) {
+          if (Number.isInteger(id)) carrierCatIds.add(id);
         }
       }
-      if (row.all_broker_categories === false) {
-        hasBrokerRestriction = true;
-        if (Array.isArray(row.broker_category_ids)) {
-          for (const id of row.broker_category_ids) {
-            if (Number.isInteger(id)) brokerCatIds.add(id);
-          }
+      if (row.all_broker_categories) {
+        anyAllBrokers = true;
+      } else if (Array.isArray(row.broker_category_ids)) {
+        for (const id of row.broker_category_ids) {
+          if (Number.isInteger(id)) brokerCatIds.add(id);
         }
       }
     }
 
     return {
-      allCarriers: !hasCarrierRestriction,
-      allowedCarrierCategoryIds: Array.from(carrierCatIds).sort((a, b) => a - b),
-      allBrokers: !hasBrokerRestriction,
-      allowedBrokerCategoryIds: Array.from(brokerCatIds).sort((a, b) => a - b),
+      allCarriers: anyAllCarriers,
+      allowedCarrierCategoryIds: anyAllCarriers ? [] : Array.from(carrierCatIds).sort((a, b) => a - b),
+      allBrokers: anyAllBrokers,
+      allowedBrokerCategoryIds: anyAllBrokers ? [] : Array.from(brokerCatIds).sort((a, b) => a - b),
     };
   } catch (err: any) {
     if (err?.code === "42P01") {

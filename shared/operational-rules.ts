@@ -219,6 +219,33 @@ export const OPERATIONAL_ACCESS_POINT_MAP = new Map<string, OperationalAccessPoi
   OPERATIONAL_ACCESS_POINTS.map(point => [point.key, point]),
 );
 
+function requireCanonicalAccessPointKey(key: string): string {
+  if (!OPERATIONAL_ACCESS_POINT_MAP.has(key)) {
+    throw new Error(`Unknown canonical operational access point key: ${key}`);
+  }
+  return key;
+}
+
+export const OPERATIONAL_ACCESS_POINT_KEYS = Object.freeze({
+  CARRIER_FOLLOW_UPS: requireCanonicalAccessPointKey("carrier_follow_ups"),
+  BROKER_FOLLOW_UPS: requireCanonicalAccessPointKey("broker_follow_ups"),
+  AR_REVIEWS: requireCanonicalAccessPointKey("ar_reviews"),
+  COLLECTIONS: requireCanonicalAccessPointKey("collections"),
+  INVOICE_REVIEW: requireCanonicalAccessPointKey("invoice_review"),
+  FUNDING_APPROVAL: requireCanonicalAccessPointKey("funding_approval"),
+  PORTAL_SUBMISSIONS: requireCanonicalAccessPointKey("portal_submissions"),
+  CHARGEBACK_REVIEW: requireCanonicalAccessPointKey("chargeback_review"),
+  FUEL_ADVANCE_REVIEW: requireCanonicalAccessPointKey("fuel_advance_review"),
+  PAYOUT_REVIEW: requireCanonicalAccessPointKey("payout_review"),
+  UCC_REVIEW: requireCanonicalAccessPointKey("ucc_review"),
+  CORPORATE_REVIEW: requireCanonicalAccessPointKey("corporate_review"),
+  CREDIT_REVIEWS: requireCanonicalAccessPointKey("credit_reviews"),
+  AUTHORITY_REVIEW: requireCanonicalAccessPointKey("authority_review"),
+  DOCUMENT_VERIFICATION: requireCanonicalAccessPointKey("document_verification"),
+  SERVICE_TICKETS: requireCanonicalAccessPointKey("service_tickets"),
+  REPORTS: requireCanonicalAccessPointKey("reports"),
+});
+
 export const operationalRuleAccessPointInputSchema = z.object({
   accessPointKey: z.string().trim().min(1).refine(
     key => OPERATIONAL_ACCESS_POINT_MAP.has(key),
@@ -447,7 +474,6 @@ export function computeEffectiveOperationalAccess(input: {
   let anyAllBrokerCats = false;
   let anyAssignedOnly = false;
   const globalCeilingNotes = new Set<string>();
-  const ruleGrantedPerms = new Set<string>();
 
   for (const rule of activeRules) {
     allResponsibilities.add(rule.responsibilityType);
@@ -509,21 +535,13 @@ export function computeEffectiveOperationalAccess(input: {
         bucket.levels.add(rawLevel);
       }
 
-      if (ap.grantsAccess && bucket.levels.size > 0) {
-        bucket.grantsAccess = true;
-        // Hard anti-escalation: operational rules can never grant "admin"
-        if (def.permission !== "admin") {
-          ruleGrantedPerms.add(def.permission);
-        }
-      }
+      // Operational rules govern work routing and responsibility only — they never grant RBAC permissions.
+      bucket.grantsAccess = false;
     }
   }
 
   const baseSet = new Set(input.basePermissions.filter(p => p !== "__none__"));
   const effectiveSet = new Set<string>(baseSet);
-  for (const perm of ruleGrantedPerms) {
-    if (perm !== "admin") effectiveSet.add(perm);
-  }
 
   const accessPoints: EffectiveAccessPointGrant[] = Array.from(byKey.values())
     .sort((a, b) => a.def.label.localeCompare(b.def.label))
@@ -553,7 +571,7 @@ export function computeEffectiveOperationalAccess(input: {
     userId: input.userId,
     role: input.role,
     basePermissions: Array.from(baseSet).sort(),
-    ruleGrantedPermissions: Array.from(ruleGrantedPerms).sort(),
+    ruleGrantedPermissions: [],
     effectivePermissions: Array.from(effectiveSet).sort(),
     accessPoints,
     responsibilities: RESPONSIBILITY_TYPES.filter(r => allResponsibilities.has(r)),

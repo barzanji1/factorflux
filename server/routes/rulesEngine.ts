@@ -7,7 +7,6 @@ import {
   createOperationalRule,
   deleteOperationalRule,
   getEffectiveOperationalAccessForUser,
-  getOperationalRuleGrantedPermissions,
   invalidateOperationalRulesCache,
   listAgentAssignmentOverviews,
   listEnrichedOperationalRules,
@@ -266,9 +265,7 @@ export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHand
   app.post("/api/rules/operational", requireAuth, async (req: any, res) => {
     if (!requireManagerOrAdmin(req, res)) return;
     try {
-      const base = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
-      const grants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
-      const effectivePermissions = Array.from(new Set([...base, ...grants]));
+      const effectivePermissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
       const created = await createOperationalRule(req.body, {
         id: req.user.id,
         role: req.user.role,
@@ -285,9 +282,7 @@ export function registerRulesEngineRoutes(app: Express, requireAuth: RequestHand
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid operational rule ID" });
     try {
-      const base = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
-      const grants = await getOperationalRuleGrantedPermissions(req.user.id, req.user.role);
-      const effectivePermissions = Array.from(new Set([...base, ...grants]));
+      const effectivePermissions = await resolveStaffPermissions(req.user, id => storage.getUserPermissions(id));
       const updated = await updateOperationalRule(id, req.body, {
         id: req.user.id,
         role: req.user.role,

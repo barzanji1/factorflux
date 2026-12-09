@@ -4,7 +4,6 @@ import { db } from "../db";
 import { storage } from "../storage";
 import { users } from "@shared/schema";
 import { ROLE_DEFAULT_PERMISSIONS } from "@shared/schema";
-import { getOperationalRuleGrantedPermissions } from "../services/operationalRules";
 
 const DENIED_MESSAGE = "You don't have permission to access this resource";
 // The API-prefix guard and route-specific guards validate the same request.
@@ -104,11 +103,9 @@ export function requirePermission(permission: string) {
         let permissions = cache.get(user.id);
         if (!permissions) {
           const base = await storage.getUserPermissions(user.id);
-          const resolvedBase = base.length
+          permissions = base.length
             ? base.filter((p) => p !== "__none__")
-            : (ROLE_DEFAULT_PERMISSIONS[user.role] ?? ROLE_DEFAULT_PERMISSIONS.employee);
-          const ruleGrants = await getOperationalRuleGrantedPermissions(user.id, user.role);
-          permissions = Array.from(new Set([...resolvedBase, ...ruleGrants]));
+            : [...(ROLE_DEFAULT_PERMISSIONS[user.role] ?? ROLE_DEFAULT_PERMISSIONS.employee)];
           cache.set(user.id, permissions);
         }
         if (!satisfiesPermission(permissions, permission)) {
@@ -138,11 +135,9 @@ export function requireAnyPermission(permissions: readonly string[]) {
         let granted = cache.get(user.id);
         if (!granted) {
           const base = await storage.getUserPermissions(user.id);
-          const resolvedBase = base.length
+          granted = base.length
             ? base.filter((p) => p !== "__none__")
-            : (ROLE_DEFAULT_PERMISSIONS[user.role] ?? ROLE_DEFAULT_PERMISSIONS.employee);
-          const ruleGrants = await getOperationalRuleGrantedPermissions(user.id, user.role);
-          granted = Array.from(new Set([...resolvedBase, ...ruleGrants]));
+            : [...(ROLE_DEFAULT_PERMISSIONS[user.role] ?? ROLE_DEFAULT_PERMISSIONS.employee)];
           cache.set(user.id, granted);
         }
         if (!permissions.some((permission) => granted!.includes(permission))) {

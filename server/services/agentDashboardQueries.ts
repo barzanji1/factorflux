@@ -10,6 +10,7 @@ import type { InvoicePreflightAlert } from "./invoicePreflight";
 import { dashboardPreflights } from "./dashboardPreflight";
 import { invoiceWork, unacknowledgedCodes } from "./agentDashboardWork";
 import { getAllowedEntitySetsForUser, getOperationalResponsibilitiesForAgent } from "./operationalRules";
+import { OPERATIONAL_ACCESS_POINT_KEYS } from "../../shared/operational-rules";
 
 export const DASHBOARD_LIMIT = 20;
 type Store = typeof db;
@@ -29,14 +30,14 @@ type QueueSource = {
   ackCodes: string[]; notices: { severity: string; code: string; message?: string }[];
 };
 
-const WORK_ROUTING_ACCESS_POINTS = new Set([
-  "invoices",
-  "collections",
-  "ar_reviews",
-  "carrier_follow_ups",
-  "broker_follow_ups",
-  "portal_submissions",
-  "funding",
+export const WORK_ROUTING_ACCESS_POINTS = new Set<string>([
+  OPERATIONAL_ACCESS_POINT_KEYS.INVOICE_REVIEW,
+  OPERATIONAL_ACCESS_POINT_KEYS.COLLECTIONS,
+  OPERATIONAL_ACCESS_POINT_KEYS.AR_REVIEWS,
+  OPERATIONAL_ACCESS_POINT_KEYS.CARRIER_FOLLOW_UPS,
+  OPERATIONAL_ACCESS_POINT_KEYS.BROKER_FOLLOW_UPS,
+  OPERATIONAL_ACCESS_POINT_KEYS.PORTAL_SUBMISSIONS,
+  OPERATIONAL_ACCESS_POINT_KEYS.FUNDING_APPROVAL,
 ]);
 
 function buildCategoryScopeSql(
@@ -68,12 +69,14 @@ export async function readDashboardQueue(viewer: DashboardViewer, store: Store =
     r.accessPointKeys.some((k) => WORK_ROUTING_ACCESS_POINTS.has(k)),
   );
   const categoryFilter = buildCategoryScopeSql(entitySets, "i.client_id", "i.broker_id");
+  // Managers/admins retain full visibility (including unassigned work).
+  // Non-manager agents see only work explicitly assigned to them — never an unassigned shared pool.
   const ownerFilter = manager
     ? sql`true`
-    : hasWorkRoutingRule
-      ? sql`(coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id} OR coalesce(i.assigned_to,c.assigned_processor) IS NULL)`
-      : sql`coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id}`;
-  const scope = sql`(${ownerFilter}) AND (${categoryFilter})`;
+    : sql`coalesce(i.assigned_to,c.assigned_processor,i.submitted_by) = ${viewer.id}`;
+  const scope = hasWorkRoutingRule || manager
+    ? sql`(${ownerFilter}) AND (${categoryFilter})`
+    : sql`(${ownerFilter}) AND (${categoryFilter})`;
   const [staff, data] = await Promise.all([
     dashboardQuery("queue", "staff", store.select({ id: users.id, first: users.firstName, last: users.lastName }).from(users)
       .where(manager ? and(eq(users.status, "active"), eq(users.isTestAccount, false)) : eq(users.id, viewer.id))
@@ -178,18 +181,25 @@ export async function readDashboardFollowUps(viewer: DashboardViewer, store: Sto
     manager ? Promise.resolve([]) : getOperationalResponsibilitiesForAgent(viewer.id, viewer.role),
   ]);
   const routesCarrierFollowUps = responsibilities.some((r) =>
-    r.accessPointKeys.some((k) => k === "carrier_follow_ups" || k === "collections"),
+    r.accessPointKeys.some((k) =>
+      k === OPERATIONAL_ACCESS_POINT_KEYS.CARRIER_FOLLOW_UPS || k === OPERATIONAL_ACCESS_POINT_KEYS.COLLECTIONS,
+    ),
   );
   const routesBrokerFollowUps = responsibilities.some((r) =>
-    r.accessPointKeys.some((k) => k === "broker_follow_ups" || k === "collections" || k === "ar_reviews"),
+    r.accessPointKeys.some((k) =>
+      k === OPERATIONAL_ACCESS_POINT_KEYS.BROKER_FOLLOW_UPS ||
+      k === OPERATIONAL_ACCESS_POINT_KEYS.COLLECTIONS ||
+      k === OPERATIONAL_ACCESS_POINT_KEYS.AR_REVIEWS,
+    ),
   );
   const carrierCatFilter = buildCategoryScopeSql(entitySets, "c.id", null);
   const invoiceCatFilter = buildCategoryScopeSql(entitySets, "i.client_id", "i.broker_id");
+  // Agents only see follow-ups explicitly assigned to them (no unassigned-pool fallback).
   const followUpOwner = routesCarrierFollowUps
-    ? sql`(c.assigned_processor=${viewer.id} OR c.assigned_processor IS NULL)`
+    ? sql`c.assigned_processor=${viewer.id}`
     : sql`c.assigned_processor=${viewer.id}`;
   const brokerFollowUpOwner = routesBrokerFollowUps
-    ? sql`(coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id} OR coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor) IS NULL)`
+    ? sql`coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id}`
     : sql`coalesce(i.assigned_followup_agent_id,i.assigned_to,c.assigned_processor,i.submitted_by)=${viewer.id}`;
 
   const result = await dashboardQuery("followups", "bounded-followups-and-count", store.execute<{
