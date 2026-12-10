@@ -66,7 +66,7 @@ import { registerDumpStatementRoutes } from "./routes/dumpStatements";
 import { agingReportFiltersSchema, groupAgingRows } from "../shared/aging-report";
 import { readCarrierFinancial } from "./services/carrierFinancial";
 import { readBrokerFinancial } from "./services/brokerFinancial";
-import { readDocumentStats, documentListMetadata, readDocumentExtractionSummary, readDocumentPageIds } from "./services/documentAnalytics";
+import { readDocumentStats, documentListMetadata, readDocumentExtractionSummary, readDocumentPageIds, hasDocumentWorkspaceColumns } from "./services/documentAnalytics";
 import { registerDocumentFolderRoutes } from "./routes/documentFolders";
 import { readFactoringAnalytics } from "./services/factoringAnalytics";
 import { brokerConfirmationService, getConfirmationAgingRows, getConfirmationInvoiceScope, fundedAgeDays } from "./services/brokerConfirmationService";
@@ -331,6 +331,27 @@ function handleUpload(field: string) {
       if (!err) return next();
       if (err.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({ message: "File too large. Maximum upload size is 135MB." });
+      }
+      return res.status(400).json({ message: err.message || "File upload rejected." });
+    });
+  };
+}
+const documentWorkspaceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowedExt = new Set([".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".tif", ".tiff", ".heic", ".heif", ".txt", ".csv", ".doc", ".docx", ".xls", ".xlsx"]);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowedExt.has(ext)) return cb(null, true);
+    cb(new Error("Unsupported file extension. Allowed: PDF, images, TXT, CSV, Word, and Excel."));
+  },
+});
+function handleDocumentWorkspaceUpload(field: string) {
+  return (req: any, res: any, next: any) => {
+    documentWorkspaceUpload.single(field)(req, res, (err: any) => {
+      if (!err) return next();
+      if (err.code === "LIMIT_FILE_SIZE") {
+        return res.status(400).json({ message: "File exceeds the 25 MB maximum upload size." });
       }
       return res.status(400).json({ message: err.message || "File upload rejected." });
     });
@@ -2124,7 +2145,7 @@ ${message}
   app.get("/api/documents", requireAuth, async (req: any, res) => {
     try {
       const { load, invoice, entityType, entityId } = req.query;
-      let documents;
+      let documents: any[];
       const serverPaged = !!req.query.page && !load && !invoice && !entityType;
 
       if (serverPaged) {
@@ -2132,8 +2153,47 @@ ${message}
         res.setHeader("X-Total-Count", result.total);
         res.setHeader("X-Page-Size", result.limit);
         res.setHeader("X-Page", result.page);
-        documents = result.ids.length ? await db.select().from(documentsTable).where(inArray(documentsTable.id, result.ids))
-          .orderBy(desc(documentsTable.createdAt), desc(documentsTable.id)) : [];
+        if (!result.ids.length) {
+          documents = [];
+        } else if (await hasDocumentWorkspaceColumns()) {
+          documents = await db.select().from(documentsTable).where(inArray(documentsTable.id, result.ids))
+            .orderBy(desc(documentsTable.createdAt), desc(documentsTable.id));
+        } else {
+          documents = await db.select({
+            id: documentsTable.id,
+            companyId: documentsTable.companyId,
+            filename: documentsTable.filename,
+            originalName: documentsTable.originalName,
+            mimeType: documentsTable.mimeType,
+            size: documentsTable.size,
+            sourceSha256: documentsTable.sourceSha256,
+            originalSize: documentsTable.originalSize,
+            compressedSize: documentsTable.compressedSize,
+            storageKey: documentsTable.storageKey,
+            s3Key: documentsTable.s3Key,
+            documentType: documentsTable.documentType,
+            candidateDocumentType: documentsTable.candidateDocumentType,
+            finalDocumentType: documentsTable.finalDocumentType,
+            classificationConfidence: documentsTable.classificationConfidence,
+            aiDocumentType: documentsTable.aiDocumentType,
+            aiClassificationConfidence: documentsTable.aiClassificationConfidence,
+            aiClassificationSignals: documentsTable.aiClassificationSignals,
+            allClassificationScores: documentsTable.allClassificationScores,
+            classificationSource: documentsTable.classificationSource,
+            aiClassifiedAt: documentsTable.aiClassifiedAt,
+            aiClassificationModel: documentsTable.aiClassificationModel,
+            loadId: documentsTable.loadId,
+            invoiceId: documentsTable.invoiceId,
+            clientId: documentsTable.clientId,
+            documentCategory: documentsTable.documentCategory,
+            uploadedBy: documentsTable.uploadedBy,
+            uploadedByBrokerPortalUserId: documentsTable.uploadedByBrokerPortalUserId,
+            sourceChannel: documentsTable.sourceChannel,
+            status: documentsTable.status,
+            createdAt: documentsTable.createdAt,
+          }).from(documentsTable).where(inArray(documentsTable.id, result.ids))
+            .orderBy(desc(documentsTable.createdAt), desc(documentsTable.id));
+        }
       } else if (entityType && entityId) {
         documents = await storage.getDocumentsByEntity(
           entityType as string,
@@ -2319,6 +2379,9 @@ ${message}
 
   app.post("/api/documents/text", requireAuth, async (req: any, res) => {
     try {
+      if (!(await hasDocumentWorkspaceColumns())) {
+        return res.status(503).json({ message: "Text document storage is not enabled yet in this database (migration 0094 pending)." });
+      }
       const schema = z.object({
         title: z.string().trim().min(1, "Document title is required").max(200, "Title must be 200 characters or fewer"),
         contentHtml: z.string().max(500_000, "Document content is too large").default(""),
@@ -2439,11 +2502,18 @@ ${message}
         name: z.string().trim().min(1, "Document name is required").max(200, "Name must be 200 characters or fewer")
           .regex(/^[^\u0000-\u001f\u007f]+$/, "Name cannot contain control characters"),
       }).parse(req.body);
-      const [updated] = await db
-        .update(documentsTable)
-        .set({ originalName: name, updatedBy: req.user.id, updatedAt: new Date() } as any)
-        .where(eq(documentsTable.id, id))
-        .returning();
+      const hasWorkspaceCols = await hasDocumentWorkspaceColumns();
+      const [updated] = hasWorkspaceCols
+        ? await db
+            .update(documentsTable)
+            .set({ originalName: name, updatedBy: req.user.id, updatedAt: new Date() } as any)
+            .where(eq(documentsTable.id, id))
+            .returning()
+        : await db
+            .update(documentsTable)
+            .set({ originalName: name } as any)
+            .where(eq(documentsTable.id, id))
+            .returning({ id: documentsTable.id, originalName: documentsTable.originalName });
       if (!updated) return res.status(404).json({ message: "Document not found" });
 
       await storage.createActivity({
@@ -2462,7 +2532,7 @@ ${message}
     }
   });
 
-  app.post("/api/documents/upload", requireAuth, handleUpload("file"), async (req: any, res) => {
+  app.post("/api/documents/upload", requireAuth, handleDocumentWorkspaceUpload("file"), async (req: any, res) => {
     try {
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
@@ -2519,7 +2589,8 @@ ${message}
       const tmpPath = path.join("/tmp", fileUuid);
       fs.writeFileSync(tmpPath, req.file.buffer);
 
-      const documentData = {
+      const hasWorkspaceCols = await hasDocumentWorkspaceColumns();
+      const documentData: any = {
         filename: fileUuid,
         originalName: processedOriginalName,
         mimeType: processedMimeType,
@@ -2527,15 +2598,13 @@ ${message}
         sourceSha256,
         ...documentSizeMetadata(req.file),
         s3Key,
-        docKind: "file",
         documentType: documentType || "other",
         loadId: loadId && loadId !== "undefined" ? parseInt(loadId, 10) : null,
         invoiceId: invoiceId && invoiceId !== "undefined" ? parseInt(invoiceId, 10) : null,
         uploadedBy: req.user.id,
-        updatedBy: req.user.id,
-        updatedAt: new Date(),
         sourceChannel: sourceChannel || "manual",
         status: "processing" as const,
+        ...(hasWorkspaceCols ? { docKind: "file", updatedBy: req.user.id, updatedAt: new Date() } : {}),
       };
 
       const document = await storage.createDocument(documentData);

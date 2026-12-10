@@ -56,12 +56,18 @@ export function TextDocumentEditor({
   const qc = useQueryClient();
   const { toast } = useToast();
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const [editorEl, setEditorEl] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState("");
   const [initialTitle, setInitialTitle] = useState("");
   const [initialHtml, setInitialHtml] = useState("");
   const [isDirty, setIsDirty] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+  const attachEditorRef = (node: HTMLDivElement | null) => {
+    editorRef.current = node;
+    setEditorEl(node);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -73,14 +79,13 @@ export function TextDocumentEditor({
     setIsDirty(false);
     setErrorMsg("");
     setConfirmDiscardOpen(false);
-    // Defer setting innerHTML until DialogContent mounts
-    const id = window.requestAnimationFrame(() => {
-      if (editorRef.current) {
-        editorRef.current.innerHTML = html;
-      }
-    });
-    return () => window.cancelAnimationFrame(id);
   }, [open, existingDoc]);
+
+  useEffect(() => {
+    if (!open || !editorEl) return;
+    const html = existingDoc?.contentHtml ?? "<p></p>";
+    editorEl.innerHTML = html;
+  }, [open, existingDoc, editorEl]);
 
   useEffect(() => {
     if (!open || !isDirty) return;
@@ -140,6 +145,7 @@ export function TextDocumentEditor({
       setErrorMsg("");
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["/api/documents"] }),
+        qc.invalidateQueries({ queryKey: ["/api/documents", "stats"] }),
         qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
       ]);
       toast({
@@ -236,7 +242,7 @@ export function TextDocumentEditor({
 
           {/* Rich-Text Content Surface */}
           <div
-            ref={editorRef}
+            ref={attachEditorRef}
             contentEditable
             suppressContentEditableWarning
             onInput={() => checkDirty()}

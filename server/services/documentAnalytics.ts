@@ -93,22 +93,61 @@ export async function readDocumentStats(user: { id: string; role: string }) {
   return buildDocumentStats(result.rows as unknown as DocumentAnalyticsRow[]);
 }
 
+let workspaceColsCache: { value: boolean; checkedAt: number } | null = null;
+const WORKSPACE_COLS_RETRY_MS = 30_000;
+
+export async function hasDocumentWorkspaceColumns(): Promise<boolean> {
+  if (workspaceColsCache?.value === true) return true;
+  if (workspaceColsCache && Date.now() - workspaceColsCache.checkedAt < WORKSPACE_COLS_RETRY_MS) {
+    return workspaceColsCache.value;
+  }
+  try {
+    const res = await db.execute<{ count: number }>(sql`
+      SELECT count(*)::int AS count
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'documents'
+        AND column_name IN ('doc_kind', 'content_html', 'updated_by', 'updated_at')
+    `);
+    const present = Number(res.rows[0]?.count ?? 0) === 4;
+    workspaceColsCache = { value: present, checkedAt: Date.now() };
+    return present;
+  } catch {
+    return false;
+  }
+}
+
 export async function documentListMetadata(ids: number[]) {
   if (!ids.length) return new Map();
-  const result = await db.execute(sql`
-    SELECT d.id, i.invoice_number AS "invoiceNumber", c.id AS "carrierId", c.name AS "carrierName",
-      d.status, d.doc_kind AS "docKind", d.updated_at AS "updatedAt",
-      trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
-      trim(concat_ws(' ', editor.first_name, editor.last_name)) AS "updatedByName",
-      job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
-    FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
-    LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
-    LEFT JOIN users creator ON creator.id = d.uploaded_by
-    LEFT JOIN users editor ON editor.id = d.updated_by
-    LEFT JOIN document_folder_items filing ON filing.document_id=d.id
-    ${jobLookup} ${resultLookup}
-    WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
-  `);
+  const hasWorkspaceCols = await hasDocumentWorkspaceColumns();
+  const result = hasWorkspaceCols
+    ? await db.execute(sql`
+        SELECT d.id, i.invoice_number AS "invoiceNumber", c.id AS "carrierId", c.name AS "carrierName",
+          d.status, d.doc_kind AS "docKind", d.updated_at AS "updatedAt",
+          trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
+          trim(concat_ws(' ', editor.first_name, editor.last_name)) AS "updatedByName",
+          job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
+        FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
+        LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
+        LEFT JOIN users creator ON creator.id = d.uploaded_by
+        LEFT JOIN users editor ON editor.id = d.updated_by
+        LEFT JOIN document_folder_items filing ON filing.document_id=d.id
+        ${jobLookup} ${resultLookup}
+        WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
+      `)
+    : await db.execute(sql`
+        SELECT d.id, i.invoice_number AS "invoiceNumber", c.id AS "carrierId", c.name AS "carrierName",
+          d.status, 'file'::text AS "docKind", NULL::timestamp AS "updatedAt",
+          trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
+          NULL::text AS "updatedByName",
+          job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
+        FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
+        LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
+        LEFT JOIN users creator ON creator.id = d.uploaded_by
+        LEFT JOIN document_folder_items filing ON filing.document_id=d.id
+        ${jobLookup} ${resultLookup}
+        WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
+      `);
   return new Map(result.rows.map(row => {
     const processingState = documentProcessingState(String(row.status), row.jobStatus as string | null);
     return [Number(row.id), {

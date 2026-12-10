@@ -584,7 +584,7 @@ export default function Documents() {
     setPage,
   } = useServerArrayPage<AIDocument>("/api/documents", {
     params: queryParams,
-    enabled: folderSelection.kind !== "root",
+    enabled: true,
     resetKey: JSON.stringify([scopedFilterParams, folderSelection.kind]),
     refetchInterval: false,
   });
@@ -630,6 +630,7 @@ export default function Documents() {
     if (uploadedCount > 0) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["/api/documents"] }),
+        qc.invalidateQueries({ queryKey: ["/api/documents", "stats"] }),
         qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
       ]);
       toast({
@@ -659,6 +660,7 @@ export default function Documents() {
       }
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["/api/documents"] }),
+        qc.invalidateQueries({ queryKey: ["/api/documents", "stats"] }),
         qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
       ]);
       toast({ title: "Document renamed", description: updated.originalName });
@@ -853,14 +855,13 @@ export default function Documents() {
               onClearUploadErrors={() => setUploadProgress(prev => ({ ...prev, errors: [] }))}
             />
 
-            {folderSelection.kind !== "root" && <>
             <DocumentsOverview />
             <NeuCard className="p-4 sm:p-5">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#758587]">Document register</p>
                   <h2 className="mt-1 text-lg font-semibold text-[#354548]">
-                    {folderSelection.kind === "folder" ? folderSelection.name : folderSelection.kind === "unfiled" ? "Unfiled documents" : "Review incoming paperwork"}
+                    {folderSelection.kind === "folder" ? folderSelection.name : folderSelection.kind === "unfiled" ? "Unfiled documents" : "All documents"}
                   </h2>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -986,7 +987,6 @@ export default function Documents() {
                 </>
               )}
             </NeuCard>
-            </>}
           </div>
         </NeuPageShell>
       </div>
