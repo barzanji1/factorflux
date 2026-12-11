@@ -4,6 +4,7 @@ import { getPoolStats, pool } from "../db";
 import { DOCUMENTS_BUCKET, operationsS3 } from "./operationsS3";
 import { getRuntimeMetrics, isShuttingDown } from "./runtimeObservability";
 import { isApplicationInitialized } from "../startup";
+import { resolveRuntimeRoleConfig } from "./runtimeRole";
 
 type Checks = { db: () => Promise<unknown>; s3: () => Promise<unknown> };
 
@@ -164,6 +165,7 @@ export function createReadinessHandler(
       res.setHeader("Retry-After", "5");
     }
 
+    const runtime = resolveRuntimeRoleConfig();
     return res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "not_ready",
       db: result.db,
@@ -171,6 +173,12 @@ export function createReadinessHandler(
       uptimeSeconds: metrics.uptimeSeconds,
       pool: pools.http,
       workerPool: pools.worker,
+      runtime: {
+        role: runtime.role,
+        hostPlatform: runtime.hostPlatform,
+        workersEnabled: runtime.workersEnabled,
+        schedulersEnabled: runtime.schedulersEnabled,
+      },
       timestamp: result.timestamp,
     });
   };

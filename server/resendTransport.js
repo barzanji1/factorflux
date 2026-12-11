@@ -6,7 +6,37 @@ import { prepareBrandedEmail, hasUnsafePaymentInstructions } from "./emailTempla
 const config = resolveEmailConfig(process.env);
 export const SYSTEM_EMAIL_FROM = config.from;
 export const SYSTEM_EMAIL_REPLY_TO = config.replyTo;
-const connectors = new ReplitConnectors();
+
+let cachedConnectors = null;
+function getReplitConnectors() {
+  if (!cachedConnectors) cachedConnectors = new ReplitConnectors();
+  return cachedConnectors;
+}
+
+export function resolveResendTransportMode(env = process.env) {
+  return env.RESEND_API_KEY?.trim() ? "direct_api_key" : "replit_connector";
+}
+
+/**
+ * Default Resend transport adapter: uses direct Resend REST API when RESEND_API_KEY
+ * is configured (required on Railway / self-hosted environments), falling back to
+ * Replit Connectors when running on Replit without a direct API key.
+ */
+export function defaultResendProxy(connectorName, path, options, env = process.env, fetchImpl = fetch) {
+  const apiKey = env.RESEND_API_KEY?.trim();
+  if (apiKey) {
+    const endpoint = `https://api.resend.com${path.startsWith("/") ? path : `/${path}`}`;
+    return fetchImpl(endpoint, {
+      method: options?.method ?? "POST",
+      headers: {
+        ...(options?.headers ?? {}),
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: typeof options?.body === "string" ? options.body : JSON.stringify(options?.body ?? {}),
+    });
+  }
+  return getReplitConnectors().proxy(connectorName, path, options);
+}
 
 export class ResendDeliveryError extends Error {
   constructor(statusCode, message, uncertain = false) {
@@ -19,7 +49,7 @@ export class ResendDeliveryError extends Error {
 
 // The sole outbound email transport. Callers cannot override sender identity.
 // A caller with a durable draft supplies its existing idempotency key.
-export function createResendTransport(proxy = connectors.proxy.bind(connectors), timeoutMs = 30000, injectedRecorder) {
+export function createResendTransport(proxy = defaultResendProxy, timeoutMs = 30000, injectedRecorder) {
   return async function send(params) {
     const key = params.idempotencyKey ?? `system-email/${randomUUID()}`;
     const recorder = injectedRecorder ?? (await import("./services/emailLogService.js")).emailLogRecorder;

@@ -31,7 +31,9 @@ import {
   stopAllBackgroundWorkers,
   getRuntimeMetrics,
 } from "./services/runtimeObservability";
+import { resolveRuntimeRoleConfig } from "./services/runtimeRole";
 
+const runtimeRole = resolveRuntimeRoleConfig();
 const app = express();
 app.use(applicationResponseIdentity(getRuntimeMetrics().bootId));
 app.use(sentryRequestHandler);
@@ -67,8 +69,8 @@ const sessionMiddleware = session({
   store: new PgSession({
     pool,
     tableName: "sessions",
-    // Prune expired sessions every hour
-    pruneSessionInterval: 60 * 60,
+    // Prune expired sessions hourly only on instances with background maintenance enabled.
+    pruneSessionInterval: runtimeRole.sessionPruneEnabled ? 60 * 60 : false,
     errorLog: (err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(JSON.stringify({
@@ -249,37 +251,64 @@ export async function startServer(
   console.log(JSON.stringify({
     timestamp: new Date().toISOString(), event: "application_initialized",
     bootId: getRuntimeMetrics().bootId,
+    runtimeRole: runtimeRole.role,
+    hostPlatform: runtimeRole.hostPlatform,
+    workersEnabled: runtimeRole.workersEnabled,
+    schedulersEnabled: runtimeRole.schedulersEnabled,
+    reason: runtimeRole.reason,
   }));
 
   // Optional database work must never hold the public listener hostage.
   void ensureDevAdmin().catch(err => console.warn("[devAdminBootstrap] non-fatal startup warning:", err?.message));
-  void initializeRouteBackgroundWork().catch(err => console.warn("[startup] background initialization failed:", err?.message));
 
-  startAuthorityScheduler();
-  startBrokerCreditScheduler();
-  startDatabaseBackupScheduler();
-  startServiceTicketEmailWorker();
-  startBrokerActivityWorker();
-  startClientPushWorker();
-  startSmsWorker();
-  import("./services/emailBroadcast")
-    .then(m => m.startEmailBroadcastWorker())
-    .catch(e => console.error("[emailBroadcast] startup error:", e?.message));
-  import("./services/brokerCollections")
-    .then(m => m.startBrokerCollectionsScheduler())
-    .catch(e => console.warn("[brokerCollections] startup error:", e?.message));
+  if (runtimeRole.schedulersEnabled) {
+    void initializeRouteBackgroundWork().catch(err => console.warn("[startup] background initialization failed:", err?.message));
+    startAuthorityScheduler();
+    startBrokerCreditScheduler();
+    startDatabaseBackupScheduler();
+    import("./services/brokerCollections")
+      .then(m => m.startBrokerCollectionsScheduler())
+      .catch(e => console.warn("[brokerCollections] startup error:", e?.message));
+    import("./services/invoiceAgingEngine")
+      .then(m => m.startInvoiceAgingScheduler())
+      .catch(e => console.warn("[agingScheduler] startup error:", e?.message));
+    import("./services/calendarScheduler")
+      .then(m => m.startCalendarScheduler())
+      .catch(e => console.warn("[calendarScheduler] startup error:", e?.message));
+  } else {
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "info",
+      event: "schedulers_disabled",
+      role: runtimeRole.role,
+      hostPlatform: runtimeRole.hostPlatform,
+      reason: runtimeRole.reason,
+    }));
+  }
 
-  // Recover any jobs that were stuck in "queued"/"processing" before the restart
-  recoverStuckOcrJobs().catch(e =>
-    console.warn("[JobQueue] Startup recovery error:", e?.message)
-  );
+  if (runtimeRole.workersEnabled) {
+    startServiceTicketEmailWorker();
+    startBrokerActivityWorker();
+    startClientPushWorker();
+    startSmsWorker();
+    import("./services/emailBroadcast")
+      .then(m => m.startEmailBroadcastWorker())
+      .catch(e => console.error("[emailBroadcast] startup error:", e?.message));
 
-  import("./services/invoiceAgingEngine")
-    .then(m => m.startInvoiceAgingScheduler())
-    .catch(e => console.warn("[agingScheduler] startup error:", e?.message));
-  import("./services/calendarScheduler")
-    .then(m => m.startCalendarScheduler())
-    .catch(e => console.warn("[calendarScheduler] startup error:", e?.message));
+    // Recover any jobs that were stuck in "queued"/"processing" before the restart
+    recoverStuckOcrJobs().catch(e =>
+      console.warn("[JobQueue] Startup recovery error:", e?.message)
+    );
+  } else {
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: "info",
+      event: "background_workers_disabled",
+      role: runtimeRole.role,
+      hostPlatform: runtimeRole.hostPlatform,
+      reason: runtimeRole.reason,
+    }));
+  }
 
   import("./services/seedTemplates").then(m => m.seedDefaultTemplates()).catch(e =>
     console.warn("[templateSeed] error:", e?.message)
