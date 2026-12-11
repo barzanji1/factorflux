@@ -3,6 +3,7 @@ import { HeadBucketCommand } from "@aws-sdk/client-s3";
 import { getPoolStats, pool } from "../db";
 import { DOCUMENTS_BUCKET, operationsS3 } from "./operationsS3";
 import { getRuntimeMetrics, isShuttingDown } from "./runtimeObservability";
+import { isApplicationInitialized } from "../startup";
 
 type Checks = { db: () => Promise<unknown>; s3: () => Promise<unknown> };
 
@@ -99,6 +100,7 @@ export function createLivenessHandler(): RequestHandler {
  */
 export function createReadinessHandler(
   dbCheck: () => Promise<unknown> = () => pool.query("SELECT 1"),
+  initialized: () => boolean = isApplicationInitialized,
 ): RequestHandler {
   let inFlightRawCheck: Promise<boolean> | null = null;
   let lastResult: { ready: boolean; db: boolean; timestamp: string } | null = null;
@@ -109,11 +111,11 @@ export function createReadinessHandler(
     const pools = getPoolStats();
     const metrics = getRuntimeMetrics();
 
-    if (isShuttingDown()) {
+    if (isShuttingDown() || !initialized()) {
       res.setHeader("Retry-After", "5");
       return res.status(503).json({
         status: "not_ready",
-        reason: "shutting_down",
+        reason: isShuttingDown() ? "shutting_down" : "initializing",
         db: false,
         uptimeSeconds: metrics.uptimeSeconds,
         pool: pools.http,

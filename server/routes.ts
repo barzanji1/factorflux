@@ -546,7 +546,7 @@ function buildDocumentMetadata(document: any) {
   };
 }
 
-export async function registerRoutes(app: Express): Promise<Server> {
+export async function initializeRouteBackgroundWork(): Promise<void> {
   startS3CleanupProcessor();
   // Auto-grant "earl" permission to all existing admin users who don't have it
   try {
@@ -562,7 +562,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   } catch (err: any) {
     console.warn("[startup] Could not seed earl permission (non-fatal):", err?.message);
   }
+}
 
+export async function registerRoutes(app: Express, httpServer = createServer(app)): Promise<Server> {
   const requireAuth = authenticateCurrentUser;
   registerUnifiedAuth(app, requireAuth);
   registerNotificationCenter(app);
@@ -14083,6 +14085,5 @@ RESPOND:
     }
   });
 
-  const httpServer = createServer(app);
   return httpServer;
 }

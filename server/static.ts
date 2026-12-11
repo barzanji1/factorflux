@@ -4,6 +4,16 @@ import fs from "fs";
 
 const publicPath = () => path.resolve(process.cwd(), "dist/public");
 
+/** Public entry pages are available before API and database initialization. */
+export function servePublicEntryPages(app: Express, distPath = publicPath()) {
+  app.get(["/", "/login", "/portal/login", "/broker/login", "/client/login"], (_req, res, next) => {
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.resolve(distPath, "index.html"), error => {
+      if (error) next(error);
+    });
+  });
+}
+
 /** Public files never need a session database lookup or JSON/body middleware. */
 export function serveStaticAssets(app: Express, distPath = publicPath()) {
   if (!fs.existsSync(distPath)) return;

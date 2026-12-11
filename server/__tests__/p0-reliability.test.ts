@@ -9,6 +9,7 @@ import {
   setShuttingDown,
   stopAllBackgroundWorkers,
 } from "../services/runtimeObservability";
+import { setApplicationInitialized } from "../startup";
 
 async function invokeHandler(handler: express.RequestHandler) {
   const headers: Record<string, string> = {};
@@ -50,6 +51,7 @@ test("/health/live responds 200 without touching database", async () => {
 });
 
 test("/health/ready returns 200 when DB healthy, 503 with Retry-After on DB failure or shutdown", async () => {
+  setApplicationInitialized(true);
   setShuttingDown(false);
   const healthy = await invokeHandler(createReadinessHandler(async () => ({ rows: [1] })));
   assert.equal(healthy.statusCode, 200);
@@ -75,6 +77,7 @@ test("/health/ready returns 200 when DB healthy, 503 with Retry-After on DB fail
 });
 
 test("/health/ready enforces single-flight DB probing so overlapping probes never stack queries", async () => {
+  setApplicationInitialized(true);
   setShuttingDown(false);
   let dbCalls = 0;
   let releaseDb!: () => void;

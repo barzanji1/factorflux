@@ -5,10 +5,12 @@ import connectPgSimple from "connect-pg-simple";
 import compression from "compression";
 import path from "path";
 import fs from "fs";
+import { createServer } from "node:http";
 
-import { registerRoutes } from "./routes";
+import { registerRoutes, initializeRouteBackgroundWork } from "./routes";
 import { apiNotFound } from "./apiNotFound";
-import { serveStatic, serveStaticAssets } from "./static";
+import { serveStatic, serveStaticAssets, servePublicEntryPages } from "./static";
+import { applicationResponseIdentity, listenBeforeInitialization, requireApplicationInitialized } from "./startup";
 import { log } from "./log";
 import { startAuthorityScheduler } from "./services/authorityScheduler";
 import { recoverStuckOcrJobs } from "./services/jobQueue";
@@ -27,9 +29,11 @@ import {
   setShuttingDown,
   startRuntimeObservability,
   stopAllBackgroundWorkers,
+  getRuntimeMetrics,
 } from "./services/runtimeObservability";
 
 const app = express();
+app.use(applicationResponseIdentity(getRuntimeMetrics().bootId));
 app.use(sentryRequestHandler);
 app.use(requestTiming);
 // Health probes never touch sessions: dependency failures must still return structured JSON.
@@ -54,7 +58,10 @@ const isProduction = process.env.NODE_ENV === "production";
 if (isProduction) {
   app.use(compression({ threshold: 1024 }));
   serveStaticAssets(app);
+  servePublicEntryPages(app);
 }
+
+app.use("/api", requireApplicationInitialized);
 
 const sessionMiddleware = session({
   store: new PgSession({
@@ -182,10 +189,9 @@ export async function startServer(
   port = parseInt(process.env.PORT || "5000", 10)
 ) {
   installProcessErrorLogging();
-  await ensureDevAdmin().catch((err) => {
-    console.warn("[devAdminBootstrap] non-fatal startup warning:", err?.message ?? err);
-  });
-  const server = await registerRoutes(app);
+  const server = createServer(app);
+  const initialize = async () => {
+  await registerRoutes(app, server);
   app.use("/api", apiNotFound);
 
   const isDev = process.env.NODE_ENV === "development";
@@ -232,23 +238,22 @@ export async function startServer(
     }
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
+  };
 
-    server.listen(
-      {
-        port,
-        host: "0.0.0.0",
-      },
-      () => {
-        log(`serving on port ${port}`);
-        resolve();
-      }
-    );
-  });
-
+  await listenBeforeInitialization(server, port, async () => {
   installGracefulShutdown(server);
   startRuntimeObservability();
+  log(`serving on port ${port}`);
+  await initialize();
+  });
+  console.log(JSON.stringify({
+    timestamp: new Date().toISOString(), event: "application_initialized",
+    bootId: getRuntimeMetrics().bootId,
+  }));
+
+  // Optional database work must never hold the public listener hostage.
+  void ensureDevAdmin().catch(err => console.warn("[devAdminBootstrap] non-fatal startup warning:", err?.message));
+  void initializeRouteBackgroundWork().catch(err => console.warn("[startup] background initialization failed:", err?.message));
 
   startAuthorityScheduler();
   startBrokerCreditScheduler();
