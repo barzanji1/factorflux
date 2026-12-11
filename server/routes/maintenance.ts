@@ -16,7 +16,8 @@ export function registerHealthRoute(
 export function registerBackupRoute(
   app: Express,
   requireAuth: RequestHandler,
-  backup = runDatabaseBackup,
+  backup: () => ReturnType<typeof runDatabaseBackup> = () =>
+    runDatabaseBackup({ target: process.env.NODE_ENV === "production" ? "production" : "development" }),
 ) {
   app.post("/api/admin/backup", requireAuth, async (req, res) => {
     // DB exports require the actual admin role, not a delegated module toggle.

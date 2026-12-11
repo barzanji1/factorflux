@@ -30,6 +30,9 @@ test("SQL export failures retain safe codes and never upload partial files", asy
       assert.equal(described.exportStep,"table-data");
       let alerts=0;
       await assert.rejects(runDatabaseBackup({
+        target: "production",
+        databaseUrl: "postgresql://synthetic:synthetic@junction.proxy.rlwy.net:32037/railway",
+        verifyIdentity: async () => ({ databaseName: "railway", tableCount: 160, classification: "production" }),
         lock:work=>work(),
         dump:async()=>{throw failure;},
         upload:async()=>assert.fail("Failed SQL exports must never upload"),
@@ -137,6 +140,9 @@ setTimeout(() => {
 }, 15);
 `, { mode: 0o700 });
     await assert.rejects(runDatabaseBackup({
+      target: "production",
+      databaseUrl: "postgresql://synthetic:synthetic@junction.proxy.rlwy.net:32037/railway",
+      verifyIdentity: async () => ({ databaseName: "railway", tableCount: 160, classification: "production" }),
       lock: work => work(),
       dump: file => dumpDatabase(file, "postgresql://synthetic:synthetic@example.invalid/db", executable),
       upload: async () => { uploads++; },
@@ -185,6 +191,9 @@ test("partial S3 retention denial retains its safe category, not provider messag
   let alertText = "";
   try {
     await assert.rejects(runDatabaseBackup({
+      target: "production",
+      databaseUrl: "postgresql://synthetic:synthetic@junction.proxy.rlwy.net:32037/railway",
+      verifyIdentity: async () => ({ databaseName: "railway", tableCount: 160, classification: "production" }),
       lock: work => work(),
       dump: async file => { await writeFile(file, gzipSync("SELECT 1;")); },
       upload: async () => {},

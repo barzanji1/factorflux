@@ -18,9 +18,93 @@ import { BACKUP_TIMEOUT_MS, dumpDatabaseSql } from "./sqlBackup";
 import { databaseConfig } from "../databaseConfig";
 
 export const BACKUP_PREFIX = "backups/db/";
-const BACKUP_PATTERN = /^backups\/db\/factorflux-\d{4}-\d{2}-\d{2}-\d{6}\.sql\.gz$/;
+export const DEV_BACKUP_PREFIX = "backups/dev/";
+export type BackupTarget = "production" | "development";
+
+const PROD_BACKUP_PATTERN = /^backups\/db\/factorflux-\d{4}-\d{2}-\d{2}-\d{6}\.sql\.gz$/;
+const DEV_BACKUP_PATTERN = /^backups\/dev\/factorflux-\d{4}-\d{2}-\d{2}-\d{6}\.sql\.gz$/;
+
 export class BackupInProgressError extends Error {
   constructor() { super("A database backup is already running"); }
+}
+
+export class BackupTargetError extends Error {
+  code = "BACKUP_TARGET_MISMATCH";
+  constructor(message: string) {
+    super(message);
+    this.name = "BackupTargetError";
+  }
+}
+
+export interface BackupDatabaseIdentity {
+  databaseName: string;
+  tableCount: number;
+  classification: BackupTarget | "unknown";
+}
+
+export function backupPrefixForTarget(target: BackupTarget): string {
+  return target === "production" ? BACKUP_PREFIX : DEV_BACKUP_PREFIX;
+}
+
+export function classifyDatabaseTarget(
+  databaseUrl: string,
+  env: NodeJS.ProcessEnv = process.env,
+): BackupTarget | "unknown" {
+  let url: URL;
+  try {
+    url = new URL(databaseUrl);
+  } catch {
+    return "unknown";
+  }
+  const host = url.hostname.toLowerCase();
+  const dbName = decodeURIComponent(url.pathname.replace(/^\//, "")).toLowerCase();
+
+  // Local / Replit development databases must never be classified as production.
+  if (
+    host === "helium" ||
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    dbName === "heliumdb"
+  ) {
+    return "development";
+  }
+
+  // Known Railway production hosts or explicit Railway public proxy endpoint.
+  const railwayEndpointHost = env.RAILWAY_DATABASE_PUBLIC_ENDPOINT?.split(":")[0]?.trim().toLowerCase();
+  if (
+    host.endsWith(".rlwy.net") ||
+    host === "postgres.railway.internal" ||
+    (railwayEndpointHost && host === railwayEndpointHost)
+  ) {
+    return "production";
+  }
+
+  // If RAILWAY_DATABASE_URL is configured and matches this host+db, treat as production.
+  if (env.RAILWAY_DATABASE_URL) {
+    try {
+      const prodUrl = new URL(env.RAILWAY_DATABASE_URL);
+      const prodHost = prodUrl.hostname.toLowerCase();
+      const prodDb = decodeURIComponent(prodUrl.pathname.replace(/^\//, "")).toLowerCase();
+      if (host === prodHost && dbName === prodDb) return "production";
+    } catch {
+      // Ignore malformed env fallback
+    }
+  }
+
+  // If DATABASE_URL is configured outside production and matches this host+db, treat as development.
+  if (env.NODE_ENV !== "production" && env.DATABASE_URL) {
+    try {
+      const devUrl = new URL(env.DATABASE_URL);
+      const devHost = devUrl.hostname.toLowerCase();
+      const devDb = decodeURIComponent(devUrl.pathname.replace(/^\//, "")).toLowerCase();
+      if (host === devHost && dbName === devDb) return "development";
+    } catch {
+      // Ignore malformed env fallback
+    }
+  }
+
+  return "unknown";
 }
 
 export function directBackupConnectionUrl(value: string): string {
@@ -33,18 +117,70 @@ export function directBackupConnectionUrl(value: string): string {
   return url.toString();
 }
 
+export function resolveBackupTarget(
+  options: { target?: BackupTarget; databaseUrl?: string },
+  env: NodeJS.ProcessEnv = process.env,
+): { target: BackupTarget; databaseUrl: string; prefix: string } {
+  const target = options.target;
+  if (target !== "production" && target !== "development") {
+    throw new BackupTargetError(
+      "Explicit backup target ('production' or 'development') is required.",
+    );
+  }
+
+  let rawUrl = options.databaseUrl?.trim();
+  if (!rawUrl) {
+    if (target === "production") {
+      if (env.NODE_ENV !== "production" && !env.RAILWAY_DATABASE_URL?.trim()) {
+        throw new BackupTargetError(
+          "Refusing to run a production backup outside production without an explicit production databaseUrl or RAILWAY_DATABASE_URL.",
+        );
+      }
+      rawUrl = databaseConfig({ ...env, NODE_ENV: "production" }).connectionString;
+    } else {
+      rawUrl = databaseConfig({ ...env, NODE_ENV: "development" }).connectionString;
+    }
+  }
+
+  let normalizedUrl: string;
+  try {
+    const parsed = new URL(rawUrl);
+    if (!["postgres:", "postgresql:"].includes(parsed.protocol) || !parsed.hostname) {
+      throw new Error("Invalid protocol or host");
+    }
+    normalizedUrl = directBackupConnectionUrl(parsed.toString());
+  } catch {
+    throw new BackupTargetError("Backup databaseUrl must be a valid PostgreSQL connection URL.");
+  }
+
+  const classification = classifyDatabaseTarget(normalizedUrl, env);
+  if (target === "production" && classification === "development") {
+    throw new BackupTargetError(
+      "Refusing to export a development database into the production backup namespace (backups/db/).",
+    );
+  }
+  if (target === "development" && classification === "production") {
+    throw new BackupTargetError(
+      "Refusing to run a development backup against a production database URL.",
+    );
+  }
+
+  return { target, databaseUrl: normalizedUrl, prefix: backupPrefixForTarget(target) };
+}
+
 function connectionUrl(): string {
-  // Keep existing backup operations on the same confirmed target as the app.
+  // Keep direct dumpDatabase() calls on the same confirmed target as the app.
   return directBackupConnectionUrl(databaseConfig().connectionString);
 }
 
-export function backupKey(date: Date): string {
+export function backupKey(date: Date, target: BackupTarget = "production"): string {
   const iso = date.toISOString();
-  return `${BACKUP_PREFIX}factorflux-${iso.slice(0, 10)}-${iso.slice(11, 19).replaceAll(":", "")}.sql.gz`;
+  return `${backupPrefixForTarget(target)}factorflux-${iso.slice(0, 10)}-${iso.slice(11, 19).replaceAll(":", "")}.sql.gz`;
 }
 
-export function obsoleteBackups(keys: string[]): string[] {
-  return [...new Set(keys.filter(key => BACKUP_PATTERN.test(key)))].sort().reverse().slice(30);
+export function obsoleteBackups(keys: string[], target: BackupTarget = "production"): string[] {
+  const pattern = target === "production" ? PROD_BACKUP_PATTERN : DEV_BACKUP_PATTERN;
+  return [...new Set(keys.filter(key => pattern.test(key)))].sort().reverse().slice(30);
 }
 
 export async function dumpDatabase(
@@ -128,8 +264,62 @@ export async function dumpDatabase(
   }
 }
 
-async function withDatabaseLock<T>(work: () => Promise<T>): Promise<T> {
-  const client = new pg.Client({ connectionString: connectionUrl(), connectionTimeoutMillis: 10_000 });
+export async function verifyBackupDatabaseIdentity(
+  databaseUrl: string,
+  target: BackupTarget,
+  expectedDatabaseName?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<BackupDatabaseIdentity> {
+  const parsed = new URL(databaseUrl);
+  const urlDbName = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+  const classification = classifyDatabaseTarget(databaseUrl, env);
+  if (target === "production" && classification === "development") {
+    throw new BackupTargetError(
+      "Refusing to export a development database into the production backup namespace (backups/db/).",
+    );
+  }
+  if (target === "development" && classification === "production") {
+    throw new BackupTargetError(
+      "Refusing to run a development backup against a production database URL.",
+    );
+  }
+
+  const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
+  try {
+    await client.connect();
+    const res = await client.query<{ database_name: string; table_count: number }>(`
+      SELECT
+        current_database() AS database_name,
+        (SELECT count(*)::int FROM pg_tables WHERE schemaname = 'public') AS table_count
+    `);
+    const row = res.rows[0];
+    const databaseName = row?.database_name || "";
+    const tableCount = Number(row?.table_count ?? 0);
+
+    if (!databaseName || (urlDbName && databaseName !== urlDbName)) {
+      throw new BackupTargetError(
+        `Database identity mismatch: connected database '${databaseName}' does not match URL database '${urlDbName}'.`,
+      );
+    }
+    if (expectedDatabaseName && databaseName !== expectedDatabaseName) {
+      throw new BackupTargetError(
+        `Database identity mismatch: expected '${expectedDatabaseName}', connected to '${databaseName}'.`,
+      );
+    }
+    if (target === "production" && (databaseName.toLowerCase() === "heliumdb" || tableCount <= 0)) {
+      throw new BackupTargetError(
+        `Database '${databaseName}' failed production identity verification (tables=${tableCount}).`,
+      );
+    }
+
+    return { databaseName, tableCount, classification };
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+async function withDatabaseLock<T>(databaseUrl: string, work: () => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: databaseUrl, connectionTimeoutMillis: 10_000 });
   try {
     await client.connect();
     await client.query("BEGIN");
@@ -145,12 +335,12 @@ async function withDatabaseLock<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function listBackupKeys(): Promise<string[]> {
+async function listBackupKeys(prefix: string): Promise<string[]> {
   const keys: string[] = [];
   let continuation: string | undefined;
   do {
     const result = await operationsS3.send(new ListObjectsV2Command({
-      Bucket: DOCUMENTS_BUCKET, Prefix: BACKUP_PREFIX, ContinuationToken: continuation,
+      Bucket: DOCUMENTS_BUCKET, Prefix: prefix, ContinuationToken: continuation,
     }));
     for (const item of result.Contents || []) if (item.Key) keys.push(item.Key);
     continuation = result.IsTruncated ? result.NextContinuationToken : undefined;
@@ -159,20 +349,26 @@ async function listBackupKeys(): Promise<string[]> {
   return keys;
 }
 
-interface BackupDependencies {
+export interface BackupDependencies {
+  target: BackupTarget;
+  databaseUrl?: string;
+  expectedDatabaseName?: string;
+  env?: NodeJS.ProcessEnv;
   now: () => Date;
-  lock: <T>(work: () => Promise<T>) => Promise<T>;
-  dump: (destination: string) => Promise<void>;
+  verifyIdentity: (databaseUrl: string, target: BackupTarget, expectedDatabaseName?: string) => Promise<BackupDatabaseIdentity>;
+  lock: <T>(work: () => Promise<T>, databaseUrl: string) => Promise<T>;
+  dump: (destination: string, databaseUrl: string) => Promise<void>;
   upload: (key: string, file: string, bytes: number) => Promise<void>;
-  list: () => Promise<string[]>;
+  list: (prefix: string) => Promise<string[]>;
   remove: (keys: string[]) => Promise<void>;
   alert: (failure: BackupFailure) => Promise<unknown>;
 }
 
-const defaults: BackupDependencies = {
+const defaults: Omit<BackupDependencies, "target"> = {
   now: () => new Date(),
-  lock: withDatabaseLock,
-  dump: file => dumpDatabaseSql(file, connectionUrl(), BACKUP_TIMEOUT_MS),
+  verifyIdentity: (url, target, expectedDb) => verifyBackupDatabaseIdentity(url, target, expectedDb),
+  lock: (work, url) => withDatabaseLock(url, work),
+  dump: (file, url) => dumpDatabaseSql(file, url, BACKUP_TIMEOUT_MS),
   upload: async (Key, file, ContentLength) => {
     await operationsS3.send(new PutObjectCommand({
       Bucket: DOCUMENTS_BUCKET, Key, Body: createReadStream(file), ContentLength,
@@ -207,39 +403,65 @@ const defaults: BackupDependencies = {
 
 export async function runDatabaseBackup(overrides: Partial<BackupDependencies> = {}) {
   const deps = { ...defaults, ...overrides };
+  const resolved = resolveBackupTarget(
+    { target: overrides.target, databaseUrl: overrides.databaseUrl },
+    overrides.env ?? process.env,
+  );
   let stage: BackupStage = "lock";
   try {
+    const identity = await deps.verifyIdentity(
+      resolved.databaseUrl,
+      resolved.target,
+      overrides.expectedDatabaseName,
+    );
+    if (resolved.target === "production" && identity.classification === "development") {
+      throw new BackupTargetError(
+        "Refusing to export a development database into the production backup namespace (backups/db/).",
+      );
+    }
+
     return await deps.lock(async () => {
       stage = "temporary-file";
       const directory = await mkdtemp(path.join(tmpdir(), "factorflux-db-backup-"));
       const file = path.join(directory, "database.sql.gz");
       try {
-        const key = backupKey(deps.now());
+        const key = backupKey(deps.now(), resolved.target);
+        if (resolved.target === "development" && key.startsWith(BACKUP_PREFIX)) {
+          throw new BackupTargetError("Development backups must never enter backups/db/.");
+        }
         stage = "sql-export";
-        await deps.dump(file);
+        await deps.dump(file, resolved.databaseUrl);
         const { size: bytes } = await stat(file);
         if (!bytes) throw new Error("Database backup is empty");
         stage = "s3:PutObject";
         await deps.upload(key, file, bytes);
         // Retention happens only after a successful upload, and only affects
-        // our exact filename pattern, never documents or unrelated S3 objects.
+        // our exact filename pattern within the selected target namespace.
         stage = "s3:ListBucket";
-        const obsolete = obsoleteBackups(await deps.list());
+        const obsolete = obsoleteBackups(await deps.list(resolved.prefix), resolved.target);
         if (obsolete.length) {
           stage = "s3:DeleteObject";
           await deps.remove(obsolete);
         }
-        return { bucket: DOCUMENTS_BUCKET, key, bytes, deleted: obsolete.length };
+        return {
+          bucket: DOCUMENTS_BUCKET,
+          key,
+          bytes,
+          deleted: obsolete.length,
+          target: resolved.target,
+          databaseName: identity.databaseName,
+        };
       } finally {
         await rm(directory, { recursive: true, force: true });
       }
-    });
+    }, resolved.databaseUrl);
   } catch (error) {
-    if (!(error instanceof BackupInProgressError)) {
+    if (!(error instanceof BackupInProgressError) && !(error instanceof BackupTargetError)) {
       const failure = describeBackupFailure(stage, error);
       // Never emit raw exceptions, connection strings or unredacted stderr.
       console.error("[backup] failed", {
         bucket: DOCUMENTS_BUCKET,
+        target: resolved.target,
         ...failure,
       });
       try { await deps.alert(failure); }
@@ -254,7 +476,7 @@ export function startDatabaseBackupScheduler() {
   if (scheduled || process.env.NODE_ENV !== "production") return;
   scheduled = true;
   cron.schedule("0 3 * * *", () => {
-    void runDatabaseBackup()
+    void runDatabaseBackup({ target: "production" })
       .then(result => console.log("[backup] completed", result))
       .catch(error => {
         if (error instanceof BackupInProgressError) console.log("[backup] skipped: backup already running");

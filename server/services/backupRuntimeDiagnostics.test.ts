@@ -110,6 +110,9 @@ if (process.argv.includes("--version")) {
 }
 `, { mode: 0o700 });
     await assert.rejects(runDatabaseBackup({
+      target: "production",
+      databaseUrl: "postgresql://synthetic:synthetic@junction.proxy.rlwy.net:32037/railway",
+      verifyIdentity: async () => ({ databaseName: "railway", tableCount: 160, classification: "production" }),
       lock: work => work(),
       dump: file => dumpDatabase(file, `postgresql://PRIVATE_USER:PRIVATE_PASSWORD@127.0.0.1:${listener.port}/db`, binary),
       upload: async () => assert.fail("A failed export must not upload"),
