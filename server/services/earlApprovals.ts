@@ -21,23 +21,37 @@ export function isEarlMutationToolAllowed(tool: string): boolean {
   return EARL_ALLOWED_MUTATION_TOOLS.has(tool);
 }
 
+export type EarlApprovalStatus = "pending" | "executing" | "completed" | "failed" | "revoked" | "expired";
+
 export interface DurableEarlPendingAction {
   actionId: string;
   userId: string;
   tool: string;
   args: Record<string, unknown>;
-  status: "pending" | "consumed";
+  status: EarlApprovalStatus;
   createdAt: string;
   expiresAt: string;
-  consumedAt?: string;
+  claimedAt?: string;
+  completedAt?: string;
+  failedAt?: string;
+  revokedAt?: string;
+  failureReason?: string;
 }
 
 export type ClaimEarlApprovalResult =
   | { kind: "claimed"; action: DurableEarlPendingAction }
   | { kind: "not_found" }
   | { kind: "expired" }
-  | { kind: "already_consumed" }
+  | { kind: "already_executing" }
+  | { kind: "already_completed" }
+  | { kind: "already_failed"; reason?: string }
+  | { kind: "already_revoked" }
   | { kind: "forbidden" };
+
+export type EarlApprovalFinalizeOutcome =
+  | { status: "completed" }
+  | { status: "failed"; reason: string }
+  | { status: "revoked"; reason: string };
 
 const APPROVAL_LABELS: Record<string, string> = {
   hold_invoice: "Place invoice on hold",
@@ -137,8 +151,23 @@ export async function claimDurableEarlApproval(
       return { kind: "forbidden" };
     }
 
+    if (entry.status === "executing") {
+      return { kind: "already_executing" };
+    }
+    if (entry.status === "completed" || entry.status === "consumed") {
+      return { kind: "already_completed" };
+    }
+    if (entry.status === "failed") {
+      return { kind: "already_failed", reason: typeof entry.failureReason === "string" ? entry.failureReason : undefined };
+    }
+    if (entry.status === "revoked") {
+      return { kind: "already_revoked" };
+    }
+    if (entry.status === "expired") {
+      return { kind: "expired" };
+    }
     if (entry.status !== "pending") {
-      return { kind: "already_consumed" };
+      return { kind: "already_executing" };
     }
 
     const expiresAtMs = Date.parse(String(entry.expiresAt ?? ""));
@@ -148,23 +177,93 @@ export async function claimDurableEarlApproval(
       return { kind: "expired" };
     }
 
-    const consumedAt = new Date().toISOString();
-    const consumedEntry: DurableEarlPendingAction = {
+    const claimedAt = new Date().toISOString();
+    const executingEntry: DurableEarlPendingAction = {
       actionId: String(entry.actionId),
       userId: String(entry.userId),
       tool: String(entry.tool),
       args: entry.args && typeof entry.args === "object" ? entry.args : {},
-      status: "consumed",
+      status: "executing",
       createdAt: String(entry.createdAt),
       expiresAt: String(entry.expiresAt),
-      consumedAt,
+      claimedAt,
     };
 
     await tx
       .update(aiChatLogs)
-      .set({ messages: [{ ...entry, status: "consumed", consumedAt }] })
+      .set({ messages: [{ ...entry, status: "executing", claimedAt }] })
       .where(eq(aiChatLogs.id, row.id));
 
-    return { kind: "claimed", action: consumedEntry };
+    return { kind: "claimed", action: executingEntry };
   });
+}
+
+/**
+ * Transitions a claimed ('executing') approval to its terminal durable state
+ * ('completed', 'failed', or 'revoked'). Never reverts to 'pending', so failed
+ * or interrupted actions can never report false success or replay duplicates.
+ */
+export async function finalizeDurableEarlApproval(
+  actionId: string,
+  outcome: EarlApprovalFinalizeOutcome,
+): Promise<boolean> {
+  if (!/^[a-f0-9]{16,128}$/i.test(actionId)) return false;
+
+  return db.transaction(async tx => {
+    const found = await tx.execute<{ id: number; messages: any }>(sql`
+      SELECT id, messages
+      FROM ai_chat_logs
+      WHERE messages->0->>'kind' = 'earl_pending_action'
+        AND messages->0->>'actionId' = ${actionId}
+      ORDER BY id DESC
+      LIMIT 1
+      FOR UPDATE
+    `);
+    const row = found.rows[0];
+    if (!row) return false;
+
+    const entry = Array.isArray(row.messages) ? row.messages[0] : null;
+    if (!entry || entry.kind !== "earl_pending_action" || entry.status !== "executing") {
+      return false;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updated =
+      outcome.status === "completed"
+        ? { ...entry, status: "completed", completedAt: nowIso }
+        : outcome.status === "revoked"
+          ? { ...entry, status: "revoked", revokedAt: nowIso, failureReason: outcome.reason.slice(0, 300) }
+          : { ...entry, status: "failed", failedAt: nowIso, failureReason: outcome.reason.slice(0, 300) };
+
+    await tx.update(aiChatLogs).set({ messages: [updated] }).where(eq(aiChatLogs.id, row.id));
+    return true;
+  });
+}
+
+export async function getDurableEarlApproval(actionId: string): Promise<DurableEarlPendingAction | null> {
+  if (!/^[a-f0-9]{16,128}$/i.test(actionId)) return null;
+  const found = await db.execute<{ messages: any }>(sql`
+    SELECT messages
+    FROM ai_chat_logs
+    WHERE messages->0->>'kind' = 'earl_pending_action'
+      AND messages->0->>'actionId' = ${actionId}
+    ORDER BY id DESC
+    LIMIT 1
+  `);
+  const entry = Array.isArray(found.rows[0]?.messages) ? found.rows[0].messages[0] : null;
+  if (!entry || entry.kind !== "earl_pending_action") return null;
+  return {
+    actionId: String(entry.actionId),
+    userId: String(entry.userId),
+    tool: String(entry.tool),
+    args: entry.args && typeof entry.args === "object" ? entry.args : {},
+    status: entry.status as EarlApprovalStatus,
+    createdAt: String(entry.createdAt),
+    expiresAt: String(entry.expiresAt),
+    claimedAt: entry.claimedAt ? String(entry.claimedAt) : undefined,
+    completedAt: entry.completedAt ? String(entry.completedAt) : undefined,
+    failedAt: entry.failedAt ? String(entry.failedAt) : undefined,
+    revokedAt: entry.revokedAt ? String(entry.revokedAt) : undefined,
+    failureReason: entry.failureReason ? String(entry.failureReason) : undefined,
+  };
 }

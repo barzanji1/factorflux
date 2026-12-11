@@ -194,6 +194,7 @@ import {
 import {
   createDurableEarlApproval,
   claimDurableEarlApproval,
+  finalizeDurableEarlApproval,
   EARL_ALLOWED_MUTATION_TOOLS,
   isEarlMutationToolAllowed,
 } from "./services/earlApprovals";
@@ -10984,7 +10985,21 @@ RESPOND:
       errorCategory: event.errorCategory ? String(event.errorCategory) : undefined,
       timestamp: new Date().toISOString(),
     };
-    await db.insert(aiChatLogs).values({ userId, messages: [audit] }).catch(() => undefined);
+    try {
+      await db.insert(aiChatLogs).values({ userId, messages: [audit] });
+      return true;
+    } catch (err) {
+      console.error(JSON.stringify({
+        event: "earl_audit_write_failed",
+        userId,
+        auditEvent: audit.event,
+        actionId: audit.actionId ?? null,
+        tool: audit.tool ?? null,
+        error: err instanceof Error ? err.message : String(err),
+        timestamp: new Date().toISOString(),
+      }));
+      return false;
+    }
   };
   const earlCarrierFields = (carrier: any) => ({ id: carrier.id, name: carrier.name, mcNumber: carrier.mcNumber, dotNumber: carrier.dotNumber, status: carrier.status, advanceRate: carrier.advanceRate, factoringRate: carrier.factoringFeeRate, assignedProcessor: carrier.assignedProcessor });
   const earlInvoiceFields = (row: any) => ({
@@ -11453,9 +11468,21 @@ RESPOND:
       await earlLog(req.user.id, { event: "action_denied", actionId: id, status: "denied", errorCategory: claim.kind });
       return res.status(404).json({ message: "Confirmation expired or not found", activities: [], cards: [], confirmation: null });
     }
-    if (claim.kind === "already_consumed") {
-      await earlLog(req.user.id, { event: "action_duplicate_blocked", actionId: id, status: "denied", errorCategory: "already_consumed" });
-      return res.status(409).json({ message: "This action has already been confirmed and executed.", activities: [], cards: [], confirmation: null });
+    if (claim.kind === "already_completed") {
+      await earlLog(req.user.id, { event: "action_duplicate_blocked", actionId: id, status: "denied", errorCategory: "already_completed" });
+      return res.status(409).json({ message: "This action has already been confirmed and completed.", activities: [], cards: [], confirmation: null });
+    }
+    if (claim.kind === "already_executing") {
+      await earlLog(req.user.id, { event: "action_duplicate_blocked", actionId: id, status: "denied", errorCategory: "already_executing" });
+      return res.status(409).json({ message: "This action is already in progress or was interrupted before completion. Verify the target record before proposing a new action.", activities: [], cards: [], confirmation: null });
+    }
+    if (claim.kind === "already_failed") {
+      await earlLog(req.user.id, { event: "action_duplicate_blocked", actionId: id, status: "denied", errorCategory: "already_failed" });
+      return res.status(409).json({ message: "This confirmation previously failed and cannot be replayed. Propose a new action after resolving the issue.", activities: [], cards: [], confirmation: null });
+    }
+    if (claim.kind === "already_revoked") {
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, status: "denied", errorCategory: "permission_revoked" });
+      return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
     }
     if (claim.kind === "forbidden") {
       await earlLog(req.user.id, { event: "action_denied", actionId: id, status: "denied", errorCategory: "owner_mismatch" });
@@ -11464,19 +11491,24 @@ RESPOND:
 
     const pending = claim.action;
     if (!isEarlMutationToolAllowed(pending.tool) || !earlToolSchemas[pending.tool]) {
+      await finalizeDurableEarlApproval(id, { status: "revoked", reason: "unauthorized_financial_mutation" }).catch(() => undefined);
       await earlLog(req.user.id, { event: "action_denied", actionId: id, tool: pending.tool, status: "denied", errorCategory: "unauthorized_financial_mutation" });
       return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
     }
     if (!(await earlHasPermission(req, earlToolPermission[pending.tool] ?? []))) {
-      await earlLog(req.user.id, { event: "action_denied", actionId: id, tool: pending.tool, status: "denied", errorCategory: "permission" });
+      await finalizeDurableEarlApproval(id, { status: "revoked", reason: "permission_revoked" }).catch(() => undefined);
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, tool: pending.tool, status: "denied", errorCategory: "permission_revoked" });
       return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
     }
     try {
       const parsedArgs = earlToolSchemas[pending.tool].parse(pending.args);
       const result = await executeEarlMutation(pending.tool, parsedArgs, req);
+      await finalizeDurableEarlApproval(id, { status: "completed" }).catch(() => undefined);
       await earlLog(req.user.id, { event: "action_confirmed", actionId: id, tool: pending.tool, status: "completed" });
       res.json({ message: result.message, activities: [{ tool: pending.tool, label: pending.tool.replace(/_/g, " "), status: "completed" }], cards: [], confirmation: null });
     } catch (error: any) {
+      const failureReason = error instanceof z.ZodError ? "invalid_saved_input" : error instanceof Error ? error.message : "Action could not be completed";
+      await finalizeDurableEarlApproval(id, { status: "failed", reason: failureReason }).catch(() => undefined);
       await earlLog(req.user.id, { event: "action_failed", actionId: id, tool: pending.tool, status: "failed", errorCategory: error instanceof z.ZodError ? "invalid_saved_input" : "business_state" });
       res.status(400).json({ message: error instanceof z.ZodError ? "Confirmation is no longer valid" : error instanceof Error ? error.message : "Action could not be completed", activities: [{ tool: pending.tool, label: pending.tool.replace(/_/g, " "), status: "failed", detail: "Action could not be completed" }], cards: [], confirmation: null });
     }

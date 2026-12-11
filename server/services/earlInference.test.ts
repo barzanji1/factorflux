@@ -13,6 +13,8 @@ import {
 import {
   claimDurableEarlApproval,
   createDurableEarlApproval,
+  finalizeDurableEarlApproval,
+  getDurableEarlApproval,
   isEarlMutationToolAllowed,
 } from "./earlApprovals";
 
@@ -217,7 +219,8 @@ test("unauthorized financial mutations are strictly blocked from Earl approval w
   assert.equal(isEarlMutationToolAllowed("resend_broker_confirmation"), true);
 });
 
-test("durable Earl approvals persist in PostgreSQL, enforce ownership/TTL, and allow only one atomic claim", async () => {
+test("durable Earl approvals enforce concurrent locking, failure/interruption non-replay, expiry, and revocation", async () => {
+  // 1. Concurrent confirmation + completion
   const created = await createDurableEarlApproval({
     userId: "isolated-admin",
     tool: "hold_invoice",
@@ -235,13 +238,53 @@ test("durable Earl approvals persist in PostgreSQL, enforce ownership/TTL, and a
     claimDurableEarlApproval(created.id, "isolated-admin"),
   ]);
   const kinds = [c1.kind, c2.kind].sort();
-  assert.deepEqual(kinds, ["already_consumed", "claimed"]);
+  assert.deepEqual(kinds, ["already_executing", "claimed"]);
 
-  // Subsequent replay is also blocked
-  const replay = await claimDurableEarlApproval(created.id, "isolated-admin");
-  assert.equal(replay.kind, "already_consumed");
+  // Finalize as completed -> replay reports already_completed
+  assert.equal(await finalizeDurableEarlApproval(created.id, { status: "completed" }), true);
+  assert.equal((await getDurableEarlApproval(created.id))?.status, "completed");
+  assert.equal((await claimDurableEarlApproval(created.id, "isolated-admin")).kind, "already_completed");
 
-  // Expired approval cannot be claimed
+  // 2. Execution failure -> transitions to failed, cannot report false success or replay
+  const failing = await createDurableEarlApproval({
+    userId: "isolated-admin",
+    tool: "hold_invoice",
+    args: { invoice_id: 999999, reason: "Missing rate con" },
+  });
+  const failClaim = await claimDurableEarlApproval(failing.id, "isolated-admin");
+  assert.equal(failClaim.kind, "claimed");
+  assert.equal(await finalizeDurableEarlApproval(failing.id, { status: "failed", reason: "Invoice already funded" }), true);
+  const failedRow = await getDurableEarlApproval(failing.id);
+  assert.equal(failedRow?.status, "failed");
+  assert.equal(failedRow?.failureReason, "Invoice already funded");
+  const failedReplay = await claimDurableEarlApproval(failing.id, "isolated-admin");
+  assert.equal(failedReplay.kind, "already_failed");
+
+  // 3. Process interruption (claimed -> never finalized) -> stays executing, blocks duplicate execution and false success
+  const interrupted = await createDurableEarlApproval({
+    userId: "isolated-admin",
+    tool: "assign_task",
+    args: { title: "Check POD", assigned_to: "isolated-admin" },
+  });
+  const intClaim = await claimDurableEarlApproval(interrupted.id, "isolated-admin");
+  assert.equal(intClaim.kind, "claimed");
+  assert.equal((await getDurableEarlApproval(interrupted.id))?.status, "executing");
+  const intReplay = await claimDurableEarlApproval(interrupted.id, "isolated-admin");
+  assert.equal(intReplay.kind, "already_executing");
+
+  // 4. Permission revocation after proposal -> transitions to revoked, blocks replay
+  const revoked = await createDurableEarlApproval({
+    userId: "isolated-employee",
+    tool: "send_carrier_message",
+    args: { carrier_id: 10, message: "Hello" },
+  });
+  const revClaim = await claimDurableEarlApproval(revoked.id, "isolated-employee");
+  assert.equal(revClaim.kind, "claimed");
+  assert.equal(await finalizeDurableEarlApproval(revoked.id, { status: "revoked", reason: "permission_revoked" }), true);
+  assert.equal((await getDurableEarlApproval(revoked.id))?.status, "revoked");
+  assert.equal((await claimDurableEarlApproval(revoked.id, "isolated-employee")).kind, "already_revoked");
+
+  // 5. Expired approval cannot be claimed
   const expired = await createDurableEarlApproval({
     userId: "isolated-admin",
     tool: "assign_task",
@@ -250,4 +293,5 @@ test("durable Earl approvals persist in PostgreSQL, enforce ownership/TTL, and a
   });
   const expiredClaim = await claimDurableEarlApproval(expired.id, "isolated-admin");
   assert.equal(expiredClaim.kind, "expired");
+  assert.equal((await getDurableEarlApproval(expired.id))?.status, "expired");
 });
