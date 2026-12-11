@@ -185,7 +185,18 @@ import {
   ALL_PERMISSIONS,
   ROLE_DEFAULT_PERMISSIONS,
 } from "@shared/schema";
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  createEarlInferenceProvider,
+  classifyEarlProviderError,
+  canonicalToolFingerprint,
+  type EarlTranscriptMessage,
+} from "./services/earlInference";
+import {
+  createDurableEarlApproval,
+  claimDurableEarlApproval,
+  EARL_ALLOWED_MUTATION_TOOLS,
+  isEarlMutationToolAllowed,
+} from "./services/earlApprovals";
 import { resolveStaffPermissions } from "./services/staff-permissions";
 import { getAllowedEntitySetsForUser, isBrokerAllowedForUser, isCarrierAllowedForUser } from "./services/operationalRules";
 import { triggerBrokerFollowUp, processScheduledReminders, suppressCadence, invalidateTemplateCache } from "./services/brokerFollowUpEngine";
@@ -10804,13 +10815,10 @@ Trucking Pros Financial Team
     }
   });
 
-  // ─── AI Assistant ──────────────────────────────────────────────────────────
-  // Pending actions intentionally live server-side. The opaque id is the only
-  // thing returned to the browser and expires quickly, so it cannot be turned
-  // into an arbitrary method, URL, or request body by a caller.
-  type EarlPendingAction = { userId: string; tool: string; args: Record<string, unknown>; expiresAt: number };
-  const earlPendingActions = new Map<string, EarlPendingAction>();
-  const EARL_ACTION_TTL_MS = 5 * 60 * 1000;
+  // ─── AI Assistant (Earl) ───────────────────────────────────────────────────
+  // Pending approvals are persisted durably in PostgreSQL (ai_chat_logs) via
+  // server/services/earlApprovals.ts with atomic one-time claim (FOR UPDATE),
+  // surviving container restarts and preventing duplicate execution across instances.
   const EARL_MAX_RESULT_CHARS = 6000;
   const EARL_MAX_TOOL_ROUNDS = 4;
   const earlSystemPrompt = `You are Earl, the internal AI operator for FactorFlux — the freight factoring operating system built for Trucking Pros Financial. You have full knowledge of the system and can fetch live data and take actions on behalf of agents.
@@ -10920,7 +10928,7 @@ RESPOND:
       message: "Provide invoice_no or mc",
     }),
   };
-  const earlMutationTools = new Set(["hold_invoice", "assign_task", "send_carrier_message", "resend_broker_confirmation"]);
+  const earlMutationTools = EARL_ALLOWED_MUTATION_TOOLS;
   const earlToolPermission: Record<string, string[]> = {
     resend_broker_confirmation: ["invoices", "factoring"],
     search_system: ["dashboard", "carriers", "brokers", "invoices", "factoring", "tasks", "tickets"],
@@ -10958,9 +10966,21 @@ RESPOND:
       event: String(event.event ?? "tool_event"),
       tool: event.tool ? String(event.tool) : undefined,
       status: event.status ? String(event.status) : undefined,
+      actionId: event.actionId ? String(event.actionId) : undefined,
       entityIds: Array.isArray(event.entityIds) ? event.entityIds.slice(0, 20).map((id: unknown) => String(id)) : undefined,
       count: typeof event.count === "number" ? event.count : undefined,
       toolNames: Array.isArray(event.toolNames) ? event.toolNames.slice(0, 20).map((name: unknown) => String(name)) : undefined,
+      duplicateToolsSuppressed: typeof event.duplicateToolsSuppressed === "number" ? event.duplicateToolsSuppressed : undefined,
+      provider: event.provider ? String(event.provider) : undefined,
+      model: event.model ? String(event.model) : undefined,
+      rounds: typeof event.rounds === "number" ? event.rounds : undefined,
+      inputTokens: typeof event.inputTokens === "number" ? event.inputTokens : undefined,
+      outputTokens: typeof event.outputTokens === "number" ? event.outputTokens : undefined,
+      totalTokens: typeof event.totalTokens === "number" ? event.totalTokens : undefined,
+      estimatedCostUsd: typeof event.estimatedCostUsd === "number" ? event.estimatedCostUsd : undefined,
+      providerLatencyMs: typeof event.providerLatencyMs === "number" ? event.providerLatencyMs : undefined,
+      totalLatencyMs: typeof event.totalLatencyMs === "number" ? event.totalLatencyMs : undefined,
+      upstreamStatus: typeof event.upstreamStatus === "number" ? event.upstreamStatus : undefined,
       errorCategory: event.errorCategory ? String(event.errorCategory) : undefined,
       timestamp: new Date().toISOString(),
     };
@@ -11137,16 +11157,8 @@ RESPOND:
     return { data: { message: "Tool not available" } };
   };
 
-  const makeEarlPendingConfirmation = (req: any, tool: string, args: Record<string, unknown>) => {
-    const now = Date.now();
-    earlPendingActions.forEach((pending, pendingId) => {
-      if (pending.expiresAt <= now) earlPendingActions.delete(pendingId);
-    });
-    const id = crypto.randomBytes(24).toString("hex"); const expiresAt = Date.now() + EARL_ACTION_TTL_MS;
-    earlPendingActions.set(id, { userId: req.user.id, tool, args, expiresAt });
-    const labels: Record<string, string> = { hold_invoice: "Place invoice on hold", assign_task: "Create and assign task", send_carrier_message: "Send carrier portal message", resend_broker_confirmation: "Resend broker confirmation" };
-    return { id, tool, title: labels[tool], description: tool === "resend_broker_confirmation" ? `Resend broker receipt confirmation for invoice ${args.invoice_id}` : tool === "hold_invoice" ? `Place invoice ${args.invoice_id} on hold for: ${args.reason}` : tool === "assign_task" ? `Assign task “${args.title}” to ${args.assigned_to}` : `Send a message to carrier ${args.carrier_id}`, expiresAt: new Date(expiresAt).toISOString() };
-  };
+  const makeEarlPendingConfirmation = (req: any, tool: string, args: Record<string, unknown>) =>
+    createDurableEarlApproval({ userId: req.user.id, tool, args });
   const executeEarlMutation = async (tool: string, args: any, req: any) => {
     if (tool === "resend_broker_confirmation") {
       const invoiceId = Number(args.invoice_id);
@@ -11203,81 +11215,269 @@ RESPOND:
   };
 
   app.post("/api/ai/chat", requireAuth, async (req: any, res) => {
+    const requestStarted = Date.now();
+    const userId = req.user?.claims?.sub ?? req.user?.id;
+    let activeProvider = "anthropic";
+    let activeModel = "unconfigured";
+    let rounds = 0;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let estimatedCostUsd = 0;
+    let providerLatencyMs = 0;
+    let duplicateToolsSuppressed = 0;
+    const toolNames: string[] = [];
+
     try {
-      const apiKey = process.env.ANTHROPIC_API_KEY;
-      if (!apiKey) return res.status(503).json({ message: "AI Assistant is not configured. Ask your administrator to set the ANTHROPIC_API_KEY." });
       const rawMessages = req.body?.messages;
-      if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 20) return res.status(400).json({ message: "messages must contain 1 to 20 messages" });
-      const messages = rawMessages.map((message: any) => {
-        if (!message || !["user", "assistant"].includes(message.role) || typeof message.content !== "string" || !message.content.trim() || message.content.length > 12000) throw new Error("Invalid message format");
-        return { role: message.role, content: message.content.trim() };
+      if (!Array.isArray(rawMessages) || rawMessages.length === 0 || rawMessages.length > 20) {
+        return res.status(400).json({ message: "messages must contain 1 to 20 messages" });
+      }
+      const messages: EarlTranscriptMessage[] = rawMessages.map((message: any) => {
+        if (
+          !message ||
+          !["user", "assistant"].includes(message.role) ||
+          typeof message.content !== "string" ||
+          !message.content.trim() ||
+          message.content.length > 12000
+        ) {
+          throw new Error("Invalid message format");
+        }
+        return { role: message.role as "user" | "assistant", content: message.content.trim() };
       });
-      const client = new Anthropic({ apiKey }); let transcript: any[] = [...messages]; let finalMessage = ""; let confirmation: any = null; let mutationQueued = false; const cards: any[] = []; const activities: any[] = []; const toolNames: string[] = [];
+
+      const provider = createEarlInferenceProvider();
+      activeProvider = provider.provider;
+      activeModel = provider.model;
+
+      const transcript: EarlTranscriptMessage[] = [...messages];
+      let finalMessage = "";
+      let confirmation: any = null;
+      let mutationQueued = false;
+      const cards: any[] = [];
+      const activities: any[] = [];
+      const executedReadCache = new Map<string, string>();
+
       for (let round = 0; round < EARL_MAX_TOOL_ROUNDS; round++) {
-        const response: any = await client.messages.create({ model: "claude-sonnet-4-5", max_tokens: 1400, system: earlSystemPrompt, tools: earlToolDefinitions, messages: transcript });
-        transcript.push({ role: "assistant", content: response.content });
-        const text = response.content.filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n").trim();
-        const calls = response.content.filter((block: any) => block.type === "tool_use");
-        if (text) finalMessage = text;
-        if (!calls.length || response.stop_reason !== "tool_use") break;
-        const results: any[] = [];
-        for (const call of calls) {
-          const tool = String(call.name); const definition = earlToolDefinitions.find(item => item.name === tool);
-          if (!definition) { await earlLog(req.user.id, { event: "tool_denied", tool, reason: "unknown_tool" }); results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Unknown tool" }), is_error: true }); continue; }
+        rounds += 1;
+        const response = await provider.complete({
+          system: earlSystemPrompt,
+          messages: transcript,
+          tools: earlToolDefinitions,
+        });
+        activeModel = response.model;
+        inputTokens += response.usage.inputTokens;
+        outputTokens += response.usage.outputTokens;
+        estimatedCostUsd = Math.round((estimatedCostUsd + response.usage.estimatedCostUsd) * 1_000_000) / 1_000_000;
+        providerLatencyMs += response.latencyMs;
+
+        transcript.push({ role: "assistant", content: response.assistantContent });
+        if (response.text) finalMessage = response.text;
+        if (!response.toolCalls.length || response.stopReason !== "tool_use") break;
+
+        const results: Array<{ type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }> = [];
+        for (const call of response.toolCalls) {
+          const tool = String(call.name);
+          const definition = earlToolDefinitions.find(item => item.name === tool);
+          if (!definition || !earlToolSchemas[tool]) {
+            await earlLog(userId, { event: "tool_denied", tool, status: "denied", errorCategory: "unknown_tool" });
+            results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Unknown tool" }), is_error: true });
+            continue;
+          }
           let args: any;
-          try { args = earlToolSchemas[tool].parse(call.input ?? {}); } catch { await earlLog(req.user.id, { event: "tool_failed", tool, status: "failed", errorCategory: "invalid_input" }); activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Invalid tool input" }); results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Invalid tool input" }), is_error: true }); continue; }
+          try {
+            args = earlToolSchemas[tool].parse(call.input ?? {});
+          } catch {
+            await earlLog(userId, { event: "tool_failed", tool, status: "failed", errorCategory: "invalid_input" });
+            activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Invalid tool input" });
+            results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Invalid tool input" }), is_error: true });
+            continue;
+          }
           toolNames.push(tool);
-          if (!(await earlHasPermission(req, earlToolPermission[tool] ?? []))) { await earlLog(req.user.id, { event: "tool_denied", tool, status: "denied", errorCategory: "permission" }); activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Permission denied" }); results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "You do not have permission for this data or action." }), is_error: true }); continue; }
-          await earlLog(req.user.id, { event: "tool_call", tool, status: "running" });
+          if (!(await earlHasPermission(req, earlToolPermission[tool] ?? []))) {
+            await earlLog(userId, { event: "tool_denied", tool, status: "denied", errorCategory: "permission" });
+            activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Permission denied" });
+            results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "You do not have permission for this data or action." }), is_error: true });
+            continue;
+          }
+
+          const fingerprint = canonicalToolFingerprint(tool, args);
           if (earlMutationTools.has(tool)) {
+            if (!isEarlMutationToolAllowed(tool)) {
+              await earlLog(userId, { event: "tool_denied", tool, status: "denied", errorCategory: "unauthorized_financial_mutation" });
+              results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "This action is not permitted via Earl." }), is_error: true });
+              continue;
+            }
             if (mutationQueued) {
-              await earlLog(req.user.id, { event: "tool_denied", tool, status: "denied", errorCategory: "multiple_pending_actions" });
+              duplicateToolsSuppressed += 1;
+              await earlLog(userId, { event: "tool_denied", tool, status: "denied", errorCategory: "multiple_pending_actions" });
               activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Only one action can be confirmed at a time" });
               results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Only one action can be confirmed at a time." }), is_error: true });
               continue;
             }
-            confirmation = makeEarlPendingConfirmation(req, tool, args);
+            await earlLog(userId, { event: "tool_call", tool, status: "running" });
+            confirmation = await makeEarlPendingConfirmation(req, tool, args);
             mutationQueued = true;
             activities.push({ tool, label: tool.replace(/_/g, " "), status: "pending", detail: "Waiting for confirmation" });
-            await earlLog(req.user.id, { event: "tool_pending", tool, status: "pending" });
+            await earlLog(userId, { event: "tool_pending", tool, status: "pending", actionId: confirmation.id });
             results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ pending_confirmation: true, tool, message: "Confirmation is required before this action can execute." }) });
+          } else if (executedReadCache.has(fingerprint)) {
+            duplicateToolsSuppressed += 1;
+            await earlLog(userId, { event: "duplicate_tool_suppressed", tool, status: "completed" });
+            results.push({ type: "tool_result", tool_use_id: call.id, content: executedReadCache.get(fingerprint)! });
           } else {
-            try { const output = await executeEarlReadTool(tool, args, req); cards.push(...(output.cards ?? [])); await earlLog(req.user.id, { event: "tool_result", tool, status: "completed", count: Array.isArray(output.data) ? output.data.length : undefined }); activities.push({ tool, label: tool.replace(/_/g, " "), status: "completed" }); results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson(output.data) }); }
-            catch { await earlLog(req.user.id, { event: "tool_failed", tool, status: "failed", errorCategory: "data_access" }); activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Data unavailable" }); results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Unable to retrieve that data." }), is_error: true }); }
+            await earlLog(userId, { event: "tool_call", tool, status: "running" });
+            try {
+              const output = await executeEarlReadTool(tool, args, req);
+              cards.push(...(output.cards ?? []));
+              const serialized = earlJson(output.data);
+              executedReadCache.set(fingerprint, serialized);
+              await earlLog(userId, { event: "tool_result", tool, status: "completed", count: Array.isArray(output.data) ? output.data.length : undefined });
+              activities.push({ tool, label: tool.replace(/_/g, " "), status: "completed" });
+              results.push({ type: "tool_result", tool_use_id: call.id, content: serialized });
+            } catch {
+              await earlLog(userId, { event: "tool_failed", tool, status: "failed", errorCategory: "data_access" });
+              activities.push({ tool, label: tool.replace(/_/g, " "), status: "failed", detail: "Data unavailable" });
+              results.push({ type: "tool_result", tool_use_id: call.id, content: earlJson({ message: "Unable to retrieve that data." }), is_error: true });
+            }
           }
         }
         transcript.push({ role: "user", content: results });
         if (confirmation) break;
       }
+
       if (!finalMessage && !confirmation) {
-        const synthesis: any = await client.messages.create({ model: "claude-sonnet-4-5", max_tokens: 1400, system: earlSystemPrompt, messages: transcript });
-        finalMessage = synthesis.content.filter((block: any) => block.type === "text").map((block: any) => block.text).join("\n").trim();
+        rounds += 1;
+        const synthesis = await provider.complete({
+          system: earlSystemPrompt,
+          messages: transcript,
+        });
+        activeModel = synthesis.model;
+        inputTokens += synthesis.usage.inputTokens;
+        outputTokens += synthesis.usage.outputTokens;
+        estimatedCostUsd = Math.round((estimatedCostUsd + synthesis.usage.estimatedCostUsd) * 1_000_000) / 1_000_000;
+        providerLatencyMs += synthesis.latencyMs;
+        finalMessage = synthesis.text;
       }
-      if (!finalMessage) finalMessage = confirmation ? "I’m ready to do that. Please confirm the action." : "I couldn’t find a response for that request.";
-      const userId = req.user?.claims?.sub ?? req.user?.id;
-      await earlLog(userId, { event: "chat", status: "completed", count: messages.length, toolNames });
+
+      if (!finalMessage) {
+        finalMessage = confirmation
+          ? "I’m ready to do that. Please confirm the action."
+          : "I couldn’t find a response for that request.";
+      }
+
+      const totalLatencyMs = Date.now() - requestStarted;
+      const totalTokens = inputTokens + outputTokens;
+      await earlLog(userId, {
+        event: "chat",
+        status: "completed",
+        count: messages.length,
+        toolNames,
+        duplicateToolsSuppressed,
+        provider: activeProvider,
+        model: activeModel,
+        rounds,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        estimatedCostUsd,
+        providerLatencyMs,
+        totalLatencyMs,
+      });
+      console.log(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "info",
+        event: "earl_inference",
+        provider: activeProvider,
+        model: activeModel,
+        rounds,
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        estimatedCostUsd,
+        providerLatencyMs,
+        totalLatencyMs,
+        toolCount: toolNames.length,
+        duplicateToolsSuppressed,
+      }));
+
       const uniqueCards = Array.from(new Map(cards.filter(card => typeof card?.id === "string").map(card => [card.id, card])).values());
       res.json({ message: finalMessage, activities, cards: uniqueCards.slice(0, 10), confirmation });
     } catch (error: any) {
-      console.error("AI chat error:", error instanceof Error ? error.message : "unknown");
-      res.status(error?.message === "Invalid message format" ? 400 : 500).json({ message: error?.message === "Invalid message format" ? error.message : "Failed to get AI response" });
+      const totalLatencyMs = Date.now() - requestStarted;
+      if (error?.message === "Invalid message format") {
+        return res.status(400).json({ message: error.message });
+      }
+      const classified = classifyEarlProviderError(error);
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: "error",
+        event: "earl_inference_error",
+        provider: activeProvider,
+        model: activeModel,
+        errorCategory: classified.errorCategory,
+        upstreamStatus: classified.upstreamStatus ?? null,
+        httpStatus: classified.status,
+        totalLatencyMs,
+      }));
+      if (userId) {
+        await earlLog(userId, {
+          event: "chat_error",
+          status: "failed",
+          provider: activeProvider,
+          model: activeModel,
+          rounds,
+          inputTokens,
+          outputTokens,
+          totalTokens: inputTokens + outputTokens,
+          estimatedCostUsd,
+          providerLatencyMs,
+          totalLatencyMs,
+          upstreamStatus: classified.upstreamStatus,
+          errorCategory: classified.errorCategory,
+        });
+      }
+      if (classified.retryAfterSeconds) {
+        res.setHeader("Retry-After", String(classified.retryAfterSeconds));
+      }
+      res.status(classified.status).json({
+        message: classified.publicMessage,
+        errorCategory: classified.errorCategory,
+      });
     }
   });
 
   app.post("/api/ai/actions/:id/confirm", requireAuth, async (req: any, res) => {
     const id = String(req.params.id || "");
-    const pending = earlPendingActions.get(id);
-    if (!pending || pending.expiresAt <= Date.now()) { if (pending) earlPendingActions.delete(id); return res.status(404).json({ message: "Confirmation expired or not found", activities: [], cards: [], confirmation: null }); }
-    if (pending.userId !== req.user.id) return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
-    earlPendingActions.delete(id);
-    if (!(await earlHasPermission(req, earlToolPermission[pending.tool] ?? []))) { await earlLog(req.user.id, { event: "action_denied", tool: pending.tool, status: "denied", errorCategory: "permission" }); return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null }); }
+    const claim = await claimDurableEarlApproval(id, req.user.id);
+    if (claim.kind === "not_found" || claim.kind === "expired") {
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, status: "denied", errorCategory: claim.kind });
+      return res.status(404).json({ message: "Confirmation expired or not found", activities: [], cards: [], confirmation: null });
+    }
+    if (claim.kind === "already_consumed") {
+      await earlLog(req.user.id, { event: "action_duplicate_blocked", actionId: id, status: "denied", errorCategory: "already_consumed" });
+      return res.status(409).json({ message: "This action has already been confirmed and executed.", activities: [], cards: [], confirmation: null });
+    }
+    if (claim.kind === "forbidden") {
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, status: "denied", errorCategory: "owner_mismatch" });
+      return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
+    }
+
+    const pending = claim.action;
+    if (!isEarlMutationToolAllowed(pending.tool) || !earlToolSchemas[pending.tool]) {
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, tool: pending.tool, status: "denied", errorCategory: "unauthorized_financial_mutation" });
+      return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
+    }
+    if (!(await earlHasPermission(req, earlToolPermission[pending.tool] ?? []))) {
+      await earlLog(req.user.id, { event: "action_denied", actionId: id, tool: pending.tool, status: "denied", errorCategory: "permission" });
+      return res.status(403).json({ message: DENIED_MESSAGE, activities: [], cards: [], confirmation: null });
+    }
     try {
       const parsedArgs = earlToolSchemas[pending.tool].parse(pending.args);
       const result = await executeEarlMutation(pending.tool, parsedArgs, req);
-      await earlLog(req.user.id, { event: "action_confirmed", tool: pending.tool, status: "completed" });
+      await earlLog(req.user.id, { event: "action_confirmed", actionId: id, tool: pending.tool, status: "completed" });
       res.json({ message: result.message, activities: [{ tool: pending.tool, label: pending.tool.replace(/_/g, " "), status: "completed" }], cards: [], confirmation: null });
     } catch (error: any) {
-      await earlLog(req.user.id, { event: "action_failed", tool: pending.tool, status: "failed", errorCategory: error instanceof z.ZodError ? "invalid_saved_input" : "business_state" });
+      await earlLog(req.user.id, { event: "action_failed", actionId: id, tool: pending.tool, status: "failed", errorCategory: error instanceof z.ZodError ? "invalid_saved_input" : "business_state" });
       res.status(400).json({ message: error instanceof z.ZodError ? "Confirmation is no longer valid" : error instanceof Error ? error.message : "Action could not be completed", activities: [{ tool: pending.tool, label: pending.tool.replace(/_/g, " "), status: "failed", detail: "Action could not be completed" }], cards: [], confirmation: null });
     }
   });
