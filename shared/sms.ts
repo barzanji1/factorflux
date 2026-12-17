@@ -40,8 +40,8 @@ export const smsTemplates = [
   { id: "funding_completed", name: "Funding completed", body: "TPF: Funding is complete for invoice {{invoiceNumber}}. Sign in to your secure portal for details. Reply STOP to opt out." },
   { id: "document_resubmission", name: "Document resubmission", body: "TPF: Please resubmit the requested document through your secure portal. Contact your representative for details. Reply STOP to opt out." },
   { id: "invoice_verification", name: "Invoice verification", body: "TPF: Please contact your representative regarding invoice verification. Reply STOP to opt out." },
-  { id: "payment_reminder", name: "Payment reminder", body: "Trucking Pros Financial: Following up on an open invoice payment status. Please reply or contact us with an update." },
-  { id: "general", name: "General communication", body: "" },
+  { id: "payment_reminder", name: "Payment reminder", body: "", disabled: true, reason: "Disabled pending Twilio approval of factoring and financial messaging use cases." },
+  { id: "general", name: "General communication", body: "TPF: Please contact your representative regarding your account. Reply STOP to opt out." },
 ] as const;
 export function smsKeyword(body: string) {
   const word = body.trim().toUpperCase();

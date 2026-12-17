@@ -146,7 +146,7 @@ dbTest("STOP wins across carrier/broker links; HELP never opts in and web prefer
 dbTest("Number changes do not inherit old consent and do not authorize outbound to old numbers", async () => {
   await updateCustomerSmsConsent(carrier, { phone: "+13035550124", consent: false, disclosureVersion: SMS_DISCLOSURE_VERSION });
   assert.equal((await getCustomerSmsConsent(carrier)).consent, false);
-  await assert.rejects(prepareSms("carrier", carrierId, admin, { contactKey: `portal:${carrier.id}`, template: "general", body: "TPF: Fictional update. Reply STOP to opt out." }, cfg), /opted out/);
+  await assert.rejects(prepareSms("carrier", carrierId, admin, { contactKey: `portal:${carrier.id}`, template: "general", body: "TPF: Fictional update. Reply STOP to opt out." }, cfg), /consent/);
   const old = (await pool.query("SELECT state,withdrawn_at FROM sms_consents WHERE entity_type='carrier' AND contact_key=$1 AND phone=$2", [`portal:${carrier.id}`, phone])).rows[0];
   assert.equal(old.state, "revoked"); assert(old.withdrawn_at);
 });

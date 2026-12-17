@@ -84,6 +84,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
   const [reviewContact, setReviewContact] = useState("");
   const [reviewNote, setReviewNote] = useState("");
   const [sentMessage, setSentMessage] = useState("");
+  const [sendKey, setSendKey] = useState("");
   const [mutationError, setMutationError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const [dialogElement, setDialogElement] = useState<HTMLDivElement | null>(null);
@@ -103,7 +104,10 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
   });
   const contacts = data?.contacts ?? [];
   const selectedContact = contacts.find((contact) => contact.key === contactKey);
-  const templates: readonly SmsTemplate[] = data?.templates ?? smsTemplates;
+  const templates: readonly SmsTemplate[] = (data?.templates ?? smsTemplates).map((template) => template.id === "payment_reminder"
+    ? { ...template, disabled: true, reason: template.reason || "Unavailable for this restricted messaging use case." }
+    : template);
+  const currentTemplate = templates.find((template) => template.id === templateId);
   const primaryContact = contacts.find((contact) => contact.primary || contact.isPrimary || contact.is_primary) ?? contacts[0];
   const completedPayouts = data?.completedPayouts ?? [];
   const draftSegments = useMemo(() => smsSegments(body), [body]);
@@ -122,6 +126,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     setPayoutId("");
     setBody("");
     setPrepared(null);
+    setSendKey("");
     setSentMessage("");
     setMutationError("");
     setConsentOpen(false);
@@ -177,29 +182,43 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     }
   }, [historyItems, prepared]);
 
-  const directSendMutation = useMutation({
+  const prepareMutation = useMutation({
     mutationFn: async (snapshot: DraftSnapshot) => {
       const contact = contacts.find((entry) => entry.key === snapshot.contactKey);
-      if (!contact) throw new Error("Choose a contact before sending a message.");
-      if (contact.suppressed) throw new Error("This recipient opted out via STOP and cannot be messaged until they reply START.");
-      if (snapshot.templateId === "funding_completed" && !snapshot.payoutId) throw new Error("Choose a completed payout before sending this message.");
-      const preparedMsg = await postJson<PreparedMessage>(`${base}/prepare`, {
+      if (!contact) throw new Error("Choose a contact before preparing a message.");
+      if (contact.consent !== "granted" || contact.suppressed) throw new Error("This contact is not currently eligible for messaging.");
+      if (snapshot.templateId === "funding_completed" && !snapshot.payoutId) throw new Error("Choose a completed payout before preparing this message.");
+      return postJson<PreparedMessage>(`${base}/prepare`, {
         contactKey: snapshot.contactKey, body: snapshot.body.trim(), template: snapshot.templateId,
         ...(snapshot.templateId === "funding_completed" ? { payoutId: Number(snapshot.payoutId) } : {}),
-      });
-      return postJson<SendSmsResponse>(`${base}/send`, {
-        confirmationToken: preparedMsg.confirmationToken,
-        idempotencyKey: crypto.randomUUID(),
       });
     },
     onMutate: () => setMutationError(""),
     onSuccess: (result, snapshot) => {
       if (!draftMatches(draftRef.current, snapshot)) return;
+      followLatest.current = true;
+      setPrepared(result);
+      setSendKey(crypto.randomUUID());
+      setSentMessage("");
+    },
+    onError: (err, snapshot) => {
+      if (draftMatches(draftRef.current, snapshot)) setMutationError(errorMessage(err));
+    },
+  });
+  const sendMutation = useMutation({
+    mutationFn: async (args: { context: string; prepared: PreparedMessage; key: string; draft: DraftSnapshot }) => {
+      if (args.context !== contextRef.current) throw new Error("This message context changed. Review the current conversation.");
+      return postJson<SendSmsResponse>(`${base}/send`, { confirmationToken: args.prepared.confirmationToken, idempotencyKey: args.key });
+    },
+    onMutate: () => setMutationError(""),
+    onSuccess: (result, args) => {
+      if (args.context !== contextRef.current || !draftMatches(draftRef.current, args.draft)) return;
       const status = result?.message?.status;
-      setSentMessage(status === "queued" ? "Message queued for delivery."
-        : status === "accepted" ? "Message accepted by Twilio."
-          : status ? `SMS status: ${status}.` : "Message sent.");
+      setSentMessage(status === "queued" ? "Message queued. Delivery is not confirmed."
+        : status === "accepted" ? "Provider accepted the message. Delivery is not confirmed."
+          : status ? `SMS status: ${status}. Delivery is not confirmed.` : "The SMS request response was received. Delivery is not confirmed.");
       setPrepared(null);
+      setSendKey("");
       setBody("");
       setTemplateId("general");
       setPayoutId("");
@@ -207,9 +226,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
       setPage(1);
       void queryClient.invalidateQueries({ queryKey: [base] });
     },
-    onError: (err, snapshot) => {
-      if (draftMatches(draftRef.current, snapshot)) setMutationError(errorMessage(err));
-    },
+    onError: (err, args) => { if (args.context === contextRef.current) setMutationError(errorMessage(err)); },
   });
   const consentMutation = useMutation({
     mutationFn: async (args: { context: string; contactKey: string; state: "granted" | "revoked"; source: string; evidence: string; disclosureVersion: string }) => {
@@ -246,21 +263,22 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     onError: (err, args) => { if (args.context === contextRef.current) setMutationError(errorMessage(err)); },
   });
 
-  const editBody = (value: string) => { setBody(value); setPrepared(null); setSentMessage(""); };
+  const editBody = (value: string) => { setBody(value); setPrepared(null); setSendKey(""); setSentMessage(""); };
   const chooseContact = (key: string) => {
-    setContactKey(key); setPrepared(null); setSentMessage("");
+    setContactKey(key); setPrepared(null); setSendKey(""); setSentMessage("");
     setReviewContact(key);
   };
   const chooseTemplate = (id: string) => {
-    setTemplateId(id); setPrepared(null); setSentMessage("");
+    setTemplateId(id); setPrepared(null); setSendKey(""); setSentMessage("");
     const template = templates.find((entry) => entry.id === id);
     if (template && !template.disabled) setBody(template.body);
     setPayoutId("");
   };
-  const contextualWarning = selectedContact?.suppressed
-    ? "This recipient opted out via STOP. Do not message until they reply START."
-    : !data?.config.liveEnabled ? data?.config.message || "SMS sending is currently unavailable."
-      : !selectedContact ? "Choose a contact to send a message." : "";
+  const contextualWarning = selectedContact && (selectedContact.consent !== "granted" || selectedContact.suppressed)
+    ? selectedContact.suppressed ? "This contact is suppressed. Do not send messages." : selectedContact.consent === "revoked" ? "Consent is revoked. Do not contact this person." : "No recorded SMS consent. Directory presence is not permission to message."
+    : !data?.config.liveEnabled ? data?.config.message || "Sending is unavailable; history and review remain available."
+      : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
+        : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
   const readiness = data?.config.readiness;
   const loadOlder = () => {
     if (lastLoadedPage >= pageCount || isFetching) return;
@@ -268,11 +286,11 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     setPage(Math.min(pageCount, lastLoadedPage + 1));
   };
   const requestClose = (next: boolean) => {
-    if (!directSendMutation.isPending && !consentMutation.isPending && !associateMutation.isPending) onOpenChange(next);
+    if (!prepareMutation.isPending && !sendMutation.isPending && !consentMutation.isPending && !associateMutation.isPending) onOpenChange(next);
   };
-  const disabledDraft = directSendMutation.isPending;
-  const maySend = !!selectedContact && !selectedContact.suppressed && !!body.trim()
-    && !(templateId === "funding_completed" && !payoutId) && !liveDisabled && !disabledDraft;
+  const disabledDraft = prepareMutation.isPending || sendMutation.isPending || !!prepared;
+  const mayPrepare = !!selectedContact && selectedContact.consent === "granted" && !selectedContact.suppressed && !!body.trim()
+    && !currentTemplate?.disabled && !(templateId === "funding_completed" && !payoutId) && !liveDisabled && !disabledDraft;
   const historyError = error ? errorMessage(error) : "";
 
   return <Dialog open={open} onOpenChange={requestClose}>
@@ -294,8 +312,10 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
               <SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent>
             </Select>
           </div>
-          {selectedContact?.suppressed && <span className="text-[var(--ff-backoffice-warning)]">Opted out (STOP)</span>}
-          <span className={liveDisabled ? "text-[var(--ff-backoffice-warning)]" : "text-[var(--ff-backoffice-success)]"}>Messaging: {data ? liveDisabled ? "Unavailable" : "Ready" : "Checking"}</span>
+          {selectedContact && <span className={selectedContact.consent === "granted" && !selectedContact.suppressed ? "text-[var(--ff-backoffice-success)]" : "text-[var(--ff-backoffice-warning)]"}>
+            Consent: {selectedContact.consent}{selectedContact.suppressed ? " · suppressed" : ""}
+          </span>}
+          <span className={liveDisabled ? "text-[var(--ff-backoffice-warning)]" : "text-[var(--ff-backoffice-success)]"}>Messaging: {data ? liveDisabled ? "Unavailable" : "Enabled by configuration" : "Checking"}</span>
           {canManageConsent && <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => setConsentOpen((v) => !v)} aria-expanded={consentOpen}>
             {consentOpen ? "Close consent controls" : "Consent controls"} {consentOpen ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />}
           </Button>}
@@ -374,19 +394,24 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
         </div>}
         <Label htmlFor="sms-body" className="sr-only">Message body</Label>
         <Textarea id="sms-body" className="sms-body-field min-h-[68px] max-h-32 resize-y text-xs" value={body} maxLength={1200} rows={2}
-          onChange={(event) => editBody(event.target.value)} disabled={disabledDraft} placeholder="Write a message to this contact..." aria-describedby="sms-segment-help" />
+          onChange={(event) => editBody(event.target.value)} disabled={disabledDraft || !!prepared} placeholder="Write a concise message. Confirm consent before preparing." aria-describedby="sms-segment-help" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Label htmlFor="sms-template" className="sr-only">Message template</Label>
-            <Select value={templateId} onValueChange={chooseTemplate} disabled={disabledDraft}>
+            <Select value={templateId} onValueChange={chooseTemplate} disabled={disabledDraft || !!prepared}>
               <SelectTrigger id="sms-template" className="h-8 min-w-[145px] max-w-[220px] text-[10px]"><SelectValue /></SelectTrigger>
-              <SelectContent>{templates.map((template) => <SelectItem key={template.id} value={template.id}>{template.name}</SelectItem>)}</SelectContent>
+              <SelectContent>{templates.map((template) => <SelectItem key={template.id} value={template.id} disabled={template.disabled}>{template.name}{template.disabled ? " · unavailable" : ""}</SelectItem>)}</SelectContent>
             </Select>
             <p id="sms-segment-help" className={`truncate text-[9px] ${muted}`} title={`${body.length}/1200 characters · ${draftSegments.segments} SMS segments · ${draftSegments.encoding}`}>{body.length}/1200 · {draftSegments.segments} SMS</p>
           </div>
-          <Button size="sm" className="shrink-0" disabled={!maySend || directSendMutation.isPending || isLoading} onClick={() => directSendMutation.mutate(draftSignature)}>
-            <Send className="mr-1.5 h-3.5 w-3.5" />{directSendMutation.isPending ? "Sending…" : "Send Message"}
-          </Button>
+          {prepared ? <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => { setPrepared(null); setSendKey(""); }}>Edit message</Button>
+            <Button size="sm" disabled={sendMutation.isPending || liveDisabled || selectedContact?.consent !== "granted" || selectedContact.suppressed} onClick={() => sendMutation.mutate({ context, prepared, key: sendKey, draft: draftSignature })}>
+              <Send className="mr-1.5 h-3.5 w-3.5" />{sendMutation.isPending ? "Sending…" : "Confirm and send"}
+            </Button>
+          </div> : <Button size="sm" className="shrink-0" disabled={!mayPrepare || prepareMutation.isPending || isLoading} onClick={() => prepareMutation.mutate(draftSignature)}>
+            <Send className="mr-1.5 h-3.5 w-3.5" />{prepareMutation.isPending ? "Preparing…" : "Send Message"}
+          </Button>}
         </div>
       </section>
 

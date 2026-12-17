@@ -74,14 +74,12 @@ async function suppressProviderOptOut(q: Q, config: SmsConfig, phone: string) {
     ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='provider_stop',updated_at=now()`, [randomUUID(), config.environment, phone]);
   await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
 }
-async function allowed(q: Q, config: SmsConfig, _type: SmsEntity, _id: number, contact: { key: string; phone: string; name: string }) {
-  const stopped = await q.query(
-    "SELECT 1 FROM sms_suppressions WHERE environment=$1 AND phone=$2 AND state='suppressed'",
-    [config.environment, contact.phone],
-  );
-  if (stopped.rowCount) {
-    fail(409, "This recipient opted out via STOP and cannot be messaged until they reply START.");
-  }
+async function allowed(q: Q, config: SmsConfig, type: SmsEntity, id: number, contact: { key: string; phone: string; name: string }) {
+  const result = await q.query(`SELECT 1 FROM sms_consents c WHERE environment=$1 AND entity_type=$2 AND entity_id=$3 AND contact_key=$4 AND phone=$5 AND state='granted'
+    AND contact_name=$6 AND consented_at IS NOT NULL AND user_id IS NOT NULL AND btrim(source)<>''
+    AND btrim(disclosure_version)<>'' AND (contact_key NOT LIKE 'portal:%' OR (user_role=entity_type AND user_id=split_part(contact_key,':',2)))
+    AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`, [config.environment, type, id, contact.key, contact.phone, contact.name]);
+  if (!result.rowCount) fail(409, "Documented SMS consent is required and the recipient must not be opted out");
 }
 async function completedPayout(q: Q, type: SmsEntity, id: number, payoutId?: number | null) {
   if (type !== "carrier" || !payoutId) fail(400, "Select a completed carrier payout");
@@ -141,7 +139,8 @@ export async function saveSmsConsent(type: SmsEntity, id: number, actor: SmsActo
 // binds the exact authorized contact, number and content, never a mutable UI draft.
 export async function prepareSms(type: SmsEntity, id: number, actor: SmsActor, raw: unknown, config = smsConfig()) {
   const input = smsDraft.parse(raw);
-  if (!smsTemplates.some(t => t.id === input.template)) fail(400, "Unknown template");
+  const template = smsTemplates.find(t => t.id === input.template) || fail(400, "Unknown template");
+  if ("disabled" in template && template.disabled) fail(409, template.reason);
   if (!config.liveEnabled) fail(503, config.message);
   return smsTransaction(async q => {
     const row = await smsRecord(q, type, id, actor);
@@ -151,7 +150,8 @@ export async function prepareSms(type: SmsEntity, id: number, actor: SmsActor, r
     const payout = input.template === "funding_completed" ? await completedPayout(q, type, id, input.payoutId) : null;
     const token = randomUUID();
     const body = payout ? input.body.replaceAll("{{invoiceNumber}}", payout.invoice_number) : input.body;
-    if (/\{\{[^}]+\}\}/.test(body) || body.length > 1200) fail(400, "Resolve message placeholders before sending");
+    if (/\{\{[^}]+\}\}/.test(body) || body.length > 1200) fail(400, "Resolve message placeholders before confirming");
+    if (!/^TPF:/i.test(body) || !/reply STOP to opt out\.?$/i.test(body)) fail(400, "Include TPF identification and 'Reply STOP to opt out.'");
     const fingerprint = hash([actor.id, type, id, contact.key, contact.phone, body, input.payoutId || null]);
     await q.query(`INSERT INTO sms_messages(id,environment,entity_type,entity_id,contact_key,contact_name,phone,sender,direction,body,actor_id,fingerprint,status,template,payout_id)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'outbound',$9,$10,$11,'prepared',$12,$13)`, [token, config.environment, type, id, contact.key, contact.name, contact.phone, config.from, body, actor.id, fingerprint, input.template, input.payoutId || null]);
@@ -178,6 +178,9 @@ export async function queueSms(type: SmsEntity, id: number, actor: SmsActor, tok
       fail(409, "This confirmation was already used");
     }
     if (Date.now() - new Date(m.created_at).getTime() > 300000) fail(409, "Confirmation expired. Review the message again");
+    const rate = await q.query(`SELECT count(*)::int n FROM sms_messages WHERE environment=$1 AND direction='outbound' AND status<>'prepared' AND created_at>now()-interval '1 hour'
+      AND (actor_id=$2 OR phone=$3)`, [config.environment, actor.id, m.phone]);
+    if (rate.rows[0].n >= 20) fail(429, "Hourly SMS limit reached");
     await q.query("UPDATE sms_messages SET status='queued',idempotency_key=$2,updated_at=now() WHERE id=$1", [token, key]);
     await audit(q, config, actor.id, "confirmed", token, { fingerprint: m.fingerprint });
     return { message: { id: token, status: "queued" } };
@@ -195,25 +198,15 @@ export async function reviewSms(actor: SmsActor, page = 1, config = smsConfig())
   for (const message of items.rows) enriched.push({ ...message, candidates: await smsBindings(pool, message.phone, config) });
   return { items: enriched, total: count.rows[0].total, page, pageSize: 15 };
 }
-async function smsBindings(q: Q, phone: string, _config: SmsConfig) {
-  const seen = new Set<string>();
+async function smsBindings(q: Q, phone: string, config: SmsConfig) {
+  const bindings = await q.query("SELECT DISTINCT entity_type,entity_id,contact_key,contact_name FROM sms_consents WHERE environment=$1 AND phone=$2", [config.environment, phone]);
   const valid: Array<{ entityType: SmsEntity; entityId: number; entityName: string; contactKey: string; contactName: string; phone: string }> = [];
-  const pushUnique = (entry: { entityType: SmsEntity; entityId: number; entityName: string; contactKey: string; contactName: string; phone: string }) => {
-    const k = `${entry.entityType}:${entry.entityId}:${entry.contactKey}`;
-    if (!seen.has(k)) { seen.add(k); valid.push(entry); }
-  };
-
-  // Match active carrier and broker directory contacts directly so replies route even without a consent row.
-  const carrierRows = await q.query("SELECT id,name,phone,contact_person,status,owners FROM clients WHERE status='active'");
-  for (const row of carrierRows.rows) {
-    for (const c of await smsContacts(q, "carrier", row.id, row)) {
-      if (c.phone === phone) pushUnique({ entityType: "carrier", entityId: row.id, entityName: row.name, contactKey: c.key, contactName: c.name, phone });
-    }
-  }
-  const brokerRows = await q.query("SELECT id,name,phone,contact_person,status,'[]'::jsonb AS owners FROM brokers WHERE status='active'");
-  for (const row of brokerRows.rows) {
-    for (const c of await smsContacts(q, "broker", row.id, row)) {
-      if (c.phone === phone) pushUnique({ entityType: "broker", entityId: row.id, entityName: row.name, contactKey: c.key, contactName: c.name, phone });
+  for (const b of bindings.rows) {
+    if (!["carrier", "broker"].includes(b.entity_type)) continue;
+    const table = b.entity_type === "carrier" ? "clients" : "brokers";
+    const r = await q.query(`SELECT id,name,phone,contact_person,status,${b.entity_type === "carrier" ? "owners" : "'[]'::jsonb AS owners"} FROM ${table} WHERE id=$1`, [b.entity_id]);
+    if (r.rowCount && (await smsContacts(q, b.entity_type, b.entity_id, r.rows[0])).some(c => c.key === b.contact_key && c.phone === phone && c.name === b.contact_name)) {
+      valid.push({ entityType: b.entity_type, entityId: b.entity_id, entityName: r.rows[0].name, contactKey: b.contact_key, contactName: b.contact_name, phone });
     }
   }
   return valid;
