@@ -171,9 +171,14 @@ export async function companyFor(role: AccessRole, id: number, tx: Queryable = p
   return row;
 }
 export type AccessSender = (data: { to: string; token: string; kind: "invitation" | "reset"; companyName: string }) => Promise<boolean>;
+function isAccessEmailDeliveryEnabled(): boolean {
+  if (process.env.ACCESS_EMAIL_DELIVERY_ENABLED === "false") return false;
+  if (process.env.NODE_ENV === "test") return process.env.ACCESS_EMAIL_DELIVERY_ENABLED === "true";
+  return true;
+}
+
 export const sendAccessEmail: AccessSender = async ({ to, token, kind, companyName }) => {
-  // Explicitly opt in only after live delivery approval. Tests inject a capture.
-  if (process.env.ACCESS_EMAIL_DELIVERY_ENABLED !== "true") return false;
+  if (!isAccessEmailDeliveryEnabled()) return false;
   const path = kind === "invitation" ? "/activate" : "/reset-password";
   const url = new URL(path, PRODUCTION_APP_URL);
   url.hash = new URLSearchParams({ token }).toString();
@@ -198,12 +203,13 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
   async function deliver(row: any, token: string) {
     let sent = false;
     try { sent = await send({ to: row.email, token, kind: "invitation", companyName: row.company_name }); } catch { /* No bearer/provider error logging. */ }
-    const status = sent ? "sent" : process.env.ACCESS_EMAIL_DELIVERY_ENABLED === "true" ? "failed" : "disabled";
+    const enabled = isAccessEmailDeliveryEnabled();
+    const status = sent ? "sent" : enabled ? "failed" : "disabled";
     // A concurrent resend must not let this older delivery update the new generation.
     await pool.query("UPDATE external_access_invitations SET delivery_status=$3 WHERE id=$1 AND token_hash=$2", [row.id, tokenHash(token), status]);
     row.delivery_status = status;
     return { invitation: safeInvitation(row), deliverySent: sent,
-      ...(!sent ? { deliveryNotice: "Invitation saved, but email was not sent. Live delivery requires explicit enablement; resend after delivery is available." } : {}) };
+      ...(!sent ? { deliveryNotice: enabled ? "Invitation saved, but email delivery failed. Check email configuration and click Resend." : "Invitation saved, but email delivery is disabled." } : {}) };
   }
   async function issue(role: AccessRole, companyId: number, rawEmail: string, staffId: string) {
     const email = accessEmail.parse(rawEmail);
