@@ -145,7 +145,15 @@ export default function AccessManager(props: Props) {
         body: JSON.stringify({ role: selectedRole, companyId: selectedCompany, email: email.trim() }),
       });
       setEmail("");
-      setNotice(result.deliverySent ? "Invitation created and sent." : result.deliveryNotice || "Invitation created. Email delivery is unavailable; resend when ready.");
+      if (result.deliverySent) {
+        setNotice("Invitation created and sent.");
+      } else {
+        setActionError({
+          message: result.deliveryNotice || "Invitation saved, but email delivery failed. Check email configuration and click Resend.",
+          invitationId: result.invitation?.id,
+          canResend: Boolean(result.invitation?.id),
+        });
+      }
       await loadRows(1, 1);
     } catch (cause) {
       const err = cause as Error & { status?: number; code?: string; conflictType?: string; invitationId?: number; canResend?: boolean };
@@ -163,7 +171,17 @@ export default function AccessManager(props: Props) {
     setBusy(true); setActionError(null); setNotice("");
     try {
       const result = await requestJson<{ deliverySent?: boolean; deliveryNotice?: string }>(`/api/access/invitations/${id}/${action}`, { method: "POST" });
-      setNotice(action === "revoke" ? "Invitation revoked." : result.deliverySent ? "Invitation email sent again." : result.deliveryNotice || "Invitation is still active, but email delivery is unavailable.");
+      if (action === "revoke") {
+        setNotice("Invitation revoked.");
+      } else if (result.deliverySent) {
+        setNotice("Invitation email sent again.");
+      } else {
+        setActionError({
+          message: result.deliveryNotice || "Invitation is still active, but email delivery failed. Check email configuration and retry.",
+          invitationId: id,
+          canResend: true,
+        });
+      }
       await loadRows(invitationPage, accountPage);
     } catch (cause) {
       const err = cause as Error & { status?: number; code?: string; conflictType?: string };

@@ -185,6 +185,7 @@ export const sendAccessEmail: AccessSender = async ({ to, token, kind, companyNa
   const subject = kind === "invitation" ? "Your Trucking Pros Financial invitation" : "Reset your Trucking Pros Financial password";
   return sendEmail({
     to, subject,
+    idempotencyKey: `external-access/${kind}/${tokenHash(token).slice(0, 32)}`,
     text: `${subject}\n${companyName}\n${url.href}\nThis single-use link expires in ${kind === "invitation" ? "48 hours" : "30 minutes"}.`,
     html: wrapEmail(subject, `<p>${escapeEmailHtml(companyName)}</p><p><a href="${escapeEmailHtml(url.href)}">${kind === "invitation" ? "Accept invitation" : "Reset password"}</a></p><p>This private single-use link expires in ${kind === "invitation" ? "48 hours" : "30 minutes"}. Ignore this email if unexpected.</p>`),
     // Do not persist bearer links in the staff-visible email log or retry payload.
