@@ -20,15 +20,18 @@ associations or financial-operation interruptions.
 contacts, track consent and STOP/HELP, and isolate provider failures from
 financial workflows.
 
-Outbound SMS requires explicit confirmation. No live SMS or deployment is
-authorized merely by approving development implementation.
+Agents can message any registered carrier or broker contact directly without
+requiring per-contact consent evidence forms, TPF/STOP text formatting locks,
+or a two-step prepare/confirm gate. Keep STOP opt-out suppression active so
+only recipients who explicitly text STOP are blocked until they reply START.
 
-**Why:** The user required confirmation before sending and separate explicit
-approval for live delivery and deployment.
+**Why:** On 2026-12-17, after Twilio approved the A2P 10DLC CUSTOMER_CARE
+campaign, the user explicitly requested removing SMS friction and per-contact
+consent blocking while keeping STOP opt-out protection and activating live SMS.
 
-**How to apply:** Use mocked delivery for development/testing and create a fresh
-checkpoint before implementation; seek explicit approval before live provider
-activation or messages.
+**How to apply:** Allow one-click free-form SMS and all templates (including
+payment reminders) for active contacts not in `sms_suppressions`; preserve
+STOP/START suppression, Twilio signature validation, and record-level auth.
 
 Customer SMS consent must be optional and initially unchecked during
 invitation-based onboarding. Declining or withdrawing must not prevent account

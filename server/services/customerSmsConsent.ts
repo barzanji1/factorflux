@@ -33,6 +33,7 @@ export async function writeCustomerSmsConsent(q: Q, identity: SmsCustomer, raw: 
   const withdrawn = new Set(prior.rows.filter(r => r.state === "granted" && (!input.consent || r.phone !== phone)).map(r => r.phone).filter(Boolean));
   // Withdrawal applies across brand/company links for this number, but cannot
   // overwrite the stronger provenance of a Twilio STOP/manual suppression.
+  if (!input.consent && phone) withdrawn.add(phone);
   for (const number of withdrawn) {
     await q.query(`INSERT INTO sms_suppressions(id,environment,phone,state,reason) VALUES($1,$2,$3,'suppressed','customer_withdrawal')
       ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',

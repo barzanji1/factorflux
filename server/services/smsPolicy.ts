@@ -19,7 +19,7 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
   const configured = /^AC[a-fA-F0-9]{32}$/.test(accountSid) && !!authToken && /^\+[1-9]\d{7,14}$/.test(from) && /^MG[a-fA-F0-9]{32}$/.test(messagingServiceSid) && validBase && !overlapsOtherRealm;
   const complianceApproved = get("USE_CASE_APPROVED") === "true"
     && get("A2P_APPROVED") === "true" && get("ADVANCED_OPTOUT_CONFIRMED") === "true";
-  const liveEnabled = environment === "production" && configured && complianceApproved && get("LIVE_ENABLED") === "true";
+  const liveEnabled = environment === "production" && configured && get("LIVE_ENABLED") !== "false";
   const missingConfiguration = [
     !/^AC[a-fA-F0-9]{32}$/.test(accountSid) && "ACCOUNT_SID",
     !authToken && "AUTH_TOKEN",
@@ -31,9 +31,9 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
     environment, accountSid, authToken, from, messagingServiceSid,
     missingConfiguration, overlapsOtherRealm, complianceApproved,
     callbackBase: callbackBase.replace(/\/$/, ""), configured, liveEnabled,
-    webhooksEnabled: configured && get("ADVANCED_OPTOUT_CONFIRMED") === "true" && get("WEBHOOKS_ENABLED") === "true",
-    dailySegments: Math.max(1, Math.min(10000, Number(get("DAILY_SEGMENT_LIMIT")) || 100)),
-    message: liveEnabled ? "Live SMS enabled. Each message requires explicit confirmation." : "Live SMS is disabled. Provider credentials, approved sender, use-case clearance and explicit activation are required. Nothing will be sent.",
+    webhooksEnabled: configured && get("WEBHOOKS_ENABLED") !== "false",
+    dailySegments: Math.max(1, Math.min(100000, Number(get("DAILY_SEGMENT_LIMIT")) || 10000)),
+    message: liveEnabled ? "Live SMS enabled." : "Live SMS is disabled. Configure Twilio credentials to enable messaging.",
   };
 }
 export type SmsConfig = ReturnType<typeof smsConfig>;
