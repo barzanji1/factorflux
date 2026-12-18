@@ -35,8 +35,65 @@
 .sms-preferences__skeleton i:first-child { width: 62%; height: 40px; }
 .sms-preferences__skeleton i:last-child { width: 86%; }
 .sms-preferences__disclosure { margin: 14px 0 0; color: #71808b; font-size: 10px; line-height: 1.55; }
-.broker-portal .bp-portal-nav { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 19px; padding:8px 0 12px; border-bottom:1px solid hsl(var(--border)); }
-.broker-portal .bp-portal-nav a { display:inline-flex; align-items:center; min-height:34px; padding:0 12px; border-radius:8px; color:hsl(var(--muted-foreground)); font-size:12px; font-weight:700; text-decoration:none; }
-.broker-portal .bp-portal-nav a:hover,.broker-portal .bp-portal-nav a[aria-current="page"] { color:hsl(var(--foreground)); background:hsl(var(--muted)/.5); }
+.broker-portal .bp-portal-nav { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 16px; padding:10px 0 12px; border-bottom:1px solid #345566; }
+.broker-portal .bp-portal-nav a { display:inline-flex; align-items:center; min-height:36px; padding:0 13px; border-radius:9px; color:#b2c7d5; font-size:13px; font-weight:600; text-decoration:none; }
+.broker-portal .bp-portal-nav a:hover,.broker-portal .bp-portal-nav a[aria-current="page"] { color:#edf6fb; background:rgba(27,117,128,.28); }
+.client-portal .sms-preferences, .broker-portal .sms-preferences {
+  border: 1px solid #527488;
+  border-radius: 16px;
+  background: linear-gradient(150deg, rgba(45, 76, 96, .92), rgba(16, 42, 60, .98));
+  box-shadow: 0 12px 28px rgba(0, 9, 18, .24), inset 0 1px 0 rgba(220, 241, 250, .25);
+  color: #edf6fb;
+}
+.client-portal .sms-preferences__icon, .broker-portal .sms-preferences__icon {
+  color: #5fe0d1;
+  background: #203f52;
+  border: 1px solid #507c8b;
+}
+.client-portal .sms-preferences__heading p, .broker-portal .sms-preferences__heading p,
+.client-portal .sms-preferences__disclosure, .broker-portal .sms-preferences__disclosure { color: #b2c7d5; }
+.client-portal .sms-preferences__status, .broker-portal .sms-preferences__status {
+  border-left: 3px solid #5fe0d1;
+  background: rgba(16, 42, 60, .82);
+  color: #b2c7d5;
+  border-radius: 8px;
+}
+.client-portal .sms-preferences__status strong, .broker-portal .sms-preferences__status strong { color: #edf6fb; }
+.client-portal .sms-controls--compact, .broker-portal .sms-controls--compact {
+  border-color: #345566;
+  background: rgba(12, 34, 50, .78);
+  color: #edf6fb;
+}
+.client-portal .sms-controls--compact .sms-controls__phone input,
+.broker-portal .sms-controls--compact .sms-controls__phone input {
+  color: #edf6fb;
+  border-color: #547286;
+  background: #102a3c;
+}
+.client-portal .sms-controls--compact .sms-controls__label > span,
+.broker-portal .sms-controls--compact .sms-controls__label > span,
+.client-portal .sms-controls--compact .sms-controls__links,
+.broker-portal .sms-controls--compact .sms-controls__links { color: #b2c7d5; }
+.client-portal .sms-preferences__save, .broker-portal .sms-preferences__save {
+  border: 1px solid #16727a;
+  background: linear-gradient(115deg, #1b7580, #135866);
+  color: #f4ffff;
+}
+.client-portal .sms-preferences__optout, .broker-portal .sms-preferences__optout {
+  border: 1px solid #90665a;
+  background: #382f32;
+  color: #ffb5aa;
+}
+.client-portal .sms-preferences__error, .broker-portal .sms-preferences__error {
+  border: 1px solid #90665a;
+  background: #382f32;
+  color: #ffb5aa;
+}
+.client-portal .sms-preferences__success, .broker-portal .sms-preferences__success {
+  border: 1px solid #477e78;
+  background: #183d41;
+  color: #8ce4d0;
+}
+.client-portal .sms-preferences__skeleton i, .broker-portal .sms-preferences__skeleton i { background: rgba(50, 82, 101, .65); }
 @keyframes sms-pulse { to { opacity: .5; } }
 @media(max-width:520px) { .sms-preferences { padding: 15px; } .sms-preferences__actions { align-items: stretch; flex-direction: column-reverse; } .sms-preferences__actions button { width: 100%; } }

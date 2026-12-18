@@ -7,6 +7,7 @@ import { staffEntryGate } from "@/lib/staff-entry-readiness";
 import { LiquidGlassPanel } from "@/components/liquid-glass/LiquidGlassPanel";
 import { useStaffLoginRipples } from "@/hooks/use-staff-login-ripples";
 import { Loader2, Lock, Mail, Eye, EyeOff } from "lucide-react";
+import { TpfLogo } from "@/components/brand/tpf-logo";
 import { FactorFluxLogo } from "@/components/brand/factorflux-logo";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -24,6 +25,8 @@ const loginSchema = staffLoginSchema;
 type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
+  // Presentation only. The verified response still determines the destination.
+  const portalEntry = new URLSearchParams(window.location.search).get("portal") === "1";
   const [, setLocation] = useLocation();
   const { login } = useAuth();
   const warmDestination = () => {
@@ -132,14 +135,14 @@ export default function LoginPage() {
   };
 
   return (
-    <main ref={mainRef} className="ff-login-page">
+    <main ref={mainRef} className="ff-login-page" data-customer-login={portalEntry || undefined}>
       <div className="ff-login-stage">
         <LiquidGlassPanel
           ref={cardRef}
           enableRipples={false}
           className={`ff-login-card${shakeCount ? ` ff-login-card--shake-${shakeCount % 2}` : ""}`}
           aria-busy={isLoading}
-          scene={{
+          scene={portalEntry ? undefined : {
             src: "/assets/tpf-building-refined.jpg",
             position: "center 46%",
             size: "cover",
@@ -149,7 +152,11 @@ export default function LoginPage() {
           }}
         >
           <header className="ff-login-brand">
-            <div className="ff-login-logo-stage flex justify-center">
+            {portalEntry ? <>
+              <TpfLogo showWordmark={false} markClassName="h-14 w-14" />
+              <p className="ff-login-company">Trucking Pros Financial</p>
+              <p className="ff-login-tagline">Secure customer access</p>
+            </> : <><div className="ff-login-logo-stage flex justify-center">
               <FactorFluxLogo
                 linkToDashboard={false}
                 showWordmark={false}
@@ -161,6 +168,7 @@ export default function LoginPage() {
             <p className="ff-login-product">FactorFlux</p>
             <p className="ff-login-tagline">Freight Factoring OS</p>
             <p className="ff-login-company">Trucking Pros Financial</p>
+            </>}
           </header>
           <section className="ff-login-content">
             <Form {...form}>
@@ -251,9 +259,9 @@ export default function LoginPage() {
               {error && <NeuNotice severity="block">{error}</NeuNotice>}
             </div>
             <div className="ff-login-support-wrap">
-              <a className="ff-login-support" href="mailto:dosh@truckingprosfinancial.com">
+              {portalEntry ? <a className="ff-login-support" href="/forgot-password">Forgot password?</a> : <a className="ff-login-support" href="mailto:dosh@truckingprosfinancial.com">
                 Contact IT support for credential issues
-              </a>
+              </a>}
             </div>
           </section>
         </LiquidGlassPanel>

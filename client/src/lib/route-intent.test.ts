@@ -20,6 +20,7 @@ test("external, unsafe, public, file and API links keep their native behavior", 
     "mailto:help@example.test", "tel:5550100000", "#notes", "  #notes", "/api/invoices/37/pdf",
     "/assets/a.js", "/images/logo.png", "/uploads/test", "/portal/dashboard", "/broker/login",
     "/client-portal/login", "/login", "/logout", "/statement.pdf", "/package.zip",
+    "/forgot-password", "/reset-password", "/activate", "/register",
     "https://name:password@staff.example.test/invoices/37", "/invoices\\37"]) {
     assert.equal(staffLinkTarget(href, base), null, href);
   }

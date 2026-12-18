@@ -60,7 +60,7 @@ async function loadEntry() {
     return import("./access/AccountEntry");
   }
   if (["/broker/login", "/portal/sign-in", "/portal/login"].includes(location.pathname)) {
-    history.replaceState(history.state, "", "/login");
+    history.replaceState(history.state, "", "/login?portal=1");
   }
   // Staff revisits keep their existing verification path. External/unknown entry
   // resolves a server-owned destination before mounting any role's application.

@@ -66,6 +66,10 @@
 .ff-entry__notice strong, .ff-entry__success strong { display: block; color: var(--entry-ink); font-size: 13px; }
 .ff-entry__notice p, .ff-entry__success p { margin: 5px 0 0; color: var(--entry-slate); font-size: 12px; line-height: 1.55; }
 .ff-entry__notice-icon { flex: 0 0 auto; color: var(--entry-teal); }
+.ff-entry__role { display:inline-flex; align-items:center; gap:5px; margin-bottom:8px; padding:4px 8px; border:1px solid #527488; border-radius:99px; color:var(--entry-teal); font-size:10px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
+.ff-entry__role--broker { color:#b8d8eb; border-color:#65839a; }
+.ff-entry__invite-role { display:flex; align-items:center; gap:6px; color:var(--entry-teal) !important; }
+.ff-entry__invite-role--broker { color:#b8d8eb !important; }
 .ff-entry__notice--error { border-color: #90665a; background: #382f32; }
 .ff-entry__notice--error .ff-entry__notice-icon { color: #f2b69b; }
 .ff-entry__success { align-items: flex-start; color: #8ce4d0; border-color: #477e78; background: #183d41; }

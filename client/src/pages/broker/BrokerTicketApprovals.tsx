@@ -23,6 +23,7 @@ import {
   useBrokerTicketDetail,
   useBrokerTicketSubmissions,
 } from "./useBrokerPortal";
+import { formatBillingMethod } from "@/lib/portal-labels";
 
 function fmtMoney(v: string | number | null | undefined) {
   const n = Number(v ?? 0);
@@ -280,7 +281,7 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
                     <td className="px-4 py-3 text-slate-200">
                       {item.billingMethod === "hourly"
                         ? `${item.hoursWorked ?? "—"} hrs × ${fmtMoney(item.hourlyRate)}`
-                        : item.billingMethod?.replaceAll("_", " ") || "Flat Rate"}
+                        : formatBillingMethod(item.billingMethod)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-bold text-white">
                       {fmtMoney(item.netAmount ?? item.amount)}

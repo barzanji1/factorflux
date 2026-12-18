@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, FileText, HardDriveUpload, MapPin, Paperclip, Search, Truck, Upload, X } from "lucide-react";
 import { apiUrl } from "@/lib/native-platform";
+import { formatLoadType } from "@/lib/portal-labels";
 import { ApiError, clearSession, fmtDate, getSession, portalPath, type Alert, type Submission } from "./api";
 import { useBrokers, useBranches, useOptions } from "./hooks";
 import { ErrorBox, Field, LoadingRows, Topline } from "./shared";
@@ -80,7 +81,7 @@ export function SubmitPage() {
         <Field label="Invoice number"><input required maxLength={100} value={values.invoiceNumber} onChange={e=>setValues({...values,invoiceNumber:e.target.value})}/></Field>
         <Field label="Invoice date"><input required type="date" value={invoiceDate} onChange={e=>setInvoiceDate(e.target.value)}/></Field>
         <Field label="Load / reference number"><input required maxLength={100} value={values.loadNumber} onChange={e=>setValues({...values,loadNumber:e.target.value})}/></Field>
-        <Field label="Load type"><select required value={values.loadType} onChange={e=>setValues({...values,loadType:e.target.value})}><option value="">Choose load type</option>{options.data?.loadTypes.map(t=><option key={t}>{t}</option>)}</select></Field>
+        <Field label="Load type"><select required value={values.loadType} onChange={e=>setValues({...values,loadType:e.target.value})}><option value="">Choose load type</option>{options.data?.loadTypes.map(t=><option key={t} value={t}>{formatLoadType(t)}</option>)}</select></Field>
         <Field label="Invoice amount"><input required type="number" min="0.01" step="0.01" value={values.amount} onChange={e=>setValues({...values,amount:e.target.value})}/></Field>
         <Field label="Broker" full>
           {selectedBroker?<div className="cp-filebox"><div className="cp-file-icon"><Truck size={17}/></div><div className="cp-file-copy"><strong>{selectedBroker.name}</strong><small>Broker selected</small></div><button type="button" className="cp-icon-btn" aria-label="Change broker" onClick={()=>{setSelectedBroker(null);setSelectedBranch(null);setBrokerPage(1);setBranchItems([]);}}><X size={15}/></button></div>:

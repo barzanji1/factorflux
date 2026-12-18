@@ -85,3 +85,16 @@ test('a late response from a previous cookie identity cannot enter the next acco
   resolve(Response.json({fundedCount:9}));
   await assert.rejects(result,error=>error instanceof ApiError && error.status===401);
 });
+
+test('verified profile is reusable on first navigation but never across logout', async () => {
+  const profile = {id:22, carrierId:13, companyName:'Fixture', email:'qa@example.invalid'};
+  mock.method(globalThis,'fetch',async () => Response.json(profile));
+  const profiles: unknown[] = [];
+  await getSession(value => profiles.push(value));
+  assert.deepEqual(profiles, [profile]);
+  await clearSession();
+  mock.restoreAll();
+  mock.method(globalThis,'fetch',async () => new Response(null,{status:401}));
+  assert.equal(await getSession(value => profiles.push(value)), null);
+  assert.equal(profiles.length, 1);
+});

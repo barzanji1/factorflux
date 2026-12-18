@@ -92,8 +92,20 @@
       </div>
     </div>
     <script>
-      if (location.pathname === "/broker" || location.pathname.startsWith("/broker/")) {
-        document.title = "Broker Portal — Trucking Pros Financial";
+      (function () {
+        var p = location.pathname;
+        var isBroker = p === "/broker" || p.startsWith("/broker/");
+        var isCarrier = p === "/portal" || p.startsWith("/portal/");
+        var isCustomerEntry = (p === "/login" && new URLSearchParams(location.search).get("portal") === "1") || p === "/activate" || p === "/reset-password" || p === "/forgot-password" || p === "/register";
+        if (!isBroker && !isCarrier && !isCustomerEntry) return;
+        document.documentElement.style.backgroundColor = "#061925";
+        document.body.style.backgroundColor = "#061925";
+        var splash = document.querySelector(".ff-startup-splash");
+        if (splash) {
+          splash.style.background = "radial-gradient(ellipse at 16% 10%, rgba(42, 108, 127, .2), transparent 42%), linear-gradient(145deg, #061925 0%, #102d40 48%, #081c2a 100%)";
+          splash.setAttribute("aria-label", "Loading Trucking Pros Financial");
+        }
+        document.title = isBroker ? "Broker Portal — Trucking Pros Financial" : isCarrier ? "Carrier Portal — Trucking Pros Financial" : "Trucking Pros Financial";
         var wordmark = document.querySelector(".ff-startup-splash__wordmark");
         if (wordmark) wordmark.textContent = "Trucking Pros Financial";
         var mark = document.querySelector("[data-ff-startup-mark]");
@@ -104,7 +116,7 @@
           logo.className = "ff-startup-splash__mark";
           mark.replaceWith(logo);
         }
-      }
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

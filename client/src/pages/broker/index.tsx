@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload, ClipboardList } from "lucide-react";
-import { resetBrowserIdentity } from "@/lib/identity-boundary";
+import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, Settings, ShieldCheck, Upload, ClipboardList } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
+import { resetBrowserIdentity } from "@/lib/identity-boundary";
+import { formatDocumentType } from "@/lib/portal-labels";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
 import { disableUnifiedPush } from "@/lib/unified-push";
@@ -10,8 +11,9 @@ import { StaffName } from "@/components/staff/AgentPresence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BrokerInvoiceStatus, BrokerPortalAccount, BrokerPortalDocument, BrokerPortalInvoice, BrokerPortalNote, BrokerPortalSession } from "../../../../shared/broker-portal";
-import { brokerJson, brokerKeys, brokerRequest, BrokerPortalError, useBrokerDocuments, useBrokerInvoice, useBrokerInvoices, useBrokerNotes, useBrokerSession } from "./useBrokerPortal";
+import { approvalsQuery, invoicesQuery, brokerJson, brokerKeys, brokerRequest, BrokerPortalError, useBrokerDocuments, useBrokerInvoice, useBrokerInvoices, useBrokerNotes, useBrokerSession } from "./useBrokerPortal";
 import "./broker-portal.css";
+import "@/access/portal-controls.css";
 import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
 import { CustomerSmsPreferences } from "@/sms-public/CustomerSmsPreferences";
 import { BrokerTicketApprovals } from "./BrokerTicketApprovals";
@@ -39,25 +41,109 @@ function PortalButton({ children, className = "", ...props }: ComponentProps<typ
   return <Button {...props} className={`bp-button ${className}`}>{children}</Button>;
 }
 
-function PortalHeader({ account, onLogout, loggingOut }: { account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean }) {
-  return <header className="bp-topbar">
-    <div className="bp-brand">
-      <TpfLogo showWordmark={false} markClassName="bp-logo" />
-      <div className="bp-brand-copy"><strong>Trucking Pros Financial</strong><span>Broker Portal</span></div>
-    </div>
-    <div className="bp-top-actions">
-      {account && <span className="bp-account">{account.companyName}</span>}
-      {account && onLogout && <PortalButton variant="ghost" className="quiet" onClick={onLogout} disabled={loggingOut} aria-label="Sign out"><LogOut /> <span className="hidden sm:inline">{loggingOut ? "Signing out" : "Sign out"}</span></PortalButton>}
-    </div>
-  </header>;
+function PortalHeader({ account, onLogout, loggingOut, logoutError, onNavigate }: { account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean; logoutError?: string; onNavigate?: Navigate }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  const initial = (account?.companyName || account?.contactName || "B").trim().slice(0, 1).toUpperCase();
+  return <>
+    <header className="bp-topbar">
+      <a href="/broker/dashboard" className="bp-brand" onClick={(e) => { if (onNavigate && account) { e.preventDefault(); onNavigate("/broker/dashboard"); } }}>
+        <TpfLogo showWordmark={false} markClassName="bp-logo" />
+          <div className="bp-brand-copy"><strong>Trucking Pros Financial</strong><span>Broker Workspace</span></div>
+      </a>
+      <div className="bp-top-actions">
+        {account && onLogout && (
+          <div className="bp-account-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="bp-account-trigger"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Account menu"
+              onClick={() => setMenuOpen(open => !open)}
+            >
+              <span className="bp-account-avatar" aria-hidden="true">{initial}</span>
+              <span className="bp-account-label">{account.companyName}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </button>
+            {menuOpen && (
+              <div className="bp-account-dropdown" role="menu" aria-label="Account actions">
+                <div className="bp-account-dropdown-head">
+                  <strong>{account.companyName}</strong>
+          <span className="bp-account-entity"><Building2 className="h-3 w-3" /> Broker account · {account.email}</span>
+                </div>
+                <a
+                  href="/broker/preferences"
+                  role="menuitem"
+                  className="bp-account-item"
+                  onClick={(e) => {
+                    setMenuOpen(false);
+                    if (onNavigate) { e.preventDefault(); onNavigate("/broker/preferences"); }
+                  }}
+                >
+                  <Settings className="h-4 w-4" aria-hidden="true" />
+                  <span>Preferences</span>
+                </a>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="bp-account-item danger"
+                  disabled={loggingOut}
+                  onClick={() => { setMenuOpen(false); onLogout(); }}
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>{loggingOut ? "Signing out…" : "Sign Out"}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </header>
+    {logoutError && <div className="mt-3"><ErrorBanner message={logoutError} onRetry={onLogout} /></div>}
+  </>;
 }
 
-function PortalFrame({ children, account, onLogout, loggingOut }: { children: ReactNode; account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean }) {
+function PortalFrame({ children, account, onLogout, loggingOut, navigate, logoutError }: { logoutError?: string; navigate?: Navigate; children: ReactNode; account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean }) {
+  const cache = useQueryClient();
+  function warm(href: string) {
+    if (!account || !navigate) return;
+    if (href === "/broker/dashboard") void cache.prefetchQuery(invoicesQuery("all", 1));
+    if (href === "/broker/approvals") void cache.prefetchQuery(approvalsQuery("all", "", 1));
+  }
   return <div className="broker-portal"><div className="bp-shell">
-    <PortalHeader account={account} onLogout={onLogout} loggingOut={loggingOut} />
-    {account && <nav aria-label="Broker portal navigation" className="bp-portal-nav"><a href="/broker/dashboard">Invoices</a><a href="/broker/approvals" aria-current={window.location.pathname === "/broker/approvals" ? "page" : undefined}>Ticket Approvals</a><a href="/broker/tickets">Service tickets</a><a href="/broker/preferences" aria-current={window.location.pathname === "/broker/preferences" ? "page" : undefined}>Preferences</a></nav>}
+    <PortalHeader logoutError={logoutError} onNavigate={navigate} account={account} onLogout={onLogout} loggingOut={loggingOut} />
+    {account && navigate && <nav aria-label="Broker portal navigation" className="bp-portal-nav">
+      {[["/broker/dashboard", "Invoices"], ["/broker/approvals", "Ticket Approvals"],
+        ["/broker/tickets", "Service tickets"], ["/broker/preferences", "Preferences"]].map(([href, label]) => (
+        <a key={href} href={href} aria-current={(window.location.pathname === href || (href === "/broker/dashboard" && (window.location.pathname === "/broker" || window.location.pathname.startsWith("/broker/invoices/")))) ? "page" : undefined}
+          onFocus={() => warm(href)} onPointerEnter={() => warm(href)}
+          onClick={event => {
+            if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (window.location.pathname !== href) navigate(href);
+          }}>{label}</a>
+      ))}
+    </nav>}
     {children}
-    <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-5 text-[10px] text-muted-foreground">
+    <footer className="bp-footer">
       <span>Private broker access · Trucking Pros Financial</span>
       <span className="inline-flex items-center gap-1.5"><LockKeyhole className="h-3 w-3" /> Secure document and invoice view</span>
     </footer>
@@ -68,8 +154,8 @@ function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => vo
   return <div role="alert" className="bp-error"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><div className="flex-1">{message}</div>{onRetry && <button type="button" className="bp-link shrink-0" onClick={onRetry}>Try again</button>}</div>;
 }
 
-function LoadingBlock({ rows = 4 }: { rows?: number }) {
-  return <div aria-label="Loading" className="space-y-4 p-5">{Array.from({ length: rows }, (_, i) => <div key={i} className="flex gap-4"><div className="bp-skeleton h-10 w-10 shrink-0 rounded-xl" /><div className="flex-1 space-y-2"><div className="bp-skeleton w-2/5" /><div className="bp-skeleton w-4/5" /></div></div>)}</div>;
+function LoadingBlock(_props: { rows?: number }) {
+  return <p role="status" className="p-4 text-xs" data-content-pending>Loading…</p>;
 }
 
 function EmptyState({ title, description, icon = <FileText className="h-5 w-5" /> }: { title: string; description: string; icon?: ReactNode }) {
@@ -186,7 +272,7 @@ function AuthPage({ mode, navigate }: { mode: "login" | "register" | "verify"; n
         <div className="bp-trust-note"><ShieldCheck className="h-4 w-4 text-primary" /> Only verified broker contacts can access company records.</div>
       </section>
       <section className="bp-card bp-auth-card" aria-labelledby="auth-title">
-        <div className="bp-eyebrow">{isRegister ? "Broker access" : isVerify ? "Email verification" : "Private sign in"}</div>
+         <div className="bp-eyebrow"><Building2 className="h-3.5 w-3.5" />{isRegister ? "Broker Workspace · Registration" : isVerify ? "Broker Workspace · Activation" : "Broker Workspace · Private sign in"}</div>
         <h2 id="auth-title" className="mt-2">{title}</h2>
         <p>{intro}</p>
         {error && <ErrorBanner message={error} />}
@@ -232,21 +318,25 @@ function InvoiceTable({ invoices, onOpen }: { invoices: BrokerPortalInvoice[]; o
   </table></div>;
 }
 
-function Dashboard({ account, navigate, onLogout, loggingOut }: { account: BrokerPortalAccount; navigate: Navigate; onLogout: () => void; loggingOut: boolean }) {
+function Dashboard({ navigate }: { navigate: Navigate }) {
   const [status, setStatus] = useState<StatusTab>("all");
   const [page, setPage] = useState(1);
   const invoices = useBrokerInvoices(status, page, true);
   const pageCount = invoices.data ? Math.max(1, Math.ceil(invoices.data.total / invoices.data.pageSize)) : 1;
   const goInvoice = (id: number) => navigate(`/broker/invoices/${id}`);
-  return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}>
-    <main className="bp-page">
+  return <main className="bp-page">
       <div className="bp-heading-row">
-        <div><div className="bp-eyebrow">Broker workspace</div><h1 className="bp-title">Broker Activity</h1><p className="bp-lede">Your company’s invoices, responses and documents in one private workspace.</p></div>
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/45 px-3 py-2 text-[11px] text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" /> Verified broker access</div>
+        <div><div className="bp-eyebrow"><Building2 className="h-3.5 w-3.5" /> Broker Workspace</div><h1 className="bp-title">Broker Activity</h1><p className="bp-lede">Your company’s invoices, responses and documents in one private workspace.</p></div>
+        <div className="bp-verified-pill"><span className="bp-entity-badge"><Building2 className="h-3.5 w-3.5" /> Broker</span><ShieldCheck className="h-4 w-4" /> Verified broker access</div>
       </div>
-      <button type="button" onClick={() => navigate("/broker/tickets")} className="mb-5 flex w-full items-center justify-between gap-4 rounded-xl border border-primary/25 bg-primary/5 p-4 text-left transition-colors hover:bg-primary/10">
-        <span className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><ClipboardList className="h-5 w-5" /></span><span><strong className="block text-sm text-foreground">Physical service tickets</strong><span className="mt-1 block text-xs text-muted-foreground">Review hours, rates and supporting paperwork, then record a decision.</span></span></span><ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+      <button type="button" onClick={() => navigate("/broker/tickets")} className="bp-ticket-banner">
+        <span className="flex items-start gap-3"><span className="bp-ticket-banner-icon"><ClipboardList className="h-5 w-5" /></span><span><strong>Physical service tickets</strong><span>Review hours, rates and supporting paperwork, then record a decision.</span></span></span><ArrowRight className="h-4 w-4 shrink-0" style={{ color: "var(--bp-accent)" }} />
       </button>
+      <section className="bp-metric-strip" aria-label="Broker invoice metrics">
+        <div className="bp-metric"><span>Invoices on this page</span><strong>{invoices.data ? invoices.data.invoices.length : "—"}</strong><small>{invoices.data ? `${invoices.data.total} total in this filter` : "Loading invoice records"}</small></div>
+        <div className="bp-metric"><span>Awaiting response on page</span><strong>{invoices.data ? invoices.data.invoices.filter(invoice => invoice.status === "pending").length : "—"}</strong><small>Review required by your team</small></div>
+        <div className="bp-metric"><span>Invoice value on page</span><strong>{invoices.data ? formatMoney(invoices.data.invoices.reduce((sum, invoice) => sum + Number(invoice.amount || 0), 0).toFixed(2)) : "—"}</strong><small>Invoice amounts shown below</small></div>
+      </section>
       <section className="bp-card bp-panel">
         <div className="bp-toolbar">
           <div><h2 className="m-0 text-[17px] font-bold tracking-tight">Invoices</h2><p className="mt-1 mb-0 text-xs text-muted-foreground">{invoices.data ? `${invoices.data.total} record${invoices.data.total === 1 ? "" : "s"} available` : "Your submitted invoice activity"}</p></div>
@@ -264,11 +354,10 @@ function Dashboard({ account, navigate, onLogout, loggingOut }: { account: Broke
         </> : <EmptyState title={status === "all" ? "No invoices yet" : `No ${status} invoices`} description={status === "all" ? "When invoices are shared with your broker account, they’ll appear here." : "There are no invoices in this status right now."} />)}
       </section>
       <div className="mt-5 flex items-start gap-3 rounded-xl border border-border/60 bg-muted/25 p-4 text-xs leading-relaxed text-muted-foreground"><LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><p className="m-0">This portal shows only records associated with your verified broker account. For help with an invoice, open its detail page to reach our team.</p></div>
-    </main>
-  </PortalFrame>;
+    </main>;
 }
 
-function InvoiceDetail({ id, account, navigate, onLogout, loggingOut }: { id: string; account: BrokerPortalAccount; navigate: Navigate; onLogout: () => void; loggingOut: boolean }) {
+function InvoiceDetail({ id, navigate, session }: { id: string; navigate: Navigate; session: BrokerPortalSession }) {
   const queryClient = useQueryClient();
   const detail = useBrokerInvoice(id, true);
   const docs = useBrokerDocuments(id, true);
@@ -281,7 +370,7 @@ function InvoiceDetail({ id, account, navigate, onLogout, loggingOut }: { id: st
   const [actionMessage, setActionMessage] = useState("");
   const [uploadType, setUploadType] = useState("other");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const session = queryClient.getQueryData<BrokerPortalSession>(brokerKeys.session);
+
   const invalidateInvoiceData = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: brokerKeys.detail(id) }),
@@ -339,8 +428,7 @@ function InvoiceDetail({ id, account, navigate, onLogout, loggingOut }: { id: st
     uploadMutation.mutate();
   };
 
-  return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}>
-    <main className="bp-page">
+  return <main className="bp-page">
       <div className="bp-breadcrumb"><button type="button" className="bp-link inline-flex items-center gap-1" onClick={() => navigate("/broker/dashboard")}><ArrowLeft className="h-3.5 w-3.5" /> Invoices</button><span>/</span><span>Invoice detail</span></div>
       {detail.isLoading && <div className="bp-card"><LoadingBlock rows={6} /></div>}
       {detail.isError && <ErrorBanner message={detail.error instanceof Error ? detail.error.message : "Invoice details could not be loaded."} onRetry={() => void detail.refetch()} />}
@@ -412,8 +500,7 @@ function InvoiceDetail({ id, account, navigate, onLogout, loggingOut }: { id: st
           </aside>
         </div>
       </>}
-    </main>
-  </PortalFrame>;
+    </main>;
 }
 
 function Fact({ label, value }: { label: string; value: ReactNode }) {
@@ -422,7 +509,7 @@ function Fact({ label, value }: { label: string; value: ReactNode }) {
 
 function DocumentRow({ document }: { document: BrokerPortalDocument }) {
   const size = document.size > 1024 * 1024 ? `${(document.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(document.size / 1024))} KB`;
-  return <div className="bp-doc-row"><div className="bp-file-icon"><FileText className="h-4 w-4" /></div><div className="bp-doc-meta"><strong>{document.name}</strong><span>{document.type.replaceAll("_", " ")} · {size} · {formatDate(document.createdAt)}</span></div><a className="bp-button quiet" href={document.downloadUrl} target="_blank" rel="noreferrer" aria-label={`Download ${document.name}`}><Download className="h-4 w-4" /></a></div>;
+  return <div className="bp-doc-row"><div className="bp-file-icon"><FileText className="h-4 w-4" /></div><div className="bp-doc-meta"><strong>{document.name}</strong><span>{formatDocumentType(document.type)} · {size} · {formatDate(document.createdAt)}</span></div><a className="bp-button quiet" href={document.downloadUrl} target="_blank" rel="noreferrer" aria-label={`Download ${document.name}`}><Download className="h-4 w-4" /></a></div>;
 }
 
 function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote & { staffUserId?: string | null }; parentAvailable: boolean; onReply: () => void }) {
@@ -434,26 +521,39 @@ function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote &
   </article>;
 }
 
-function AuthenticatedPortal({ path, navigate, account, session }: { path: string; navigate: Navigate; account: BrokerPortalAccount; session: BrokerPortalSession }) {
+function AuthenticatedPortal({ path, navigate, account, session, clearAuth }: { clearAuth: () => void; path: string; navigate: Navigate; account: BrokerPortalAccount; session: BrokerPortalSession }) {
   const queryClient = useQueryClient();
+  const [logoutError, setLogoutError] = useState("");
   useUnifiedPushSession(`broker:${account.id}`, to => navigate(to));
   const logout = useMutation({
-    mutationFn: async () => { await disableUnifiedPush(); await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken)); },
-    onSuccess: async () => { queryClient.clear(); await resetBrowserIdentity(); window.location.replace("/login"); },
-    onError: () => window.alert("Sign-out could not be completed safely. Please retry."),
+    mutationFn: async () => {
+      setLogoutError("");
+      await disableUnifiedPush();
+      await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken));
+    },
+    onSuccess: async () => {
+      queryClient.clear();
+      clearAuth();
+      await resetBrowserIdentity();
+      window.location.replace("/login?portal=1");
+    },
+    onError: (err) => setLogoutError(err instanceof Error ? err.message : "Sign-out could not be completed safely. Please retry."),
   });
   const loggingOut = logout.isPending;
   const onLogout = () => logout.mutate();
   const match = path.match(/^\/broker\/invoices\/([^/]+)\/?$/);
-  if (match) return <InvoiceDetail id={decodeURIComponent(match[1])} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut} />;
-  if (path === "/broker/approvals") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><BrokerTicketApprovals csrfToken={session.csrfToken} /></main></PortalFrame>;
-  if (path === "/broker/tickets") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main></PortalFrame>;
-  if (path === "/broker/preferences") return <PortalFrame account={account} onLogout={onLogout} loggingOut={loggingOut}><main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose your communication preferences.</p></div></div><NotificationCenter key={account.id} accountKey={`broker:${account.id}`} showInbox /><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main></PortalFrame>;
-  if (path === "/broker/login" || path === "/broker/register" || path === "/broker/verify") {
-    navigate("/broker/dashboard", true);
-    return <PortalFrame account={account}><div className="bp-page"><LoadingBlock /></div></PortalFrame>;
-  }
-  return <Dashboard account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut} />;
+  useEffect(() => {
+    if (path === "/broker/verify") navigate("/broker/dashboard", true);
+  }, [path, navigate]);
+  let content: ReactNode;
+  if (match) content = <InvoiceDetail key={match[1]} id={decodeURIComponent(match[1])} navigate={navigate} session={session} />;
+  else if (path === "/broker/approvals") content = <main className="bp-page"><BrokerTicketApprovals csrfToken={session.csrfToken} /></main>;
+  else if (path === "/broker/tickets") content = <main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main>;
+  else if (path === "/broker/preferences") content = <main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose your communication preferences.</p></div></div><NotificationCenter key={account.id} accountKey={`broker:${account.id}`} showInbox /><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main>;
+  else content = <Dashboard navigate={navigate} />;
+  return <PortalFrame logoutError={logoutError} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut}>
+    {content}
+  </PortalFrame>;
 }
 
 function PortalApp() {
@@ -464,31 +564,41 @@ function PortalApp() {
   const isMagicCallback = path === "/broker/magic";
   const isPublic = path === "/broker/login" || path === "/broker/register" || path === "/broker/verify" || isMagicCallback;
   const sessionQuery = useBrokerSession(!isPublic);
+  // Recheck auth on internal navigation without tearing down verified content.
+  const previousPath = useRef(path);
+  const { refetch: verifySession } = sessionQuery;
+  useEffect(() => {
+    if (previousPath.current !== path && !isPublic) void verifySession({ cancelRefetch: false });
+    previousPath.current = path;
+  }, [path, isPublic, verifySession]);
   const account = sessionQuery.data?.user;
   const session = sessionQuery.data;
 
   useEffect(() => {
     const onExpired = () => {
-      localStorage.removeItem("ff-access-role");
-      window.location.replace("/login");
       void queryClient.cancelQueries();
       queryClient.clear();
+      localStorage.removeItem("ff-access-role");
+      window.location.replace("/login?portal=1");
     };
     window.addEventListener("broker-session-expired", onExpired);
-    return () => window.removeEventListener("broker-session-expired", onExpired);
-  }, [queryClient]);
+    return () => {
+      window.removeEventListener("broker-session-expired", onExpired);
+    };
+  }, [queryClient, isPublic]);
 
   if (isMagicCallback) return <MagicLinkCallback navigate={navigate} />;
-  if (path === "/broker/login") { window.location.replace("/login"); return null; }
+  if (path === "/broker/login") { window.location.replace("/login?portal=1"); return null; }
   if (path === "/broker/register") { window.location.replace("/register"); return null; }
   if (isPublic) return <AuthPage key={path} mode="verify" navigate={navigate} />;
   if (sessionQuery.isLoading) return <PortalFrame><main className="bp-page"><div className="bp-card"><LoadingBlock rows={5} /></div></main></PortalFrame>;
   if (sessionQuery.isError || !account || !session) {
     const status = sessionQuery.error instanceof BrokerPortalError ? sessionQuery.error.status : 0;
-    if (status === 401 || status === 0) return <AuthPage mode="login" navigate={navigate} />;
+    if (status === 401) { window.location.replace("/login?portal=1"); return null; }
+    if (status === 0) return <AuthPage mode="login" navigate={navigate} />;
     return <PortalFrame><main className="bp-page"><ErrorBanner message={sessionQuery.error instanceof Error ? sessionQuery.error.message : "Your broker session could not be checked."} onRetry={() => void sessionQuery.refetch()} /></main></PortalFrame>;
   }
-  return <AuthenticatedPortal path={path} navigate={navigate} account={account} session={session} />;
+  return <BrokerWorkspace key={`${account.id}:${account.companyName}`} path={path} navigate={navigate} account={account} session={session} clearAuth={() => queryClient.clear()} />;
 }
 
 function MagicLinkCallback({ navigate }: { navigate: Navigate }) {
@@ -507,13 +617,24 @@ function MagicLinkCallback({ navigate }: { navigate: Navigate }) {
   return <PortalFrame><main className="bp-page"><div className="bp-card bp-panel"><div className="bp-eyebrow">Secure sign in</div><h1 className="bp-title mt-2 text-2xl">Opening your sign-in link</h1><p className="bp-lede">The one-time link is being checked securely. This page will continue automatically.</p><div className="mt-6"><LoadingBlock rows={1} /></div></div></main></PortalFrame>;
 }
 
-export function BrokerPortalRouter() {
-  const [queryClient] = useState(() => new QueryClient({
+// Do not retain private data across a change of representative or company.
+function BrokerWorkspace(props: ComponentProps<typeof AuthenticatedPortal>) {
+  const [cache] = useState(createPortalCache);
+  useEffect(() => () => cache.clear(), [cache]);
+  return <QueryClientProvider client={cache}><AuthenticatedPortal {...props} /></QueryClientProvider>;
+}
+
+function createPortalCache() {
+  return new QueryClient({
     defaultOptions: {
       queries: { retry: (failureCount, error) => !(error instanceof BrokerPortalError && error.status === 401) && failureCount < 1, refetchOnWindowFocus: true },
       mutations: { retry: false },
     },
-  }));
+  });
+}
+
+export function BrokerPortalRouter() {
+  const [queryClient] = useState(createPortalCache);
   return <QueryClientProvider client={queryClient}><PortalApp /></QueryClientProvider>;
 }
 

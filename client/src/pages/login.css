@@ -380,3 +380,18 @@
   .ff-login-page .ff-login-input,
   .ff-login-page .ff-login-submit { transition-duration: 1ms; }
 }
+
+/* Customer entry uses the same sign-in form and authentication handler. */
+.ff-login-page[data-customer-login]::before {
+  background: radial-gradient(ellipse at 16% 10%, #16425655, transparent 44%), linear-gradient(145deg,#061925,#102d40 48%,#081c2a);
+  filter:none;
+}
+.ff-login-page[data-customer-login] .ff-login-card {
+  --lg-rim-lower-right-reflection: #6094ad;
+  --lg-center-tint: #17364bde;
+  --lg-radius: 17px;
+  background: linear-gradient(140deg,#294c60,#102a3c);
+  border-radius: var(--lg-radius);
+}
+.ff-login-page[data-customer-login] .ff-login-company { font-size: 20px; }
+.ff-login-page[data-customer-login] .ff-login-tagline { color:#8de5da; margin-top:8px; }

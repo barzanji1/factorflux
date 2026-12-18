@@ -26,7 +26,7 @@ let memorySession: Session | null = null;
 let accountKey = "";
 
 function nativeRuntime() { return typeof window !== "undefined" && !!(window as any).Capacitor?.isNativePlatform?.(); }
-async function readStored(): Promise<Session | null> {
+async function readStored(onProfile?: (profile: Profile) => void): Promise<Session | null> {
   if (memorySession) return memorySession;
   let legacy: Session | null = null;
   try {
@@ -64,6 +64,7 @@ async function readStored(): Promise<Session | null> {
     const client = data.client ?? { id: data.id, carrierId: data.carrierId, companyName: data.companyName };
     if (!Number.isInteger(client.id) || !Number.isInteger(client.carrierId)) throw new Error("Invalid customer session.");
     await setSession({ token: "", client });
+    if (!data.client && typeof data.email === "string" && accountKey === `${client.id}:${client.carrierId}`) onProfile?.(data);
     if (nativeRuntime()) {
       const { Preferences } = await import("@capacitor/preferences");
       await Preferences.remove({ key: SESSION_KEY });
@@ -76,7 +77,7 @@ async function readStored(): Promise<Session | null> {
   }
   return memorySession;
 }
-export async function getSession() { return readStored(); }
+export async function getSession(onProfile?: (profile: Profile) => void) { return readStored(onProfile); }
 export async function setSession(session: Session) {
   const next = `${session.client.id}:${session.client.carrierId}`;
   if (accountKey && next !== accountKey) portalQueryClientClear?.();
@@ -136,7 +137,7 @@ export async function logout() {
     },
     revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
     clearLocal: async () => { await resetBrowserIdentity(); await clearSession(); },
-    navigate: () => window.location.replace("/login"),
+    navigate: () => window.location.replace("/login?portal=1"),
   });
 }
 export const fmtMoney = (value?: string | number | null) => value == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(Number(value));

@@ -1,11 +1,12 @@
 import { activationPause } from "../../../shared/invitation-maintenance";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, KeyRound, Mail, ShieldCheck, Truck } from "lucide-react";
 import "./AccountEntry.css";
 import { prepareNativeSwitch, resetBrowserIdentity } from "../lib/identity-boundary";
 import { consumeAccessToken } from "./access-link";
 import { SMS_DISCLOSURE_VERSION } from "../../../shared/sms-consent";
 import { normalizeSmsPhone, SmsConsentControls } from "../sms-public/SmsConsentControls";
+import { formatAccessRole } from "@/lib/portal-labels";
 
 type EntryMode = "activate" | "forgot-password" | "reset-password" | "register";
 type InviteDetails = { email: string; role: string; companyName: string; expiresAt: string };
@@ -49,6 +50,10 @@ async function sendJson<T>(path: string, body: Record<string, unknown>): Promise
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).length;
 
 export default function AccountEntry() {
+  const requestedRole = useMemo(() => {
+    const role = new URLSearchParams(window.location.search).get("role");
+    return role === "carrier" || role === "broker" ? role : null;
+  }, []);
   const mode = useMemo(modeFromPath, []);
   const [token, setToken] = useState("");
   const [invite, setInvite] = useState<InviteDetails | null>(null);
@@ -91,8 +96,8 @@ export default function AccountEntry() {
       : mode === "register" ? "Company access"
         : "Activate your account";
   const subtitle = mode === "forgot-password" ? "We'll send a secure reset link if an account matches."
-    : mode === "reset-password" ? "Set a new password for your FactorFlux account."
-      : mode === "register" ? "FactorFlux accounts are created through company invitations."
+    : mode === "reset-password" ? "Set a new password for your Trucking Pros Financial account."
+      : mode === "register" ? "Trucking Pros Financial accounts are created through company invitations."
         : "A secure, company-bound invitation is required to continue.";
 
   const submit = async (event: FormEvent) => {
@@ -188,7 +193,7 @@ export default function AccountEntry() {
         </div>}
         {mode === "register" ? <div className="ff-entry__notice">
           <div className="ff-entry__notice-icon"><ShieldCheck size={18} /></div>
-          <div><strong>Registration is invitation-only</strong><p>Ask your company administrator to send an invitation to your work email. Your account will be bound to that company.</p></div>
+          <div>{requestedRole && <span className={`ff-entry__role ff-entry__role--${requestedRole}`}>{requestedRole === "carrier" ? <Truck size={13}/> : <Building2 size={13}/>} {requestedRole === "carrier" ? "Carrier" : "Broker"} information</span>}<strong>Registration is invitation-only</strong><p>{requestedRole === "carrier" ? "Ask your carrier administrator to send an invitation to your work email." : requestedRole === "broker" ? "Ask your broker administrator to send an invitation to your work email." : "Ask your company administrator to send an invitation to your work email."} The role and company on the secure invitation—not this page or URL—determine your account access.</p></div>
         </div> : null}
 
         {(mode === "activate" || mode === "reset-password") && lookupState === "loading" && <div className="ff-entry__skeleton" aria-label="Checking secure link"><i /><i /><i /></div>}
@@ -200,7 +205,7 @@ export default function AccountEntry() {
         {(mode === "activate" || mode === "reset-password") && lookupState === "ready" && mode === "activate" && invite && <dl className="ff-entry__identity">
           <div><dt>Company</dt><dd>{invite.companyName}</dd></div>
           <div><dt>Work email</dt><dd>{invite.email}</dd></div>
-          <div><dt>Access role</dt><dd>{invite.role}</dd></div>
+          <div><dt>Entity type</dt><dd className={`ff-entry__invite-role${invite.role === "broker" ? " ff-entry__invite-role--broker" : ""}`}>{invite.role === "carrier" ? <Truck size={14}/> : invite.role === "broker" ? <Building2 size={14}/> : null}{formatAccessRole(invite.role)} workspace</dd></div>
           {invite.expiresAt && <div><dt>Invitation expires</dt><dd>{new Date(invite.expiresAt).toLocaleDateString()}</dd></div>}
         </dl>}
 
@@ -219,7 +224,7 @@ export default function AccountEntry() {
         {mode === "forgot-password" && error && !success && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
         {mode === "activate" && error && !success && lookupState === "ready" && !invite && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
         <footer className="ff-entry__footer">
-          <a href="/login" className="ff-entry__back"><ArrowLeft size={15} /> Back to sign in</a>
+          <a href="/login?portal=1" className="ff-entry__back"><ArrowLeft size={15} /> Back to sign in</a>
           <a href="/forgot-password" className="ff-entry__back">Password recovery</a>
           {token && <a href={`factorflux://access/${mode === "reset-password" ? "reset-password" : "activate"}#${new URLSearchParams({ token })}`} className="ff-entry__back">Open in mobile app</a>}
           {mode === "activate" && invite && <span>Invitation access is company-specific.</span>}

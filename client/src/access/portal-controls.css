@@ -1,0 +1,24 @@
+/* Shared notification controls inherit the active customer workspace, not the staff button skin. */
+:is(.broker-portal, .client-portal) [aria-label="Notification preferences"] button,
+.broker-portal [data-testid="service-tickets-broker"] input,
+.broker-portal .bp-page input:not([type="file"]):not([type="checkbox"]):not([type="radio"]) {
+  background: #102a3c !important;
+  color: #edf6fb !important;
+  border: 1px solid #527488 !important;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 #d4f2ff20 !important;
+}
+:is(.broker-portal, .client-portal) [aria-label="Notification preferences"] button:hover:not(:disabled) {
+  border-color: var(--bp-accent, var(--cp-teal)) !important;
+  background: #204258 !important;
+}
+:is(.broker-portal, .client-portal) [aria-label="Notification preferences"] .text-muted-foreground,
+.broker-portal .bp-page input::placeholder { color:#b2c7d5; }
+.broker-portal :is([aria-label="Notification preferences"],[data-testid="service-tickets-broker"]) {
+  background: linear-gradient(145deg,#244459,#102a3c);
+  border:1px solid #527488;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 0 #d4f2ff40,0 12px 24px #030e182b;
+}
+.broker-portal [aria-label="Notification preferences"] { margin-bottom:16px; padding:16px; }
+.broker-portal .bp-page .text-primary { color:var(--bp-accent); }

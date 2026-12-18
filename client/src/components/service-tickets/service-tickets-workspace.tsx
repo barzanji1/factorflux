@@ -161,7 +161,7 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
           </div>
           {role === "staff" && status === "queue" && <p className="mb-3 text-xs text-muted-foreground">Only approved and edited tickets appear here. Processing tickets are listed separately for payment confirmation.</p>}
           {tickets.isError && <div role="alert" className="mb-4 flex items-center justify-between rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"><span>{tickets.error instanceof Error ? tickets.error.message : "Tickets could not be loaded."}</span><Button size="sm" variant="outline" onClick={() => void tickets.refetch()}>Retry</Button></div>}
-          {tickets.isPending ? <div className="divide-y divide-border rounded-lg border border-border" aria-label="Loading service tickets">{Array.from({ length: 4 }, (_, index) => <div key={index} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-5"><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /><span className="h-4 animate-pulse rounded bg-muted" /></div>)}</div>
+          {tickets.isPending ? <div className="p-4 text-xs" role="status">Loading service tickets…</div>
             : tickets.data && (tickets.data.tickets.length ? <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="bg-muted text-[11px] uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Ticket / service date</th>{role !== "carrier" && <th className="px-4 py-3">Carrier</th>}<th className="px-4 py-3">Broker</th><th className="px-4 py-3 text-right">Hours / rate</th><th className="px-4 py-3 text-right">Current total</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Submitted</th><th className="px-4 py-3">Updated</th><th><span className="sr-only">Open</span></th></tr></thead>
@@ -249,7 +249,7 @@ function TicketDetail({ role, ticket, loading, error, onClose, onRetry, onAction
         <div><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">Service ticket record</p><DialogTitle className="mt-1 text-xl text-foreground">{ticket?.ticket_number || (loading ? "Loading ticket" : "Ticket details")}</DialogTitle><DialogDescription className="sr-only">Service ticket details, supporting document, history and available actions.</DialogDescription></div>
         <button type="button" onClick={onClose} aria-label="Close ticket detail" className="rounded-md p-2 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="h-5 w-5" /></button>
       </DialogHeader>
-      {loading && <div className="space-y-4 p-6" aria-label="Loading ticket detail">{[1, 2, 3].map(value => <div key={value} className="h-12 animate-pulse rounded-lg bg-muted" />)}</div>}
+      {loading && <div className="p-4 text-xs" role="status">Loading ticket detail…</div>}
       {Boolean(error) && <div className="m-5 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">{error instanceof Error ? error.message : "Ticket details could not be loaded."}<Button className="ml-3" size="sm" variant="outline" onClick={onRetry}>Retry</Button></div>}
       {ticket && <>
         <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[1fr_290px]">

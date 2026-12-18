@@ -34,7 +34,7 @@ export async function brokerRequest<T>(path: string, options: RequestInit = {}):
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const response = await fetch(path, { ...options, headers, credentials: "include" });
+  const response = await fetch(path, { ...options, headers, credentials: "include", cache: "no-store" });
   const contentType = response.headers.get("content-type") || "";
   let payload: unknown = null;
   if (response.status !== 204) {
@@ -73,10 +73,17 @@ export function useBrokerSession(enabled = true) {
 
 const visiblePoll = () => typeof document === "undefined" || document.visibilityState === "visible" ? 20_000 : false;
 
-export function useBrokerInvoices(status: string, page: number, enabled: boolean) {
-  return useQuery<BrokerPortalInvoicePage>({
+export function invoicesQuery(status: string, page: number) {
+  return {
     queryKey: brokerKeys.invoices(status, page),
     queryFn: () => brokerRequest<BrokerPortalInvoicePage>(`/api/broker/invoices?status=${encodeURIComponent(status)}&page=${page}`),
+    staleTime: 5_000,
+  };
+}
+
+export function useBrokerInvoices(status: string, page: number, enabled: boolean) {
+  return useQuery<BrokerPortalInvoicePage>({
+    ...invoicesQuery(status, page),
     enabled,
     refetchInterval: visiblePoll,
     refetchOnWindowFocus: true,
@@ -113,14 +120,21 @@ export function useBrokerNotes(id: string, page: number, enabled: boolean) {
   });
 }
 
-export function useBrokerTicketSubmissions(status: string, search: string, page: number, enabled: boolean) {
-  return useQuery<any>({
+export function approvalsQuery(status: string, search: string, page: number) {
+  return {
     queryKey: brokerKeys.tickets(status, search, page),
     queryFn: () => {
       const qs = new URLSearchParams({ status, page: String(page) });
       if (search.trim()) qs.set("search", search.trim());
       return brokerRequest<any>(`/api/broker/ticket-submissions?${qs.toString()}`);
     },
+    staleTime: 5_000,
+  };
+}
+
+export function useBrokerTicketSubmissions(status: string, search: string, page: number, enabled: boolean) {
+  return useQuery<any>({
+    ...approvalsQuery(status, search, page),
     enabled,
     refetchInterval: visiblePoll,
     refetchOnWindowFocus: true,

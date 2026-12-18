@@ -18,7 +18,14 @@ export function useSubmissions(page:number){return useQuery({queryKey:keys.submi
 export function useSubmission(id:number){return useQuery({queryKey:keys.submission(id),queryFn:()=>request<Submission>(portalPath(`/submissions/${id}`)),enabled:id>0,retry:1});}
 export function useDocuments(id:number,page:number){return useQuery({queryKey:keys.documents(id,page),queryFn:()=>request<Page<DocumentItem>>(portalPath(`/submissions/${id}/documents?page=${page}`)),enabled:id>0,retry:1});}
 export function useNotes(id:number,page:number){return useQuery({queryKey:keys.notes(id,page),queryFn:()=>request<Page<ClientNote>>(portalPath(`/submissions/${id}/notes?page=${page}`)),enabled:id>0,retry:1});}
-export function useNotifications(page:number){return useQuery({queryKey:keys.notifications(page),queryFn:()=>request<Page<NotificationItem>&{unreadCount:number}>(`/api/client/notifications?page=${page}`),retry:1});}
+export function notificationQuery(page: number) {
+  return {
+    queryKey: keys.notifications(page),
+    queryFn: ({ signal }: { signal: AbortSignal }) => request<Page<NotificationItem> & { unreadCount: number }>(`/api/client/notifications?page=${page}`, { signal }),
+    retry: 1,
+  };
+}
+export function useNotifications(page: number) { return useQuery(notificationQuery(page)); }
 export function useOptions(){return useQuery({queryKey:keys.options,queryFn:()=>request<{loadTypes:string[];bankAccounts:{id:number;label:string}[]}>(portalPath("/submission-options")),retry:1});}
 export function useBrokers(search:string,page:number,enabled=true){return useQuery({queryKey:keys.brokers(search,page),queryFn:()=>request<Page<{id:number;name:string}>>(portalPath(`/brokers?search=${encodeURIComponent(search)}&page=${page}`)),enabled,retry:1});}
 export function useBranches(id:number,page:number,enabled=true){return useQuery({queryKey:keys.branches(id,page),queryFn:()=>request<Page<{id:number;name:string}>>(portalPath(`/brokers/${id}/branches?page=${page}`)),enabled:enabled&&id>0,retry:1});}
