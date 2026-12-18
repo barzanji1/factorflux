@@ -1,3 +1,4 @@
+import { activationPause } from "../../shared/invitation-maintenance";
 import { Router, type Express, type RequestHandler } from "express";
 import { z } from "zod";
 import rateLimit from "express-rate-limit";
@@ -20,14 +21,24 @@ const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler =>
     });
   }
 };
+// During containment only an explicit release decision may reopen production.
+export function activationPaused(mode = process.env.NODE_ENV, policy = process.env.PORTAL_INVITATION_ACTIVATION) {
+  if (policy !== undefined) return policy !== "open";
+  return mode !== "test" && mode !== "development";
+}
+const checkActivation: RequestHandler = (_req, res, next) => {
+  if (!activationPaused()) return next();
+  res.set("Retry-After", "900").status(503).json(activationPause);
+};
+
 export function registerExternalAccessRoutes(app: Express, authenticate: RequestHandler) {
   const auth = Router();
   auth.use(accessCors, (_req, res, next) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }); next(); });
   const limit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
   const recoveryLimit = rateLimit({ windowMs: 60 * 60000, limit: 5, standardHeaders: true, legacyHeaders: false });
-  auth.get("/invitation", limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.query.token)))));
-  auth.post("/invitation", accessOrigin, limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.body?.token)))));
-  auth.post("/activate", accessOrigin, limit, wrap(async (req, res) => {
+  auth.get("/invitation", checkActivation, limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.query.token)))));
+  auth.post("/invitation", accessOrigin, checkActivation, limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.body?.token)))));
+  auth.post("/activate", accessOrigin, checkActivation, limit, wrap(async (req, res) => {
     const result = await externalAccess.activate(req.body, async () => {
       await retireBrowserIdentity(req, res);
       // Activation is not a login. Do not persist even the anonymous session

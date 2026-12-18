@@ -1,3 +1,4 @@
+import { activationPause } from "../../../shared/invitation-maintenance";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import "./AccountEntry.css";
@@ -8,7 +9,8 @@ import { normalizeSmsPhone, SmsConsentControls } from "../sms-public/SmsConsentC
 
 type EntryMode = "activate" | "forgot-password" | "reset-password" | "register";
 type InviteDetails = { email: string; role: string; companyName: string; expiresAt: string };
-type ApiError = { message?: string };
+type ApiError = { message?: string; code?: string };
+class ActivationPaused extends Error {}
 
 const modeFromPath = (): EntryMode => {
   const path = window.location.pathname.replace(/\/+$/, "");
@@ -39,6 +41,7 @@ async function sendJson<T>(path: string, body: Record<string, unknown>): Promise
     body: JSON.stringify(body),
   });
   const result = await response.json().catch(() => ({} as ApiError));
+  if (response.status === 503 && result.code === activationPause.code) throw new ActivationPaused();
   if (!response.ok) throw new Error("We couldn't complete that request. Check your details and try again.");
   return result as T;
 }
@@ -49,7 +52,7 @@ export default function AccountEntry() {
   const mode = useMemo(modeFromPath, []);
   const [token, setToken] = useState("");
   const [invite, setInvite] = useState<InviteDetails | null>(null);
-  const [lookupState, setLookupState] = useState<"loading" | "ready" | "error" | "missing">(mode === "activate" || mode === "reset-password" ? "loading" : "ready");
+  const [lookupState, setLookupState] = useState<"loading" | "ready" | "error" | "missing" | "paused">(mode === "activate" || mode === "reset-password" ? "loading" : "ready");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,17 +74,13 @@ export default function AccountEntry() {
     }
     if (mode === "activate") {
       let active = true;
-      fetch("/api/auth/invitation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: secret }), credentials: "include" })
-        .then(async (response) => {
-          if (!response.ok) throw new Error();
-          return response.json() as Promise<InviteDetails>;
-        })
+      sendJson<InviteDetails>("/api/auth/invitation", { token: secret })
         .then((details) => {
           if (!active) return;
           setInvite(details);
           setLookupState("ready");
         })
-        .catch(() => { if (active) setLookupState("error"); });
+        .catch(error => { if (active) setLookupState(error instanceof ActivationPaused ? "paused" : "error"); });
       return () => { active = false; };
     }
     setLookupState("ready");
@@ -128,6 +127,8 @@ export default function AccountEntry() {
         }
         // Remove obsolete native bearer credentials before the server retires
         // the previous browser session. A failed cleanup must remain retryable.
+        // A form opened before the pause must not clear the current device first.
+        await sendJson<InviteDetails>("/api/auth/invitation", { token });
         await prepareNativeSwitch();
         await resetBrowserIdentity();
         const result = await sendJson<{ success: true; message: string; sms: { consent: boolean; phone: string | null; message: string } }>("/api/auth/activate", {
@@ -146,7 +147,14 @@ export default function AccountEntry() {
         setPassword("");
         setConfirmPassword("");
       }
-    } catch {
+    } catch (error) {
+      if (error instanceof ActivationPaused) {
+        setLookupState("paused");
+        setInvite(null);
+        setPassword("");
+        setConfirmPassword("");
+        return;
+      }
       setError(mode === "forgot-password" ? "We couldn't send recovery instructions right now. Please try again."
         : "This secure link may have expired, or the request could not be completed. Please try again.");
     } finally {
@@ -174,6 +182,10 @@ export default function AccountEntry() {
           <div><h1 id="entry-title">{title}</h1><p>{subtitle}</p></div>
         </div>
 
+        {mode === "activate" && lookupState === "paused" && <div className="ff-entry__notice" role="status">
+          <div className="ff-entry__notice-icon"><ShieldCheck size={18} /></div>
+          <div><strong>Account activation paused</strong><p>{activationPause.message}</p></div>
+        </div>}
         {mode === "register" ? <div className="ff-entry__notice">
           <div className="ff-entry__notice-icon"><ShieldCheck size={18} /></div>
           <div><strong>Registration is invitation-only</strong><p>Ask your company administrator to send an invitation to your work email. Your account will be bound to that company.</p></div>

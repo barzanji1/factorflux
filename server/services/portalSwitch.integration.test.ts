@@ -6,9 +6,15 @@ import { randomUUID } from 'node:crypto';
 import { pool } from '../db';
 import { createExternalAccess } from './externalAccess';
 import { registerUnifiedAuth } from '../routes/unifiedAuth';
-import { registerExternalAccessRoutes } from '../routes/externalAccess';
+import { activationPaused, registerExternalAccessRoutes } from '../routes/externalAccess';
 import { registerBrokerPortalRoutes } from '../routes/brokerPortal';
 import { registerClientApiRoutes } from '../routes/clientApi';
+
+test('production invitation maintenance defaults closed and requires explicit reopening',()=>{
+  assert.equal(activationPaused('production'),true);
+  assert.equal(activationPaused('production','invalid'),true);
+  assert.equal(activationPaused('production','open'),false);
+});
 
 test('invitation activation separates consecutive browser identities', {timeout:90000}, async t=>{
   assert.equal((await pool.query('select current_user as actor')).rows[0].actor,'incident_test');
@@ -40,6 +46,27 @@ test('invitation activation separates consecutive browser identities', {timeout:
     const previousRole = (await visit('/api/auth/session')).status;
     if(n===1 || n===2 || n===3 || n===5) assert.equal(previousRole,200);
     const data={token,password,displayName:'Test Representative'};
+    if(n<=2){
+      const original=process.env.PORTAL_INVITATION_ACTIVATION;
+      const prior=await (await visit('/api/auth/session')).json();
+      try {
+        process.env.PORTAL_INVITATION_ACTIVATION='paused';
+        for(const result of [await visit('/api/auth/invitation'),await visit('/api/auth/invitation',{token}),await visit('/api/auth/activate',data)]){
+          assert.equal(result.status,503);
+          assert.equal(result.headers.get('cache-control'),'no-store');
+          assert.equal(result.headers.get('retry-after'),'900');
+          assert.equal(result.headers.getSetCookie().length,0);
+          assert.equal((await result.json()).code,'INVITATION_ACTIVATION_PAUSED');
+        }
+        assert.deepEqual(await (await visit('/api/auth/session')).json(),prior);
+        if(n>0)assert.equal((await visit(n===1?'/api/client/profile':'/api/broker/me')).status,200);
+        t.diagnostic(`paused ${role}: inspection and activation 503, current identity unchanged`);
+      } finally {
+        if(original===undefined)delete process.env.PORTAL_INVITATION_ACTIVATION;
+        else process.env.PORTAL_INVITATION_ACTIVATION=original;
+      }
+      assert.equal((await visit('/api/auth/invitation',{token})).status,200);
+    }
     if(n===1)assert.equal((await visit('/api/auth/activate',{...data,role:'carrier',companyId:company})).status,400);
     assert.equal((await visit('/api/auth/activate',data)).status,201);
     const state=await visit('/api/auth/session');
