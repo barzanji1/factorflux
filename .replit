@@ -111,3 +111,4 @@ ACCESS_EMAIL_DELIVERY_ENABLED = "true"
 
 [userenv.production]
 RAILWAY_DATABASE_PUBLIC_ENDPOINT = "junction.proxy.rlwy.net:32037"
+FACTORFLUX_RUNTIME_ROLE = "web"
