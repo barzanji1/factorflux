@@ -21,13 +21,21 @@ const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler =>
     });
   }
 };
-// During containment only an explicit release decision may reopen production.
-export function activationPaused(mode = process.env.NODE_ENV, policy = process.env.PORTAL_INVITATION_ACTIVATION) {
-  if (policy !== undefined) return policy !== "open";
-  return mode !== "test" && mode !== "development";
+// Reopening the verified web flow does not enable bundled Capacitor origins.
+// This is a rollout control, not an identity check. Redemption still requires
+// a valid invitation and the normal authorization and origin checks.
+export function activationPaused(mode = process.env.NODE_ENV, policy = process.env.PORTAL_INVITATION_ACTIVATION,
+  origin?: string, host?: string) {
+  if (policy === undefined) return mode !== "test" && mode !== "development";
+  if (policy !== "verified-web" || !origin || !host) return true;
+  try {
+    const url = new URL(origin);
+    return url.protocol !== "https:" || url.hostname === "localhost" || url.origin !== origin || url.host !== host;
+  } catch { return true; }
 }
-const checkActivation: RequestHandler = (_req, res, next) => {
-  if (!activationPaused()) return next();
+const checkActivation: RequestHandler = (req, res, next) => {
+  if (!activationPaused(process.env.NODE_ENV, process.env.PORTAL_INVITATION_ACTIVATION,
+    req.get("origin"), req.get("host"))) return next();
   res.set("Retry-After", "900").status(503).json(activationPause);
 };
 

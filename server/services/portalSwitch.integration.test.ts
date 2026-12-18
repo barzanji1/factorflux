@@ -13,7 +13,7 @@ import { registerClientApiRoutes } from '../routes/clientApi';
 test('production invitation maintenance defaults closed and requires explicit reopening',()=>{
   assert.equal(activationPaused('production'),true);
   assert.equal(activationPaused('production','invalid'),true);
-  assert.equal(activationPaused('production','open'),false);
+  assert.equal(activationPaused('production','open'),true);
 });
 
 test('invitation activation separates consecutive browser identities', {timeout:90000}, async t=>{
