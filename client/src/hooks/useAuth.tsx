@@ -1,4 +1,5 @@
 import React, { createContext, ReactNode, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { prepareNativeSwitch, resetBrowserIdentity } from "@/lib/identity-boundary";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import { createPermissionRefresh, samePermissions } from "@/lib/permission-refresh";
@@ -193,6 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loginPending.current = true;
     const generation = sessionGeneration.current;
     try {
+      await prepareNativeSwitch();
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -202,6 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (response.ok) {
         const result = await response.json();
+        await resetBrowserIdentity();
         if (result.identity?.role === "carrier" || result.identity?.role === "broker") {
           clearAccentUser();
           const allowed = result.identity.role === "carrier" ? ["/portal", "/portal/dashboard?legacy=1"] : ["/broker/activity"];
@@ -263,6 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await disableUnifiedPush();
     const response = await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
     if (!response.ok) throw new Error("Sign-out could not be completed safely. Please retry.");
+    await resetBrowserIdentity();
     clearSession();
   }, [clearSession]);
 

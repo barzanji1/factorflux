@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, ShieldCheck, Upload, ClipboardList } from "lucide-react";
+import { resetBrowserIdentity } from "@/lib/identity-boundary";
 import { TpfLogo } from "@/components/brand/tpf-logo";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
@@ -147,6 +148,8 @@ function AuthPage({ mode, navigate }: { mode: "login" | "register" | "verify"; n
         if (!String(values.password || "").length || String(values.password).length > 200) throw new Error("Enter the password you used when registering.");
         const session = await brokerRequest<BrokerPortalSession>("/api/broker/verify", brokerJson("POST", { token: verificationToken, password: values.password }));
         await queryClient.cancelQueries({ queryKey: brokerKeys.session });
+        queryClient.clear();
+        await resetBrowserIdentity();
         queryClient.setQueryData(brokerKeys.session, session);
         navigate("/broker/dashboard", true);
         return;
@@ -156,6 +159,8 @@ function AuthPage({ mode, navigate }: { mode: "login" | "register" | "verify"; n
       } else {
         const session = await brokerRequest<BrokerPortalSession>("/api/broker/login", brokerJson("POST", { email: values.email, password: values.password }));
         await queryClient.cancelQueries({ queryKey: brokerKeys.session });
+        queryClient.clear();
+        await resetBrowserIdentity();
         queryClient.setQueryData(brokerKeys.session, session);
         navigate("/broker/dashboard", true);
         return;
@@ -434,7 +439,7 @@ function AuthenticatedPortal({ path, navigate, account, session }: { path: strin
   useUnifiedPushSession(`broker:${account.id}`, to => navigate(to));
   const logout = useMutation({
     mutationFn: async () => { await disableUnifiedPush(); await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken)); },
-    onSuccess: () => { queryClient.clear(); localStorage.removeItem("ff-access-role"); window.location.replace("/login"); },
+    onSuccess: async () => { queryClient.clear(); await resetBrowserIdentity(); window.location.replace("/login"); },
     onError: () => window.alert("Sign-out could not be completed safely. Please retry."),
   });
   const loggingOut = logout.isPending;
@@ -464,7 +469,8 @@ function PortalApp() {
 
   useEffect(() => {
     const onExpired = () => {
-      navigateRef.current("/broker/login?error=session-expired", true);
+      localStorage.removeItem("ff-access-role");
+      window.location.replace("/login");
       void queryClient.cancelQueries();
       queryClient.clear();
     };

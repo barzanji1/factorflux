@@ -48,7 +48,10 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      await fetch("/api/portal/logout", { method: "POST", credentials: "include" });
+      const response = await fetch("/api/portal/logout", { method: "POST", credentials: "include" });
+      if (!response.ok) throw new Error("Sign out failed. Try again.");
+      const { resetBrowserIdentity } = await import("@/lib/identity-boundary");
+      await resetBrowserIdentity();
     },
     onSuccess: () => {
       queryClient.clear();

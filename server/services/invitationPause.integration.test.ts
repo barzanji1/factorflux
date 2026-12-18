@@ -8,10 +8,20 @@ import { createExternalAccess } from './externalAccess';
 import { activationPaused, registerExternalAccessRoutes } from '../routes/externalAccess';
 import { activationPause } from '../../shared/invitation-maintenance';
 
-test('containment build keeps production closed even with an old open setting', () => {
+test('activation defaults closed even with a legacy open setting', () => {
   for (const policy of [undefined, 'paused', 'open', 'unknown']) {
     assert.equal(activationPaused('production', policy), true);
   }
+});
+
+test('verified web reopening leaves bundled native activation paused', () => {
+  const host = 'portal.example.invalid';
+  const paused = (origin?: string) => activationPaused('production', 'verified-web', origin, host);
+  assert.equal(paused(`https://${host}`), false);
+  for (const origin of [undefined, 'null', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'https://other.example.invalid']) {
+    assert.equal(paused(origin), true);
+  }
+  assert.equal(activationPaused('production', 'paused', `https://${host}`, host), true);
 });
 
 test('maintenance blocks both invitation roles without consuming tokens or ending sessions', async t => {

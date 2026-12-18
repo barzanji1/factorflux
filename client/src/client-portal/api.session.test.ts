@@ -72,3 +72,16 @@ test("new customer persistence contains hints, never the session credential", as
   assert.equal(values.get("ff-access-role"), "carrier");
   assert.equal(values.has("ff-client-session"), false);
 });
+
+test('a late response from a previous cookie identity cannot enter the next account cache', async () => {
+  const { request } = await import('./api');
+  await setSession({token:'',client:{id:1,carrierId:2,companyName:'First'}});
+  let resolve!: (response:Response)=>void;
+  const pending = new Promise<Response>(done=>{resolve=done});
+  mock.method(globalThis,'fetch',()=>pending);
+  const result=request('/api/client/dashboard');
+  await new Promise<void>(done=>setImmediate(done));
+  await setSession({token:'',client:{id:3,carrierId:4,companyName:'Second'}});
+  resolve(Response.json({fundedCount:9}));
+  await assert.rejects(result,error=>error instanceof ApiError && error.status===401);
+});

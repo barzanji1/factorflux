@@ -2,6 +2,7 @@ import { activationPause } from "../../../shared/invitation-maintenance";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import "./AccountEntry.css";
+import { prepareNativeSwitch, resetBrowserIdentity } from "../lib/identity-boundary";
 import { consumeAccessToken } from "./access-link";
 import { SMS_DISCLOSURE_VERSION } from "../../../shared/sms-consent";
 import { normalizeSmsPhone, SmsConsentControls } from "../sms-public/SmsConsentControls";
@@ -124,10 +125,18 @@ export default function AccountEntry() {
           setError("Enter a valid mobile number to opt in to text messages.");
           return;
         }
-        const result = await sendJson<{ success: true; landingPage: string; message: string; sms: { consent: boolean; phone: string | null; message: string } }>("/api/auth/activate", {
+        // Remove obsolete native bearer credentials before the server retires
+        // the previous browser session. A failed cleanup must remain retryable.
+        // A form opened before the pause must not clear the current device first.
+        await sendJson<InviteDetails>("/api/auth/invitation", { token });
+        await prepareNativeSwitch();
+        await resetBrowserIdentity();
+        const result = await sendJson<{ success: true; message: string; sms: { consent: boolean; phone: string | null; message: string } }>("/api/auth/activate", {
           token, displayName: displayName.trim(), password,
           sms: { phone: normalizedPhone, consent: smsConsent, disclosureVersion: SMS_DISCLOSURE_VERSION },
         });
+        setToken("");
+        await resetBrowserIdentity();
         setSuccess(result.message || "Your account is ready. Sign in to continue.");
         setActivationSms(result.sms);
         setPassword("");

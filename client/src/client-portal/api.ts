@@ -1,3 +1,4 @@
+import { resetBrowserIdentity } from "../lib/identity-boundary";
 import { apiUrl } from "@/lib/native-platform";
 
 export type Client = { id: number; carrierId: number; companyName: string };
@@ -110,7 +111,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const text = await response.text();
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }
-  if (session && memorySession?.token !== session.token) throw new ApiError("The carrier session changed. Please retry.", 401);
+  if (session && memorySession !== session) throw new ApiError("The carrier session changed. Please retry.", 401);
   if (!response.ok) {
     if (response.status === 401) await clearSession();
     throw new ApiError(body?.message || `Request failed (${response.status}).`,response.status,body?.details);
@@ -120,6 +121,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 export function portalPath(path: string) { return `/api/client${path}`; }
 export async function login(email: string,password: string) {
   const response = await request<{token:string;expiresIn:number;client:Client}>("/api/client/login",{method:"POST",body:JSON.stringify({email,password})});
+  await resetBrowserIdentity();
   await setSession({token:response.token,client:response.client});
   return response;
 }
@@ -133,7 +135,7 @@ export async function logout() {
       if (nativeRuntime()) await unregisterNativePush(request);
     },
     revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
-    clearLocal: clearSession,
+    clearLocal: async () => { await resetBrowserIdentity(); await clearSession(); },
     navigate: () => window.location.replace("/login"),
   });
 }
