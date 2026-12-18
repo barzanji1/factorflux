@@ -56,7 +56,7 @@ export function SubmitPage() {
     setSubmitting(true);
     try {
       const result=await new Promise<Submission>((resolve,reject)=>{
-        const xhr=new XMLHttpRequest();xhr.open("POST",apiUrl(portalPath("/submissions")));xhr.withCredentials=false;xhr.setRequestHeader("Authorization",`Bearer ${session.token}`);
+        const xhr=new XMLHttpRequest();xhr.open("POST",apiUrl(portalPath("/submissions")));xhr.withCredentials=true;if(session.token)xhr.setRequestHeader("Authorization",`Bearer ${session.token}`);
         xhr.upload.onprogress=e=>{if(e.lengthComputable)setProgress(Math.round(e.loaded/e.total*100));};
         xhr.onload=async()=>{let body:any;try{body=JSON.parse(xhr.responseText);}catch{body={};}
           if(xhr.status>=200&&xhr.status<300)resolve(body);

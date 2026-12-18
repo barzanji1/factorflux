@@ -192,6 +192,13 @@ export const sendAccessEmail: AccessSender = async ({ to, token, kind, companyNa
     emailLog: { templateName: `external_access_${kind}`, sensitive: true },
   });
 };
+function invitationCompany(row: any): number {
+  const id = row.role === "carrier" ? row.carrier_id : row.broker_id;
+  const conflicting = row.role === "carrier" ? row.broker_id : row.carrier_id;
+  if (!accessRole.safeParse(row.role).success || !Number.isSafeInteger(id) || id <= 0 || conflicting != null)
+    throw new AccessError(410, "This invitation is unavailable.");
+  return id;
+}
 function safeInvitation(row: any) {
   return { id: row.id, role: row.role, email: row.email, companyId: row.carrier_id ?? row.broker_id,
     companyName: row.company_name, expiresAt: row.expires_at, deliveryStatus: row.delivery_status,
@@ -255,18 +262,22 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     const row = (await pool.query(`${invitationSelect} WHERE i.token_hash=$1 AND i.revoked_at IS NULL
       AND i.redeemed_at IS NULL AND i.expires_at>now()`, [tokenHash(accessToken.parse(token))])).rows[0];
     if (!row) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
-    await companyFor(row.role, row.carrier_id ?? row.broker_id);
+    await companyFor(row.role, invitationCompany(row));
     return { email: row.email, role: row.role, companyName: row.company_name, expiresAt: row.expires_at };
   }
-  async function activate(input: unknown) {
+  async function activate(input: unknown, beforeActivation?: () => Promise<void>) {
     const value = z.object({ token: accessToken, displayName: z.string().trim().min(1).max(150), password: accessPassword, sms: customerSmsInput.optional() }).strict().parse(input);
+    if (beforeActivation) {
+      await inspect(value.token);
+      await beforeActivation();
+    }
     const hash = await bcrypt.hash(value.password, 12);
     const sms = await clientTransaction(async tx => {
       const row = (await tx.query("SELECT * FROM external_access_invitations WHERE token_hash=$1 FOR UPDATE", [tokenHash(value.token)])).rows[0];
       if (!row || row.revoked_at || row.redeemed_at || +row.expires_at <= Date.now()) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
       const normalizedEmail = String(row.email).trim().toLowerCase();
       await lockEmail(tx, normalizedEmail);
-      const companyId = row.carrier_id ?? row.broker_id, company = await companyFor(row.role, companyId, tx);
+      const companyId = invitationCompany(row), company = await companyFor(row.role, companyId, tx);
       // The issuing staff account must still have authority; the route layer also
       // rechecks permissions before issue/resend. Revoked issuers cannot activate.
       const issuer = (await tx.query("SELECT id,role,status FROM users WHERE id=$1", [row.created_by])).rows[0];

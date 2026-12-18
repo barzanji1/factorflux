@@ -8,7 +8,10 @@ import { initialStaffPath } from "./lib/staff-entry";
 import { Capacitor } from "@capacitor/core";
 import { initializeNativePlatform } from "./lib/native-platform";
 import { captureAccessLink } from "./access/access-link";
+import { isWorkspacePath, registrationDestination } from "./lib/portal-identity-routing";
+import { installIdentityBoundary } from "./lib/identity-boundary";
 captureAccessLink();
+installIdentityBoundary();
 const publicSmsPaths = new Set(["/sms-consent", "/privacy", "/sms-terms"]);
 
 // Only select the anonymous entry page here. Server authentication and route
@@ -50,8 +53,9 @@ async function loadEntry() {
     document.documentElement.removeAttribute("data-login-entry");
     return import("./access/AccountEntry");
   }
-  if (["/broker/register", "/portal/register"].includes(location.pathname)) {
-    history.replaceState(history.state, "", "/register");
+  const registrationPath = registrationDestination(location.pathname);
+  if (registrationPath) {
+    history.replaceState(history.state, "", registrationPath);
     document.documentElement.removeAttribute("data-login-entry");
     return import("./access/AccountEntry");
   }
@@ -62,22 +66,21 @@ async function loadEntry() {
   // resolves a server-owned destination before mounting any role's application.
   const customerHint = localStorage.getItem("ff-access-role") || localStorage.getItem("ff-client-portal");
   const portalBoundary = /^\/(?:portal|broker)(?:\/|$)/.test(location.pathname);
-  if (customerHint || portalBoundary ||
-      (location.pathname !== "/login" && localStorage.getItem("isAuthenticated") !== "true")) {
+  if (location.pathname !== "/login" && (customerHint || portalBoundary || localStorage.getItem("isAuthenticated") !== "true")) {
     try {
       const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
       if (response.ok) {
         const identity = await response.json();
         if (identity.role === "carrier" || identity.role === "broker") {
           localStorage.setItem("ff-access-role", identity.role);
-          const isOwnPath = identity.role === "broker" ? location.pathname.startsWith("/broker/")
-            : location.pathname.startsWith("/portal");
+          const isOwnPath = isWorkspacePath(identity.role, location.pathname);
           if (!isOwnPath) history.replaceState(history.state, "", identity.landingPage);
           if (identity.role === "carrier") localStorage.setItem("ff-client-portal", "1");
+          else localStorage.removeItem("ff-client-portal");
         } else if (identity.role === "staff") {
           localStorage.removeItem("ff-access-role");
           localStorage.removeItem("ff-client-portal");
-          if (location.pathname.startsWith("/broker/") || location.pathname.startsWith("/portal")) {
+          if (isWorkspacePath("broker", location.pathname) || isWorkspacePath("carrier", location.pathname)) {
             history.replaceState(history.state, "", "/");
           }
         }

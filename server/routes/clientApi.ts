@@ -13,7 +13,7 @@ import { registerClientPushToken, unregisterClientPushToken } from "../services/
 import { escapeEmailHtml } from "../emailTemplate.js";
 import { LOAD_TYPES } from "../../shared/load-types";
 import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
-import { accessCors, accessOrigin, establishExternal } from "../services/accessSession";
+import { accessCors, accessOrigin, establishExternal, retireBrowserIdentity } from "../services/accessSession";
 import { tokenHash } from "../services/externalAccess";
 import { customerSmsPreferenceHandlers } from "./customerSmsConsent";
 
@@ -67,6 +67,10 @@ function intakeBody(req: any) {
 }
 export function registerClientApiRoutes(app: Express, deps: Dependencies, auth = createClientAuth()) {
   const router = Router();
+  router.use((_req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    next();
+  });
   router.use(accessCors);
   // Native WebViews carry bearer credentials, never staff cookies. Restrict
   // CORS to the bundled Capacitor origins rather than enabling it globally.
@@ -81,7 +85,6 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     }
     next();
   });
-  router.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false });
   const verificationLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false });
   const uploadLimit = rateLimit({ windowMs: 60000, max: 10, standardHeaders: true, legacyHeaders: false, keyGenerator: (req: any) => String(req.clientUser.id) });
@@ -89,7 +92,15 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     await consumeClientRegistrationAttempt(req.ip || req.socket.remoteAddress || "unknown");
     res.status(201).json(await auth.register(req.body));
   }));
-  router.post("/login", loginLimit, wrap(async (req, res) => res.json(await auth.login(req.body))));
+  router.post("/login", accessOrigin, loginLimit, wrap(async (req, res) => {
+    const result = await auth.login(req.body);
+    if (req.session) {
+      const row = (await pool.query("SELECT * FROM carrier_portal_users WHERE id=$1 AND carrier_id=$2", [result.client.id, result.client.carrierId])).rows[0];
+      if (!row || row.status !== "active" || !row.client_email_verified_at) throw new ClientApiError(401, "Carrier access changed.");
+      await establishExternal(req, res, "carrier", row);
+    }
+    res.json(result);
+  }));
   router.post("/session", accessOrigin, requireClientJwt, wrap(async (req, res) => {
     const row = (await pool.query("SELECT * FROM carrier_portal_users WHERE id=$1", [req.clientUser.id])).rows[0];
     await establishExternal(req, res, "carrier", row);
@@ -110,6 +121,7 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   });
   router.post("/verify-email", verificationLimit, wrap(async (req, res) => {
     const result = await auth.verify(req.body?.token);
+    if (req.session) await retireBrowserIdentity(req, res);
     if (req.is("application/x-www-form-urlencoded")) res.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Carrier email verification</title><body><h1>Trucking Pros Financial</h1><p>${escapeEmailHtml(result.message)}</p></body></html>`);
     else res.json(result);
   }));
@@ -122,6 +134,8 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     const bearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
     if (bearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(bearer)]);
     await new Promise<void>((resolve, reject) => req.session.destroy((error: unknown) => error ? reject(error) : resolve()));
+    res.clearCookie("connect.sid", {path:"/"});
+    res.clearCookie("tpf_broker_session", {path:"/api/broker"});
     res.json({ success: true });
   }));
   router.get("/profile", wrap(async (req, res) => res.json(await clientProfile(req.clientUser))));

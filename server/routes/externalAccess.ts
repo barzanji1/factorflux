@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import { pool } from "../db";
 import { storage } from "../storage";
 import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
-import { accessOrigin, accessCors } from "../services/accessSession";
+import { accessOrigin, accessCors, retireBrowserIdentity } from "../services/accessSession";
 import { AccessError, accessRole, accessEmail, accessToken, externalAccess, invitationSelect, safeInvitation, companyFor, deactivateExternal, type AccessRole } from "../services/externalAccess";
 
 const idValue = z.coerce.number().int().positive().max(2147483647);
@@ -27,7 +27,16 @@ export function registerExternalAccessRoutes(app: Express, authenticate: Request
   const recoveryLimit = rateLimit({ windowMs: 60 * 60000, limit: 5, standardHeaders: true, legacyHeaders: false });
   auth.get("/invitation", limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.query.token)))));
   auth.post("/invitation", accessOrigin, limit, wrap(async (req, res) => res.json(await externalAccess.inspect(accessToken.parse(req.body?.token)))));
-  auth.post("/activate", accessOrigin, limit, wrap(async (req, res) => res.status(201).json(await externalAccess.activate(req.body))));
+  auth.post("/activate", accessOrigin, limit, wrap(async (req, res) => {
+    const result = await externalAccess.activate(req.body, async () => {
+      await retireBrowserIdentity(req, res);
+      // Activation is not a login. Do not persist even the anonymous session
+      // created by express-session regeneration on a rolling-cookie server.
+      await new Promise<void>((resolve, reject) => req.session.destroy((error: unknown) => error ? reject(error) : resolve()));
+      res.clearCookie("connect.sid", { path: "/" });
+    });
+    res.status(201).json(result);
+  }));
   auth.post("/recovery", accessOrigin, recoveryLimit, wrap(async (req, res) => res.json(await externalAccess.recovery(accessEmail.parse(req.body?.email)))));
   auth.post("/reset", accessOrigin, limit, wrap(async (req, res) => res.json(await externalAccess.reset(req.body))));
   app.use("/api/auth", (req, res, next) => /^\/(?:invitation|activate|recovery|reset)\/?$/.test(req.path) ? auth(req, res, next) : next());

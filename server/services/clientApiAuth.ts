@@ -8,7 +8,7 @@ import { sendEmail } from "../emailService";
 import { escapeEmailHtml, wrapEmail } from "../emailTemplate.js";
 import { PRODUCTION_APP_URL } from "../../shared/production-urls.js";
 import { ClientApiError, clientTransaction } from "./clientApiCommon";
-import { currentExternal, isTrustedAccessOrigin } from "./accessSession";
+import { assertExternalRealm, currentExternal, isTrustedAccessOrigin } from "./accessSession";
 import { AccessError } from "./externalAccess";
 
 const email = z.string().trim().toLowerCase().email().max(254);
@@ -142,11 +142,17 @@ export function createClientAuth(sendVerification: VerificationSender = verifica
 
 export const requireClientJwt: RequestHandler = async (req: any, res, next) => {
   try {
+    assertExternalRealm(req, "carrier");
+    const saved = req.session?.portalUser;
+    const shared = req.session?.externalUser;
+    if (saved && shared && (saved.id !== shared.id || (saved.carrierId != null && saved.carrierId !== shared.companyId)))
+      throw new ClientApiError(401, "Carrier session identities do not match.");
     if (req.session?.externalUser?.role === "carrier") {
       if (!["GET", "HEAD"].includes(req.method) && !isTrustedAccessOrigin(req)) throw new ClientApiError(401, "Cross-site update rejected.");
       const user = await currentExternal(req, "carrier");
       if (!user.client_email_verified_at || !await authorizedBinding(user)) throw new ClientApiError(401, "Carrier verification required.");
       req.clientUser = { id: user.id, carrierId: user.carrier_id, email: user.email, companyName: user.company_name, contactName: user.client_contact_name } satisfies ClientIdentity;
+      // A validated cookie is authoritative; never switch to a residual native bearer.
       return next();
     }
     const match = /^Bearer ([A-Za-z0-9_.-]{1,4096})$/.exec(req.get("authorization") || "");
@@ -154,6 +160,8 @@ export const requireClientJwt: RequestHandler = async (req: any, res, next) => {
     const { payload, protectedHeader } = await jwtVerify(match[1], key(), { algorithms: ["HS256"], issuer: ISSUER, audience: AUDIENCE, maxTokenAge: "1h" });
     if (protectedHeader.typ !== "JWT" || !/^[1-9]\d{0,9}$/.test(payload.sub || "")) throw new ClientApiError(401, "Invalid client token.");
     const user = (await pool.query("SELECT * FROM carrier_portal_users WHERE id=$1", [Number(payload.sub)])).rows[0];
+    if (saved && (saved.id !== user?.id || (saved.carrierId != null && saved.carrierId !== user?.carrier_id)))
+      throw new ClientApiError(401, "Carrier credentials do not match.");
     if (!user || user.status !== "active" || !user.client_email_verified_at || !user.carrier_id ||
       user.carrier_id !== payload.carrierId || Number(user.auth_version ?? 0) !== Number(payload.authVersion ?? 0) ||
       fingerprint(user.password_hash) !== payload.credentialVersion || !await authorizedBinding(user))

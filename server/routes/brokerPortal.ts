@@ -14,7 +14,8 @@ import {
 } from "../services/brokerPortalInvoices";
 import { ConfirmationError } from "../services/brokerConfirmationService";
 import { registerServiceTicketRoutes } from "./serviceTickets";
-import { accessCors, isTrustedAccessOrigin } from "../services/accessSession";
+import { accessCors, assertExternalRealm, currentExternal, establishExternal, isTrustedAccessOrigin } from "../services/accessSession";
+import { AccessError } from "../services/externalAccess";
 import { customerSmsPreferenceHandlers } from "./customerSmsConsent";
 import {
   PortalWorkflowError,
@@ -74,17 +75,30 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
   app.use("/api/broker", accessCors);
   const auth: RequestHandler = async (req, res, next) => {
     try {
-      (req as BrokerRequest).broker = await brokerIdentity(readToken(req));
+      assertExternalRealm(req, "broker");
+      const actor = await brokerIdentity(readToken(req));
+      if (req.session) {
+        const shared = await currentExternal(req, "broker");
+        const binding = (req.session as any).externalUser.brokerBinding;
+        if ((binding && binding !== sessionBinding(readToken(req))) || shared.id !== actor.id || shared.companyId !== actor.brokerId) {
+          throw new BrokerPortalError(401, "Broker credentials do not match the current company session.");
+        }
+      }
+      (req as BrokerRequest).broker = actor;
       if (!["GET", "HEAD"].includes(req.method)) {
         sameOrigin(req);
         if (!validPortalCsrf(readToken(req), req.get("X-Broker-CSRF"))) throw new BrokerPortalError(403, "Session verification failed. Refresh and try again.");
       }
       next();
-    } catch (error) { res.status(error instanceof BrokerPortalError ? error.status : 500).json({ message: error instanceof BrokerPortalError ? error.message : "Session verification is unavailable." }); }
+    } catch (error) { res.status(error instanceof BrokerPortalError || error instanceof AccessError ? error.status : 500).json({ message: error instanceof BrokerPortalError || error instanceof AccessError ? error.message : "Session verification is unavailable." }); }
   };
   const startSession = async (req: Request, res: Response, token: string) => {
     await revokeBrokerSession(readToken(req));
     const actor = await brokerIdentity(token);
+    if (req.session) {
+      const row = (await pool.query("SELECT * FROM broker_portal_users WHERE id=$1", [actor.id])).rows[0];
+      await establishExternal(req, res, "broker", row, sessionBinding(token));
+    }
     res.cookie(COOKIE, token, { ...cookieOptions(), maxAge: 8 * 60 * 60 * 1000 });
     return sessionResult(actor, token);
   };
@@ -142,6 +156,7 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     await revokeSessionDevices(`broker:${sessionBinding(readToken(req))}`);
     await revokeBrokerSession(readToken(req));
     await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+    res.clearCookie("connect.sid", {path:"/"});
     res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });
   }));
   app.get("/api/broker/invoices", auth, wrap(async (req, res) => res.json(await listBrokerInvoices(req.broker, req.query))));

@@ -4,7 +4,7 @@ import { registerNotificationCenter } from "./routes/notificationCenter";
 import { saveFuelAdvanceHistory, saveSubmissionStatusHistory } from "./services/operationalStatusHistory";
 import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
-import { saveSession } from "./services/accessSession";
+import { saveSession, establishExternal, accessOrigin, retireBrowserIdentity } from "./services/accessSession";
 import { isTransientDbError } from "./db";
 import { registerLegacyCustomerSmsPreferences } from "./routes/customerSmsConsent";
 import { registerUserAccentThemeRoutes } from "./routes/userAccentTheme";
@@ -1201,6 +1201,7 @@ export async function registerRoutes(app: Express, httpServer = createServer(app
         accentTheme: dbUser.accentTheme,
       };
       const permissions = await resolveStaffPermissions(sessionUser, id => storage.getUserPermissions(id));
+      await retireBrowserIdentity(req, res);
       (req.session as any).user = sessionUser;
       markStaffSessionOnline(req.session);
       await saveSession(req);
@@ -12692,7 +12693,7 @@ RESPOND:
     }
   });
 
-  app.post("/api/portal/login", async (req: any, res) => {
+  app.post("/api/portal/login", accessOrigin, async (req: any, res) => {
     try {
       const { email, password } = req.body;
       if (!email || !password) return res.status(400).json({ message: "Email and password required" });
@@ -12704,7 +12705,8 @@ RESPOND:
       if (user.status === "rejected") return res.status(403).json({ message: "Your registration was rejected. Please contact TPF." });
       if (user.status === "suspended") return res.status(403).json({ message: "Your account has been suspended. Please contact TPF." });
       await db.update(carrierPortalUsers).set({ lastLoginAt: new Date() }).where(eq(carrierPortalUsers.id, user.id));
-      (req.session as any).portalUser = { id: user.id, email: user.email, companyName: user.companyName, status: user.status, authVersion: user.authVersion ?? 0 };
+      if (user.status !== "active" || !user.carrierId) return res.status(403).json({message:"An active carrier association is required."});
+      await establishExternal(req, res, "carrier", {id:user.id, email:user.email, company_name:user.companyName, carrier_id:user.carrierId, status:user.status, auth_version:user.authVersion});
       res.json({ id: user.id, email: user.email, companyName: user.companyName, status: user.status });
     } catch (error) {
       console.error("Portal login error:", error);
@@ -12712,10 +12714,11 @@ RESPOND:
     }
   });
 
-  app.post("/api/portal/logout", (req: any, res) => {
-    delete (req.session as any).portalUser;
-    delete (req.session as any).externalUser;
-    req.session.destroy((error: unknown) => res.status(error ? 503 : 200).json({ message: error ? "Unable to end the session." : "Logged out" }));
+  app.post("/api/portal/logout", accessOrigin, async (req, res) => {
+    try {
+      await retireBrowserIdentity(req, res);
+      res.clearCookie("connect.sid", {path:"/"}).json({ message: "Logged out" });
+    } catch { res.status(503).json({ message: "Unable to end the session." }); }
   });
 
   registerLegacyCustomerSmsPreferences(app, requirePortalAuth);

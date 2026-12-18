@@ -37,28 +37,73 @@ export const regenerateSession = (req: Request) => new Promise<void>((resolve, r
 export const saveSession = (req: Request) => new Promise<void>((resolve, reject) =>
   req.session.save(error => error ? reject(error) : resolve()));
 
+// A legacy credential may fill an absent session, but must never override an
+// authenticated identity from another realm (including staff).
+export function assertExternalRealm(req: Request, role: AccessRole) {
+  const session = req.session as any;
+  if (session?.user || (session?.externalUser && session.externalUser.role !== role) ||
+      (role === "broker" && session?.portalUser)) {
+    throw new AccessError(401, "Sign in to the correct company workspace.");
+  }
+}
+
+function companyBinding(role: AccessRole, row: any): number {
+  const id = role === "carrier" ? row?.carrier_id : row?.broker_id;
+  const other = role === "carrier" ? row?.broker_id : row?.carrier_id;
+  if (!["carrier", "broker"].includes(role) || !Number.isSafeInteger(id) || id <= 0 || other != null) {
+    throw new AccessError(401, "Invalid customer company association.");
+  }
+  return id;
+}
+
 export async function currentExternal(req: Request, role?: AccessRole) {
   const identity = (req.session as any)?.externalUser;
   if (!identity || (role && identity.role !== role)) throw new AccessError(401, "Sign in to your customer account.");
   const carrier = identity.role === "carrier";
   if (!carrier && identity.role !== "broker") throw new AccessError(401, "Invalid customer session.");
-  const row = (await pool.query(`SELECT * FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE id=$1`, [identity.id])).rows[0];
+  assertExternalRealm(req, identity.role);
+  const row = (await pool.query(`SELECT u.* FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} u
+    JOIN ${carrier ? "clients" : "brokers"} c ON c.id=u.${carrier ? "carrier_id" : "broker_id"}
+    WHERE u.id=$1 AND c.status <> 'inactive'`, [identity.id])).rows[0];
   if (!row || Number(row.auth_version ?? 0) !== identity.version ||
       (carrier ? row.status !== "active" || !row.carrier_id : row.disabled || !row.verified_at)) {
     throw new AccessError(401, "Customer access expired or revoked.");
   }
-  const companyId = carrier ? row.carrier_id : row.broker_id;
+  const companyId = companyBinding(identity.role, row);
   if (companyId !== identity.companyId) throw new AccessError(401, "Customer association changed. Sign in again.");
+  if (!carrier && identity.brokerBinding) {
+    const valid = await pool.query("SELECT 1 FROM broker_portal_sessions WHERE token_hash=$1 AND portal_user_id=$2 AND expires_at>now()", [identity.brokerBinding, identity.id]);
+    if (!valid.rowCount) throw new AccessError(401, "Broker session expired.");
+  }
   // Invited accounts have an explicit immutable staff-approved binding.
   // Legacy carrier cookie sessions retain their historical status-based access;
   // modern JWT and broker sessions additionally retain their existing binding checks.
   return { ...row, role: identity.role as AccessRole, companyId };
 }
-export async function establishExternal(req: Request, res: Response, role: AccessRole, row: any) {
+// Broker cookies are path-scoped and do not accompany /api/auth requests.
+// Retain only a digest so switching can retire this browser's broker session.
+export async function retireBrowserIdentity(req: Request, res: Response, replacingBroker = false) {
+  const previous = req.session as any;
+  if (previous?.externalUser || previous?.portalUser || previous?.user) {
+    const { revokeSessionDevices, sessionBinding } = await import("./unifiedNotifications");
+    await revokeSessionDevices(sessionBinding(req.sessionID));
+    const actor = previous.externalUser;
+    if (actor?.role === "broker" && actor.brokerBinding) {
+      await revokeSessionDevices(`broker:${actor.brokerBinding}`);
+      await pool.query("UPDATE broker_portal_sessions SET expires_at=now() WHERE portal_user_id=$1 AND token_hash=$2 AND expires_at>now()", [actor.id, actor.brokerBinding]);
+    }
+  }
   await regenerateSession(req);
-  (req.session as any).externalUser = { id: row.id, role, companyId: row.carrier_id ?? row.broker_id, version: row.auth_version ?? 0 };
+  if (!replacingBroker) res.clearCookie("tpf_broker_session", { path: "/api/broker" });
+  res.setHeader("Cache-Control", "private, no-store");
+}
+
+export async function establishExternal(req: Request, res: Response, role: AccessRole, row: any, brokerBinding?: string) {
+  const companyId = companyBinding(role, row);
+  await retireBrowserIdentity(req, res, role === "broker");
+  (req.session as any).externalUser = { id: row.id, role, companyId, brokerBinding, version: row.auth_version ?? 0 };
   if (role === "carrier") (req.session as any).portalUser = {
-    id: row.id, email: row.email, companyName: row.company_name, status: row.status, authVersion: row.auth_version ?? 0,
+    id: row.id, carrierId: companyId, email: row.email, companyName: row.company_name, status: row.status, authVersion: row.auth_version ?? 0,
   };
   await saveSession(req);
   res.setHeader("Cache-Control", "no-store");

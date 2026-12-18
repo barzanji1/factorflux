@@ -39,8 +39,10 @@ export default function PortalLogin() {
       if (!res.ok) throw new Error(json.message || "Login failed");
       return json;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/portal/me"] });
+    onSuccess: async () => {
+      queryClient.clear();
+      const { resetBrowserIdentity } = await import("@/lib/identity-boundary");
+      await resetBrowserIdentity();
       setLocation("/portal/dashboard");
     },
   });

@@ -4,10 +4,10 @@ import bcrypt from "bcryptjs";
 import { pool } from "../db";
 import { staffLoginSchema } from "../../shared/staff-auth";
 import { credentialRealms } from "../services/externalAccess";
-import { accessCors, accessOrigin, currentExternal, establishExternal, regenerateSession, saveSession } from "../services/accessSession";
+import { accessCors, accessOrigin, assertExternalRealm, currentExternal, establishExternal, retireBrowserIdentity } from "../services/accessSession";
 import { brokerPortalAuth, brokerIdentity } from "../services/brokerPortalAuth";
 import { authorizedBinding } from "../services/clientApiAuth";
-import { revokeSessionDevices, sessionBinding } from "../services/unifiedNotifications";
+import { sessionBinding } from "../services/unifiedNotifications";
 
 export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
   app.use(async (req, res, next) => {
@@ -15,12 +15,19 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
     // version revocation consistently before any of those handlers can run.
     if (!/^\/api\/(?:portal(?:\/|$)|portal-chat\/)/.test(req.path) || !(req.session as any)?.portalUser) return next();
     try {
+      assertExternalRealm(req, "carrier");
       const saved = (req.session as any).portalUser;
-      const row = (await pool.query("SELECT status,auth_version FROM carrier_portal_users WHERE id=$1", [saved.id])).rows[0];
-      if (!row || row.status !== "active" || Number(row.auth_version ?? 0) !== Number(saved.authVersion ?? 0))
+      if ((req.session as any)?.externalUser) {
+        const external = await currentExternal(req, "carrier");
+        if (external.id !== saved.id) return void res.status(401).json({ message: "Carrier session identities do not match." });
+      }
+      const row = (await pool.query("SELECT status,auth_version,carrier_id FROM carrier_portal_users WHERE id=$1", [saved.id])).rows[0];
+      if (!row || !row.carrier_id || (saved.carrierId != null && row.carrier_id !== saved.carrierId) || row.status !== "active" || Number(row.auth_version ?? 0) !== Number(saved.authVersion ?? 0))
         return void res.status(401).json({ message: "Customer access expired or revoked." });
       next();
-    } catch { res.status(503).json({ message: "Unable to verify customer access." }); }
+    } catch (error: any) {
+      res.status(error?.status === 401 ? 401 : 503).json({ message: "Unable to verify customer access." });
+    }
   });
   app.use("/api/auth", accessCors);
   const limit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
@@ -30,10 +37,8 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
       const realms = await credentialRealms(email, pool, true);
       if (realms.length > 1) return void res.status(409).json({ message: "This email has conflicting account identities. Contact TPF to restore unambiguous access." });
       if (realms.length === 1 && realms[0].role === "staff") {
-        // Clear every prior role and rotate the session before establishing staff identity.
-        await regenerateSession(req);
+        // Staff credentials must be verified before retiring an existing session.
         res.locals.staffLoginUser = realms[0].staff_user;
-        res.clearCookie("tpf_broker_session", { path: "/api/broker" });
         return next();
       }
       const role = realms[0]?.role;
@@ -50,17 +55,16 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
         landingPage = row.client_email_verified_at ? "/portal" : "/portal/dashboard?legacy=1";
         await establishExternal(req, res, role, row);
         await pool.query("UPDATE carrier_portal_users SET last_login_at=now() WHERE id=$1", [row.id]);
-        res.clearCookie("tpf_broker_session", { path: "/api/broker" });
       } else {
         const token = await brokerPortalAuth.login({ email, password });
         const broker = await brokerIdentity(token);
         row = (await pool.query("SELECT * FROM broker_portal_users WHERE id=$1", [broker.id])).rows[0];
-        await establishExternal(req, res, role, row);
+        await establishExternal(req, res, role, row, sessionBinding(token));
         res.cookie("tpf_broker_session", token, { path: "/api/broker", httpOnly: true,
           secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 8 * 3600000 });
         landingPage = "/broker/activity";
       }
-      res.json({ success: true, identity: { role, id: row.id }, landingPage });
+      res.json({ success: true, identity: { role, id: row.id, companyId: (req.session as any).externalUser.companyId }, landingPage });
     } catch (error: any) {
       const status = error?.name === "ZodError" ? 400 : error?.status === 401 || error?.status === 403 ? error.status : 503;
       if (status === 503) res.setHeader("Retry-After", "5");
@@ -73,7 +77,7 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
     if ((req.session as any)?.user) return staffAuth(req, res, () => res.json({ role: "staff", landingPage: "/" }));
     try {
       const row = await currentExternal(req);
-      res.json({ role: row.role, landingPage: row.role === "broker" ? "/broker/activity" : row.client_email_verified_at ? "/portal" : "/portal/dashboard?legacy=1" });
+      res.json({ role: row.role, id: row.id, companyId: row.companyId, landingPage: row.role === "broker" ? "/broker/activity" : row.client_email_verified_at ? "/portal" : "/portal/dashboard?legacy=1" });
     } catch { res.status(401).json({ message: "Not authenticated." }); }
   });
   // All legacy/public registration aliases are closed before any route can write.
@@ -81,12 +85,8 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
     res.status(403).json({ message: "Registration is invitation-only. Contact your TPF representative." }));
   app.post("/api/auth/logout", accessOrigin, async (req, _res, next) => {
     try {
-      await revokeSessionDevices(sessionBinding(req.sessionID));
-      const external = (req.session as any)?.externalUser;
-      if (external?.role === "broker") await pool.query("DELETE FROM broker_portal_sessions WHERE portal_user_id=$1", [external.id]);
-      delete (req.session as any).externalUser;
-      delete (req.session as any).portalUser;
-      await saveSession(req);
+      await retireBrowserIdentity(req, _res);
+      _res.clearCookie("connect.sid", { path: "/" });
       next();
     } catch { next(new Error("Unable to revoke customer access.")); }
   });
