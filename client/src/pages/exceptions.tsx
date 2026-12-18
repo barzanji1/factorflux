@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState, useMemo, useCallback } from "react";
 import type { ElementType } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -378,7 +379,7 @@ export default function Exceptions() {
               {/* Table / Empty */}
               {isLoading ? (
                 <div className="space-y-3 p-5" aria-label="Loading exceptions">
-                  {[0, 1, 2].map((row) => <div key={row} className="h-12 animate-pulse rounded-xl bg-[#d2d2d2]" />)}
+                  <SectionLoading label="Loading exceptions" />
                 </div>
               ) : rows.length === 0 ? (
                 <div className="px-8 py-10">

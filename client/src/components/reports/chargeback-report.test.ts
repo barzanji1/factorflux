@@ -47,7 +47,9 @@ test("the shared footer preserves short-pay and signed-deduction totals", () => 
 
 test("report chips, accounting notes and loading states do not reintroduce light surfaces", () => {
   const report = source.slice(source.indexOf("export default function ChargebackReport("));
-  assert.match(report, /<Skeleton key=\{k\} className="h-36 rounded-xl"/);
+  assert.match(report, /reportQuery\.isLoading \? <div role="status"[^>]*data-content-pending/);
+  assert.match(report, /report && reportQuery\.isFetching && <span role="status"/);
+  assert.doesNotMatch(report, /<Skeleton\b|reportQuery\.isLoading \|\| reportQuery\.isFetching/);
   assert.match(report, /<aside[^>]*--ff-backoffice-panel-raised/);
   assert.match(report, /<strong className="text-\[var\(--ff-backoffice-warning\)\]">Accounting notes:/);
   assert.match(report, /bg-\[var\(--ff-backoffice-cyan-soft\)\]/);

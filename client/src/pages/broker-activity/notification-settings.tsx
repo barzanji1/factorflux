@@ -47,8 +47,7 @@ export function BrokerNotificationSettings() {
       <CardContent className="space-y-4">
         {preferences.isLoading && (
           <div className="space-y-3" aria-label="Loading broker notification preferences">
-            <div className="h-16 animate-pulse rounded-xl bg-black/5" />
-            <div className="h-16 animate-pulse rounded-xl bg-black/5" />
+            <p role="status">Loading preferences…</p>
           </div>
         )}
         {preferences.isError && (

@@ -44,7 +44,7 @@ export default function BrokerConfirmationPanel({ invoiceId, isManager }: { invo
   });
   const error = [query.error, resend.error, markConfirmed.error, assign.error, agents.error].find(Boolean) as Error | undefined;
 
-  if (query.isLoading) return <NeuCard data-testid="broker-confirmation-loading" className="ff-invoice-broker-panel p-5"><div className="h-5 w-48 animate-pulse rounded-lg bg-[#d4d4d4]" /><div className="mt-4 h-16 rounded-lg bg-[#d4d4d4]" /></NeuCard>;
+  if (query.isLoading) return <div role="status" data-testid="broker-confirmation-loading" className="p-4 text-xs" data-content-pending>Loading broker confirmation…</div>;
 
   return (
     <NeuCard data-testid="broker-confirmation-panel" className="ff-invoice-broker-panel overflow-hidden">

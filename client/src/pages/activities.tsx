@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PageInsights } from "@/components/PageInsights";
@@ -140,7 +141,7 @@ export default function Activities() {
           <div className="max-w-4xl mx-auto">
             {activitiesLoading ? (
               <Card className="space-y-3 p-6" aria-label="Loading activities">
-                {[0, 1, 2, 3].map((n) => <div key={n} className="h-12 animate-pulse rounded-xl bg-[#d2d2d2]" />)}
+                <SectionLoading label="Loading activity" />
               </Card>
             ) : activities.length === 0 ? (
               <Card>

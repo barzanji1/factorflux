@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { forwardRef, useMemo, useState } from "react";
 import { StaffLink } from "@/components/shared/StaffLink";
 import { StaffName } from "@/components/staff/AgentPresence";
@@ -52,7 +53,7 @@ function FieldLabel({ children, required = false }: { children: React.ReactNode;
 }
 
 function LoadingRows() {
-  return <div className="space-y-3 p-5" aria-label="Loading batches">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-11 animate-pulse rounded-[12px] bg-[#d5d5d5] shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#ffffff]" />)}</div>;
+  return <SectionLoading label="Loading batches" />;
 }
 
 function SelectContent(props: React.ComponentPropsWithoutRef<typeof BaseSelectContent>) {

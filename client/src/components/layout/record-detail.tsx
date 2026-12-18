@@ -1,8 +1,8 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useLocation } from "wouter";
 import { StaffLink } from "@/components/shared/StaffLink";
 import { cn } from "@/lib/utils";
 import { NeuButton as Button } from "@/styles/neu/components";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { NeuCard, NeuTab, NeuTabList, NeuTabPanel, NeuTabs } from "@/styles/neu/components";
 
@@ -74,21 +74,6 @@ const LINKED_TINT: Record<string, { icon: string; bg: string }> = {
   slate:   { icon: "text-[#666]", bg: "bg-[#d7d7d7]" },
 };
 
-// ─── Skeleton loading state ───────────────────────────────────────────────────
-
-function RecordDetailSkeleton() {
-  return (
-    <div className="space-y-4">
-      <Skeleton className="h-8 w-40 rounded-xl bg-[#d2d2d2]" />
-      <Skeleton className="h-44 w-full rounded-[28px] bg-[#d2d2d2]" />
-      <div className="flex gap-5">
-        <Skeleton className="h-96 flex-1 rounded-[28px] bg-[#d2d2d2]" />
-        <Skeleton className="h-96 w-72 shrink-0 rounded-[28px] bg-[#d2d2d2]" />
-      </div>
-    </div>
-  );
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function RecordDetail({
@@ -114,7 +99,10 @@ export default function RecordDetail({
 }: RecordDetailProps) {
   const [, navigate] = useLocation();
 
-  if (isLoading) return <RecordDetailSkeleton />;
+  if (isLoading) return <section aria-busy="true">
+    <Button variant="ghost" onClick={() => navigate(backHref)}><ArrowLeft size={16} />{backLabel}</Button>
+    <SectionLoading label="Loading record" />
+  </section>;
 
   if (notFound) {
     return (

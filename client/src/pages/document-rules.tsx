@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import { TopNav, useAdminToast } from "@/components/admin-neu/adapters";
 import { Switch } from "@/components/ui/switch";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import {
   Dialog,
   DialogContent,
@@ -1222,10 +1222,7 @@ export default function DocumentRules() {
 
                 <div className="ff-rules-arctic-card overflow-hidden">
                   {loadingOpRules ? (
-                    <div className="space-y-3 p-6">
-                      <Skeleton className="h-12 w-full bg-slate-800/60" />
-                      <Skeleton className="h-12 w-full bg-slate-800/60" />
-                    </div>
+                    <SectionLoading label="Loading operational rules" />
                   ) : filteredOperationalRules.length === 0 ? (
                     <div className="p-10 text-center">
                       <ShieldCheck className="mx-auto h-9 w-9 text-slate-500" />
@@ -1496,9 +1493,7 @@ export default function DocumentRules() {
                 {/* Rules Table */}
                 <div className="ff-rules-arctic-card overflow-hidden">
                   {loadingRules ? (
-                    <div className="space-y-3 p-5">
-                      {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-14 w-full bg-slate-800/70" />)}
-                    </div>
+                    <SectionLoading label="Loading document rules" />
                   ) : filteredRules.length === 0 ? (
                     <div className="p-10 text-center text-sm text-slate-300">
                       No rules match the current filters.
@@ -1654,9 +1649,7 @@ export default function DocumentRules() {
               return (
               <div className="ff-rules-arctic-card overflow-hidden">
                 {catLoading ? (
-                  <div className="space-y-3 p-5">
-                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 w-full bg-slate-800/70" />)}
-                  </div>
+                  <SectionLoading label="Loading categories" />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="ff-rules-table">
@@ -1762,9 +1755,7 @@ export default function DocumentRules() {
             {tab === "audit" && isManager && (
               <div className="ff-rules-arctic-card overflow-hidden">
                 {loadingAudit ? (
-                  <div className="space-y-3 p-5">
-                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full bg-slate-800/70" />)}
-                  </div>
+                  <SectionLoading label="Loading audit history" />
                 ) : auditLogs.length === 0 ? (
                   <div className="p-10 text-center text-sm text-slate-300">
                     No rule or category audit events recorded yet.

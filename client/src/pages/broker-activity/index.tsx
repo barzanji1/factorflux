@@ -83,8 +83,7 @@ function StatCard({ label, value, detail, icon, loading }: { label: string; valu
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">{label}</p>
           {loading ? (
             <div className="mt-3 space-y-2" aria-label={`Loading ${label}`}>
-              <div className="h-7 w-20 animate-pulse rounded-md bg-black/5" />
-              <div className="h-3 w-28 animate-pulse rounded bg-black/5" />
+              <span>—</span>
             </div>
           ) : (
             <>
@@ -101,15 +100,7 @@ function StatCard({ label, value, detail, icon, loading }: { label: string; valu
 
 function LoadingRows({ columns }: { columns: number }) {
   return (
-    <>
-      {Array.from({ length: 5 }).map((_, index) => (
-        <TableRow key={index}>
-          <TableCell colSpan={columns}>
-            <div className="h-5 animate-pulse rounded-lg bg-black/5" />
-          </TableCell>
-        </TableRow>
-      ))}
-    </>
+    <TableRow><TableCell colSpan={columns}><div role="status" className="p-4 text-xs" data-content-pending>Loading records…</div></TableCell></TableRow>
   );
 }
 
@@ -261,7 +252,7 @@ export default function BrokerActivityPage() {
                         </div>
                         <div className="mt-2 max-h-56 overflow-y-auto">
                           <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { setFilters((current) => ({ ...current, brokerId: undefined, page: 1 })); setSelectedBrokerName(""); setBrokerPickerOpen(false); }}>All brokers</button>
-                          {brokers.isLoading && <div className="space-y-2 p-2"><div className="h-7 animate-pulse rounded bg-muted" /><div className="h-7 animate-pulse rounded bg-muted" /></div>}
+                          {brokers.isLoading && <div role="status" className="p-4 text-xs" data-content-pending>Loading brokers…</div>}
                           {brokers.isError && <div className="p-2 text-xs text-destructive" role="alert">Broker list unavailable. <button type="button" className="underline" onClick={() => brokers.refetch()}>Retry</button></div>}
                           {brokers.data?.brokers.map((broker) => (
                             <button key={broker.id} type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => { setFilters((current) => ({ ...current, brokerId: broker.id, page: 1 })); setSelectedBrokerName(broker.name); setBrokerPickerOpen(false); }}>

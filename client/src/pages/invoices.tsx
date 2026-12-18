@@ -1,3 +1,5 @@
+import { collectionQuery } from "@/lib/collection-query";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -98,23 +100,7 @@ export default function Invoices() {
     if (new URLSearchParams(routeSearch).get("create") === "1") setIsCreateInvoiceOpen(true);
   }, [routeSearch]);
 
-  const { data: invoicesResponse, isLoading: invoicesLoading, isError: invoicesError } = useQuery<InvoicesResponse>({
-    queryKey: ["/api/invoices", page, debouncedSearchQuery, loadTypeFilter, statusFilter],
-    queryFn: async () => {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(DEFAULT_PAGE_SIZE),
-        q: debouncedSearchQuery,
-        loadType: loadTypeFilter === "all" ? "" : loadTypeFilter,
-        status: statusFilter,
-      });
-      const res = await fetch(`/api/invoices?${params.toString()}`, {
-        credentials: "include",
-      });
-      if (!res.ok) throw new Error("Failed to load invoices");
-      return res.json();
-    },
-  });
+  const { data: invoicesResponse, isLoading: invoicesLoading, isError: invoicesError } = useQuery(collectionQuery<InvoicesResponse>("/api/invoices", user, { page, q: debouncedSearchQuery, loadType: loadTypeFilter, status: statusFilter }));
 
   const invoices = invoicesResponse?.data || [];
   const totalInvoices = invoicesResponse?.total || 0;
@@ -299,20 +285,7 @@ export default function Invoices() {
               </div>
 
               <div className="p-0">
-                {invoicesLoading ? (
-                  <div className="divide-y divide-[#c9c9c9]">
-                    {Array.from({ length: 6 }).map((_, index) => (
-                      <div key={index} className="flex items-center gap-6 px-6 py-6">
-                        <div className="h-5 w-32 animate-pulse rounded-lg bg-[#d0d0d0]" />
-                        <div className="h-5 w-28 animate-pulse rounded-lg bg-[#d0d0d0]" />
-                        <div className="h-5 w-20 animate-pulse rounded-lg bg-[#d0d0d0]" />
-                        <div className="h-6 w-24 animate-pulse rounded-full bg-[#d0d0d0]" />
-                        <div className="h-5 w-24 animate-pulse rounded-lg bg-[#d0d0d0]" />
-                        <div className="ml-auto h-8 w-28 animate-pulse rounded-lg bg-[#d0d0d0]" />
-                      </div>
-                    ))}
-                  </div>
-                ) : invoicesError ? (
+                {invoicesLoading ? <SectionLoading label="Loading invoices" />  : invoicesError ? (
                   <div className="px-6 py-20 text-center">
                     <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e0e0e0] text-[#a45f55] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#ffffff]">
                       <ReceiptText className="h-7 w-7" />

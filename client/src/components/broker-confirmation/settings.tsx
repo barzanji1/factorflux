@@ -33,7 +33,7 @@ export default function BrokerConfirmationSettings() {
   const valid = Number.isInteger(chargebackWarningDays) && chargebackWarningDays >= 1 && chargebackWarningDays <= 89 &&
     Number.isInteger(dumpStatementIntervalDays) && dumpStatementIntervalDays >= 1 && dumpStatementIntervalDays <= 365 &&
     Number.isInteger(maxReminders) && maxReminders >= 0 && maxReminders <= 3 && days.every(n => Number.isInteger(n) && n > 0) && days[0] < days[1] && days[1] < days[2];
-  if (query.isLoading) return <Card data-testid="confirmation-settings-loading" className="border-2 border-[#808080] bg-[#f4f4f4] p-5"><div className="h-5 w-56 animate-pulse bg-[#d4d0c8]" /><div className="mt-4 h-24 animate-pulse bg-[#e5e2da]" /></Card>;
+  if (query.isLoading) return <div role="status" data-testid="confirmation-settings-loading" className="p-4 text-xs" data-content-pending>Loading confirmation settings…</div>;
   return <Card data-testid="confirmation-settings" className="rounded-sm border-2 border-[#808080] border-r-[#404040] border-b-[#404040] bg-[#f4f4f4]">
     <div className="flex items-center gap-2 border-b-2 border-[#808080] bg-[#d4d0c8] px-4 py-3"><Settings2 className="h-4 w-4 text-[#087f8c]" /><h3 className="font-bold">Broker receipt follow-up</h3></div>
     <div className="space-y-4 p-4">

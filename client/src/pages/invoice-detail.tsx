@@ -13,7 +13,7 @@ import { documentClassification, documentClassificationLabel } from "@shared/doc
 import TopNav from "@/components/layout/top-nav";
 import { Badge as BadgePrimitive } from "@/components/ui/badge";
 import { Button as ButtonPrimitive } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { Textarea } from "@/components/ui/textarea";
 import { Input as InputPrimitive } from "@/components/ui/input";
 import {
@@ -199,15 +199,7 @@ function LifecycleActionsCard({
 }) {
   const isAdmin = userRole === "admin" || userRole === "manager";
 
-  if (isLoading) return (
-    <NeuCard className="p-5">
-      <Skeleton className="h-5 w-48 mb-4" />
-      <div className="flex gap-3">
-        <Skeleton className="h-10 w-40 rounded-2xl" />
-        <Skeleton className="h-10 w-40 rounded-2xl" />
-      </div>
-    </NeuCard>
-  );
+  if (isLoading) return <SectionLoading label="Loading available actions" />;
 
   if (!transitions.length) return null;
 
@@ -760,11 +752,7 @@ export default function InvoiceDetail() {
             ))}
 
             {detailLoading ? (
-              <div className="space-y-4">
-                <Skeleton className="h-36 w-full rounded-3xl" />
-                <Skeleton className="h-24 w-full rounded-3xl" />
-                <Skeleton className="h-64 w-full rounded-3xl" />
-              </div>
+              <SectionLoading label="Loading invoice" />
             ) : !detail ? (
               <div className="flex flex-col items-center justify-center py-32">
                 <ReceiptText className="mb-4 h-12 w-12 text-slate-300" />
@@ -944,9 +932,7 @@ export default function InvoiceDetail() {
                     {/* Doc Checklist */}
                     {false && (
                         docStatusLoading ? (
-                        <div className="space-y-3">
-                          {[1,2,3,4].map(i => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)}
-                        </div>
+                        <SectionLoading label="Loading checklist" />
                       ) : !docStatus ? (
                         <p className="text-sm text-slate-400">No checklist data available.</p>
                       ) : (
@@ -1588,10 +1574,7 @@ export default function InvoiceDetail() {
                                <ReceiptText className="h-5 w-5 text-violet-500" />
                              </div>
                              {receiptsLoading ? (
-                               <div className="mt-4 space-y-2">
-                                 <Skeleton className="h-10 w-full rounded-lg" />
-                                 <Skeleton className="h-10 w-full rounded-lg" />
-                               </div>
+                               <SectionLoading label="Loading receipts" />
                              ) : receipts.length === 0 ? (
                                <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                                  No funding receipt has been issued yet.
@@ -1838,7 +1821,7 @@ export default function InvoiceDetail() {
                     {/* Timeline */}
                     <NeuTabPanel value="timeline" unmountInactive className="mt-0 rounded-none bg-transparent p-6 shadow-none">
                       {timelineLoading ? (
-                        <div className="space-y-3">{[1,2,3,4].map(i => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}</div>
+                        <SectionLoading label="Loading timeline" />
                        ) : !(timeline?.length || detail.timeline?.length) ? (
                         <EmptyTabState icon={<Activity className="h-7 w-7" />} label="No activity recorded yet" />
                       ) : (

@@ -54,13 +54,8 @@ function EmptyRow({ children, columns }: { children: string; columns: number }) 
   return <tr><td colSpan={columns} className="!py-8 text-center text-sm text-[#77817e]">{children}</td></tr>;
 }
 
-function TableSkeleton({ testId, rows, columns }: { testId: string; rows: number; columns: number }) {
-  return <div className="space-y-3 p-4" data-testid={testId} aria-label="Loading section">
-    <div className="ff-neu-skeleton-card">
-      <div className="flex gap-3 pb-3">{Array.from({ length: columns }, (_, index) => <div key={index} className="h-3 flex-1 animate-pulse rounded-full bg-[#d3d6d3]" />)}</div>
-      {Array.from({ length: rows }, (_, row) => <div key={row} className="flex gap-3 border-t border-[#d0d3d0] py-3">{Array.from({ length: columns }, (_, col) => <div key={col} className="h-4 flex-1 animate-pulse rounded-full bg-[#d5d8d5]" />)}</div>)}
-    </div>
-  </div>;
+function TableSkeleton({ testId, rows }: { testId: string; rows: number; columns: number }) {
+  return <div data-testid={testId} role="status" className="p-4 text-xs" style={{ minHeight: rows * 42 }} data-content-pending>Loading records…</div>;
 }
 
 function SectionError({ section, error, retry }: { section: DashboardSection; error: unknown; retry: () => void }) {

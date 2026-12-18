@@ -1,3 +1,5 @@
+import { collectionQuery } from "@/lib/collection-query";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -34,16 +36,7 @@ export default function Clients() {
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
-  const { data: clientsResponse, isLoading: clientsLoading, isError: clientsError, refetch: refetchClients } = useQuery<ClientsResponse>({
-    queryKey: ["/api/clients", page, debouncedSearch, processorFilter],
-    queryFn: async () => {
-      const params = new URLSearchParams({ page: String(page), limit: String(DEFAULT_PAGE_SIZE), q: debouncedSearch });
-      if (processorFilter === "me") params.set("processor", "me");
-      const res = await fetch(`/api/clients?${params.toString()}`, { credentials: "include" });
-      if (!res.ok) throw new Error(`Failed to load clients: ${res.status}`);
-      return res.json();
-    },
-  });
+  const { data: clientsResponse, isLoading: clientsLoading, isError: clientsError, refetch: refetchClients } = useQuery(collectionQuery<ClientsResponse>("/api/clients", user, { page, q: debouncedSearch, processor: processorFilter }));
   const clients = clientsResponse?.data ?? [];
   const totalClients = clientsResponse?.total ?? 0;
   const totalPages = clientsResponse?.totalPages ?? 1;
@@ -111,8 +104,7 @@ export default function Clients() {
                 <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#758587]">Directory</p><h2 className="mt-1 text-xl font-semibold text-[#354548]">All carriers</h2><p className="mt-1 text-sm text-[#758587]">Contacts, status, funding exposure, and ownership</p></div>
                 <NeuBadge tone="accent"><Building2 className="mr-1.5 h-3.5 w-3.5" />{clients.length} on this page</NeuBadge>
               </div>
-              {clientsLoading ? <div className="space-y-3" aria-label="Loading carriers">{Array.from({ length: 6 }).map((_, index) => <div key={index} className="h-12 animate-pulse rounded-xl bg-[#d2d2d2]" />)}</div>
-                : clientsError ? <div className="flex flex-col items-center py-14 text-center"><Building2 className="mb-3 h-8 w-8 text-[#788b8d]" /><p className="font-semibold">Carrier records did not load</p><p className="mt-1 text-sm text-[#758587]">Check your connection and try again.</p><NeuButton className="mt-4" onClick={() => refetchClients()}>Retry</NeuButton></div>
+              {clientsLoading ? <SectionLoading label="Loading carriers" />  : clientsError ? <div className="flex flex-col items-center py-14 text-center"><Building2 className="mb-3 h-8 w-8 text-[#788b8d]" /><p className="font-semibold">Carrier records did not load</p><p className="mt-1 text-sm text-[#758587]">Check your connection and try again.</p><NeuButton className="mt-4" onClick={() => refetchClients()}>Retry</NeuButton></div>
                   : clients.length ? <NeuTable className="min-w-[900px]">
                     <NeuTableHeader><tr>{["Carrier", "MC#", "DOT#", "Status", "Active since", "Outstanding", "Assigned to", "Actions"].map((label) => <NeuTableHead key={label}>{label}</NeuTableHead>)}</tr></NeuTableHeader>
                     <NeuTableBody>{clients.map((client: Client) => <NeuTableRow key={client.id} className="border-t border-[#c9c9c9]">

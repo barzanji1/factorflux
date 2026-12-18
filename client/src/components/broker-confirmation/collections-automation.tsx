@@ -183,7 +183,7 @@ export default function CollectionsAutomation() {
           </form>
         </div>
 
-        {queue.isLoading ? <div className="space-y-2 p-4" aria-label="Loading collection queue">{[0, 1, 2, 3].map(n => <div key={n} className="h-16 animate-pulse rounded-xl bg-[#d2d2d2]" />)}</div>
+        {queue.isLoading ? <div role="status" className="p-4 text-xs" data-content-pending>Loading collection queue…</div>
           : queue.error ? <NeuNotice severity="block" role="alert" className="text-sm"><AlertCircle className="mr-1 inline h-4 w-4" />{(queue.error as Error).message}<Button className="ml-2 h-7" size="sm" onClick={() => queue.refetch()}>Retry</Button></NeuNotice>
           : !rows.length ? <div className="p-9 text-center"><div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#e0e0e0] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><Clock3 className="h-5 w-5 text-[#168d99]" /></div><p className="text-sm font-bold text-[#333]">No collections in this view</p><p className="mt-1 text-xs text-[#666]">Try another phase or search term. No records have been added here.</p></div>
           : <div className="overflow-x-auto">
@@ -213,7 +213,7 @@ export default function CollectionsAutomation() {
       <Dialog open={selectedId !== null} onOpenChange={open => { if (!open) setSelectedId(null); }}>
         <DialogContent className="max-h-[88vh] overflow-y-auto rounded-2xl border-0 bg-[#e0e0e0] text-[#333] shadow-[-7px_-7px_16px_#fff,7px_7px_16px_#b8b8b8] sm:max-w-3xl">
           <DialogHeader><DialogTitle>Collection audit · {detail.data?.row.invoiceNumber ?? `Invoice ${selectedId ?? ""}`}</DialogTitle></DialogHeader>
-          {detail.isLoading || (!detail.data && !detail.error) ? <div className="space-y-2 py-3">{[0, 1, 2].map(n => <div key={n} className="h-12 animate-pulse bg-[#e5e2da]" />)}</div>
+          {detail.isLoading || (!detail.data && !detail.error) ? <div role="status" className="p-4 text-xs" data-content-pending>Loading collection detail…</div>
             : detail.error ? <NeuNotice severity="block" role="alert" className="text-sm">{(detail.error as Error).message}<Button variant="ghost" className="ml-2" size="sm" onClick={() => detail.refetch()}>Retry</Button></NeuNotice>
             : <div className="space-y-3">
                <div className="rounded-xl bg-[#e0e0e0] p-3 text-xs text-[#444] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]"><strong>{detail.data?.row.broker || "Broker not listed"}</strong> · {phaseLabel(detail.data!.row)} · {detail.data?.row.mode === "dry_run" ? "SIMULATED (not sent)" : "LIVE"}<div className="mt-1">VP confirmed: {dateLabel(detail.data?.row.vpConfirmedAt ?? null)} · Workflow paid: {dateLabel(detail.data?.row.paidAt ?? null)}</div></div>

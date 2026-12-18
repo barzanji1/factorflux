@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { type ComponentPropsWithoutRef, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -517,7 +518,7 @@ export default function Tasks() {
 
                   {isLoading ? (
                     <div className="space-y-3" aria-label="Loading tasks">
-                      {[0, 1, 2].map(item => <NeuCard key={item} className="animate-pulse p-5"><div className="h-4 w-2/5 rounded-full bg-[#c7c7c7]" /><div className="mt-3 h-3 w-4/5 rounded-full bg-[#d0d0d0]" /><div className="mt-5 h-3 w-1/3 rounded-full bg-[#d0d0d0]" /></NeuCard>)}
+                      <SectionLoading label="Loading tasks" />
                     </div>
                   ) : visibleTasks.length ? (
                     <div className="space-y-3">

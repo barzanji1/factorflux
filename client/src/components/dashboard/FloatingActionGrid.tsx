@@ -37,7 +37,7 @@ type ActionCard = {
 const money = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 
 function TileSkeleton() {
-  return <div className="ff-action-back-skeleton" aria-label="Loading action details"><i /><i /><i /></div>;
+  return <span role="status">Loading details…</span>;
 }
 
 export function FloatingActionGrid({ data, isLoading, error, onRetry, canVisit, onNavigate }: Props) {
@@ -198,7 +198,7 @@ export function FloatingActionGrid({ data, isLoading, error, onRetry, canVisit, 
                       if (!touchMoved.current) flip(card.id);
                     }}
                     onClick={() => clickFlip(card.id)}>
-                    <span className="ff-action-topline"><span className="ff-action-icon"><Icon aria-hidden="true" /></span>{card.id === "earl" ? <span className="ff-action-badge">Ask</span> : <span className={`ff-action-count ${card.value ? "has-count" : ""}`}>{isLoading ? <span className="ff-action-skeleton-value" aria-label="Loading count" /> : card.value?.toLocaleString()}</span>}</span>
+                    <span className="ff-action-topline"><span className="ff-action-icon"><Icon aria-hidden="true" /></span>{card.id === "earl" ? <span className="ff-action-badge">Ask</span> : <span className={`ff-action-count ${card.value ? "has-count" : ""}`}>{isLoading ? <span aria-label="Loading count">—</span> : card.value?.toLocaleString()}</span>}</span>
                     <span className="ff-action-title">{card.title}</span>
                     <span className="ff-action-label">{card.description}</span>
                     <span className="ff-action-turn">Turn to explore <ArrowUpRight aria-hidden="true" /></span>

@@ -60,11 +60,9 @@ export default function LegacyTicketRedirect() {
             </>
           ) : (
             <>
-              <div className="h-5 w-5 animate-pulse rounded-full bg-[#27aab8] shadow-[inset_2px_2px_4px_#16828e,inset_-2px_-2px_4px_#73d0d9]" />
               <div className="flex-1" role="status" aria-live="polite">
                 <p className="font-bold text-[#292929]">Finding your support request</p>
                 <p className="mt-1 text-sm text-[#666]">Loading ticket {id}…</p>
-                <div className="mt-3 h-2 max-w-sm animate-pulse rounded-full bg-[#d3d3d3] shadow-[inset_2px_2px_4px_#b8b8b8,inset_-2px_-2px_4px_#fff]" />
               </div>
             </>
           )}

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
 import { Badge, Button, Card, Tabs, TabsContent, TabsList, TabsTrigger, AdminPageShell } from "@/components/admin-neu/adapters";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft, Package, FileText, FileCheck, Truck,
@@ -94,10 +94,7 @@ export default function LoadDetail() {
           </Button>
 
           {loadLoading ? (
-            <div className="space-y-4">
-              <Skeleton className="h-32 w-full rounded-2xl" />
-              <Skeleton className="h-64 w-full rounded-2xl" />
-            </div>
+            <SectionLoading label="Loading shipment details" />
           ) : !load ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Package className="mb-3 h-10 w-10 text-[#c5c5c5]" />

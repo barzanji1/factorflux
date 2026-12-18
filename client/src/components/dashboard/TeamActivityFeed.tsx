@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronDown, ChevronRight, CircleDot, FileText, ReceiptText, Settings2, WalletCards } from "lucide-react";
@@ -46,10 +47,7 @@ function initials(name: string) {
 }
 
 function ActivitySkeleton() {
-  return <div className="ff-activity-skeleton" data-testid="activity-loading" aria-label="Loading team activity">
-    <div className="ff-activity-skeleton-pills">{[0, 1, 2].map(item => <span key={item} />)}</div>
-    {[0, 1, 2].map(item => <div className="ff-activity-skeleton-row" key={item}><i /><span /><span /></div>)}
-  </div>;
+  return <div data-testid="activity-loading" className="min-h-40"><SectionLoading label="Loading team activity" /></div>;
 }
 
 function ActivityError({ error, retry }: { error: unknown; retry: () => void }) {

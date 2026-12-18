@@ -117,7 +117,8 @@ function PageInsightsContent({ entity, entityId, clientId, title = "Operational 
     enabled: enabled && (entity !== "vault" || clientId !== undefined && clientId !== ""),
     staleTime: 60_000,
     refetchInterval: 60_000,
-    gcTime: 60_000,
+    // Keep an inactive snapshot beyond its freshness window for background revalidation.
+    gcTime: 10 * 60_000,
     retry: 1,
   });
   const data = query.data as ExtendedInsights | undefined;

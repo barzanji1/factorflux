@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { StaffLink } from "@/components/shared/StaffLink";
@@ -108,10 +109,7 @@ function CreditScorePanel({ brokerId, canRecalculate }: { brokerId: number; canR
       </div>
       <div className="space-y-4 p-5">
         {isLoading ? (
-          <div className="space-y-3 py-3" aria-label="Loading credit report">
-            <div className="h-5 w-36 animate-pulse rounded bg-[#d1d1d1]" />
-            <div className="h-20 animate-pulse rounded-xl bg-[#d1d1d1]" />
-          </div>
+          <SectionLoading label="Loading credit report" />
         ) : isError ? (
           <NeuNotice severity="block" role="alert" className="text-center text-xs">
             Credit report unavailable.
@@ -532,7 +530,7 @@ export default function BrokerDetail() {
                       {isAdmin && <NeuButton variant="accent" onClick={() => openBranchDialog()} className="min-h-10 px-3 text-xs"><Plus className="h-4 w-4" />Add branch</NeuButton>}
                     </div>
                     {branchesLoading ? (
-                      <div className="space-y-3">{[1, 2, 3].map(row => <div key={row} className="h-16 animate-pulse rounded-xl bg-[#d1d1d1]" />)}</div>
+                      <SectionLoading label="Loading broker records" />
                     ) : branchesError ? (
                       <NeuCard className="p-6 text-center"><p className="font-semibold">Unable to load branches</p><NeuButton className="mt-3" onClick={() => refetchBranches()}>Retry</NeuButton></NeuCard>
                     ) : branches.length ? (

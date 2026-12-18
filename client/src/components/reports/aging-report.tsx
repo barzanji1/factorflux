@@ -102,7 +102,7 @@ export default function AgingReport() {
     refetchOnMount: "always",
   });
   const report = reportQuery.data;
-  const showLoading = Boolean(validFilters) && (reportQuery.isLoading || reportQuery.isFetching);
+  const showLoading = Boolean(validFilters) && reportQuery.isLoading;
   const update = <K extends keyof FilterState>(key: K, value: FilterState[K]) => {
     setFilters(previous => ({ ...previous, [key]: value }));
   };
@@ -251,15 +251,13 @@ export default function AgingReport() {
         </p>
       </RecoveryCard>
 
+    {report && reportQuery.isFetching && <span role="status" className="text-xs">Refreshing report…</span>}
       {!parsedFilters.success ? (
         <NeuNotice severity="ack" data-testid="aging-validation-error" role="alert" className="text-xs">
           Correct the highlighted filters to load this report.
         </NeuNotice>
       ) : showLoading ? (
-        <div data-testid="aging-loading" aria-label="Loading aging report" className="recovery-neu-surface overflow-hidden">
-          <div className="h-9 animate-pulse border-b border-[#808080] bg-[#dce6e3]" />
-          {[0, 1, 2, 3].map(row => <div key={row} className="h-10 animate-pulse border-b border-slate-200 bg-[#ebe8df]" />)}
-        </div>
+        <div data-testid="aging-loading" role="status" className="p-4 text-xs" data-content-pending>Loading aging report…</div>
       ) : reportQuery.isError ? (
         <NeuNotice severity="block" data-testid="aging-error" role="alert" className="text-center">
           <FileWarning className="mx-auto mb-2 h-5 w-5 text-red-700" />

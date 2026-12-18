@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, subMonths } from "date-fns";
@@ -100,18 +101,8 @@ function DateRange({ start, end, onChange }: { start: string; end: string; onCha
   );
 }
 
-function SkeletonRows({ cols, rows = 4 }: { cols: number; rows?: number }) {
-  return (
-    <>
-      {Array.from({ length: rows }).map((_, i) => (
-        <tr key={i} className="animate-pulse">
-          {Array.from({ length: cols }).map((_, j) => (
-            <td key={j} className="px-4 py-3"><div className="h-3 w-20 bg-slate-200 dark:bg-slate-700 rounded" /></td>
-          ))}
-        </tr>
-      ))}
-    </>
-  );
+function SkeletonRows({ cols }: { cols: number; rows?: number }) {
+  return <tr><td colSpan={cols} className="p-4 text-xs"><span role="status" data-content-pending>Loading report…</span></td></tr>;
 }
 
 // ─── Agent ────────────────────────────────────────────────────────────────────
@@ -358,7 +349,7 @@ function DailyARTab() {
         </Button></div>
       </div>
       {isLoading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="ff-reports-surface h-28 bg-slate-100 dark:bg-slate-800 animate-pulse" />)}</div>
+        <SectionLoading label="Loading report totals" />
       ) : (
         !data ? (
           <Card className="border border-slate-200 dark:border-slate-700">
@@ -494,7 +485,7 @@ function MonthlyTab() {
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-4">Monthly Volume — {year}</p>
           {isLoading ? (
             <Card className="recovery-neu-chart flex h-32 items-end gap-2 rounded-xl px-3 pt-4 pb-2">
-              {Array.from({ length: 12 }).map((_, i) => <div key={i} className="ff-report-chart-skeleton flex-1 rounded animate-pulse" />)}
+              <SectionLoading label="Loading monthly volume" />
             </Card>
           ) : !data ? (
             <div className="ff-report-chart-empty grid h-36 place-items-center text-sm">Monthly volume is unavailable.</div>
@@ -932,7 +923,7 @@ function CarrierArTab() {
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        {reportQuery.isLoading ? <div className="h-48 animate-pulse bg-slate-100 dark:bg-slate-800" /> : reportQuery.isError ? <div className="p-10 text-center text-sm text-red-600">Unable to generate this report.</div> :
+        {reportQuery.isLoading ? <SectionLoading label="Loading report" /> : reportQuery.isError ? <div className="p-10 text-center text-sm text-red-600">Unable to generate this report.</div> :
           <div className="overflow-x-auto"><RecoveryTable className="ff-data-table w-full min-w-[900px] text-sm">
             <thead><tr className="border-b bg-slate-50 text-left text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/60">{arColumns.filter(column => arPrefs.visible.includes(column.key) && (column.key !== "shortPayAmount" || report.endpoint === "short-pay") && (column.key !== "outstanding" || report.endpoint !== "short-pay")).map(column => <th key={column.key} className="px-4 py-3">{column.key === "outstanding" && report.endpoint === "short-pay" ? "Short Pay Amount" : column.label}</th>)}</tr></thead>
             <tbody className="divide-y">{rows.length ? rows.map(row => <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
@@ -1074,7 +1065,7 @@ function GlobalReportsTab() {
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        {reportQuery.isLoading ? <div className="h-56 animate-pulse bg-slate-100 dark:bg-slate-800" />
+        {reportQuery.isLoading ? <SectionLoading label="Loading report" />
           : reportQuery.isError ? <div className="p-12 text-center text-sm text-red-600">Unable to generate this report.</div>
           : report ? <div className="overflow-x-auto"><RecoveryTable className="ff-data-table w-full min-w-max text-sm">
             <thead><tr className="border-b bg-slate-50 text-left text-[10px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/60">

@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, Hash, MessageCircle, Plus, Search, Send, Smile, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -724,7 +725,7 @@ function ChatPanel({ active }: ChatPanelProps) {
           </div>
           <label className="ff-chat-search"><Search className="h-3.5 w-3.5" aria-hidden="true" /><input value={channelQuery} onChange={event => setChannelQuery(event.target.value)} aria-label="Find a conversation" placeholder="Find a conversation" /></label>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
-            {loadingChannels ? <div className="space-y-3 p-1" aria-label="Loading channels">{[1, 2, 3, 4].map((item) => <div key={item} className="h-11 animate-pulse rounded-xl bg-[#d7d7d7]" />)}</div>
+            {loadingChannels ? <SectionLoading label="Loading channels" />
               : error && !channels.length ? <div className="p-4 text-center text-xs text-[#7c3535]"><AlertCircle className="mx-auto mb-2 h-6 w-6" />{error}<NeuButton onClick={loadChannels} className="mt-3 !min-h-8 !rounded-lg !px-3 text-xs">Retry</NeuButton></div>
               : !visibleChannels.length ? <div className="p-3 text-center text-[10px] text-[#555]"><MessageCircle className="mx-auto mb-2 h-6 w-6 text-[#098b9f]" />No conversations</div>
               : <>
@@ -766,7 +767,7 @@ function ChatPanel({ active }: ChatPanelProps) {
           </header>
             {showMessageSearch && <label className="ff-chat-search mb-2"><Search className="h-4 w-4" aria-hidden="true" /><input value={messageQuery} onChange={event => setMessageQuery(event.target.value)} aria-label="Search loaded messages" placeholder="Search loaded messages" /><span className="shrink-0 text-[10px]">{visibleMessages.length} messages</span></label>}
             <div data-chat-message-scroll className="relative min-h-0 flex-1 overflow-y-auto px-2 py-2">
-             {loadingMessages && !messages.length ? <div className="space-y-4" aria-label="Loading messages">{[1, 2, 3].map((item) => <div key={item} className={cn("h-12 animate-pulse rounded-xl bg-[#d7d7d7]", item % 2 === 0 ? "ml-auto max-w-[60%]" : "max-w-[55%]")} />)}</div>
+             {loadingMessages && !messages.length ? <SectionLoading label="Loading messages" />
                 : visibleMessages.length ? visibleMessages.map((message, index) => <WorkspaceMessage
                   key={message.id}
                   message={message}

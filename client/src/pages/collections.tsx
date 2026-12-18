@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState, useMemo, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -438,7 +439,7 @@ export default function CollectionsPage() {
 
               {/* Table */}
               {isLoading ? (
-                  <div className="space-y-3 p-5">{[0, 1, 2].map((row) => <div key={row} className="h-12 animate-pulse rounded-xl bg-[#d2d2d2]" />)}</div>
+                  <SectionLoading label="Loading collections" />
               ) : rows.length === 0 ? (
                 <div className="m-4 rounded-2xl bg-[#e0e0e0] px-8 py-10 shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#fff]">
                   {collections.length === 0 ? (

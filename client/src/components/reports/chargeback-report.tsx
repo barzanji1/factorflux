@@ -7,7 +7,6 @@ import type { ChargebackReport, ChargebackReportRow } from "@shared/chargeback-r
 import { useAuth } from "@/hooks/useAuth";
 import { NeuBadge, NeuButton, NeuInput, NeuSelect } from "@/styles/neu/components";
 import { NeuNotice } from "@/components/shared/NeuNotice";
-import { Skeleton } from "@/components/ui/skeleton";
 import { StaffName } from "@/components/staff/AgentPresence";
 import { RecoveryTable, RecoveryCard, RecoveryStatCard } from "@/components/recovery/recovery-controls";
 import { CustomizeColumns, useReportColumns, type ReportColumn, type SavedTemplate } from "./report-customization";
@@ -219,8 +218,9 @@ export default function ChargebackReport() {
       </div>
     </RecoveryCard>
     {!!Object.keys(errors).length && <NeuNotice severity="ack" role="alert" className="text-xs">Correct the highlighted filters to load this report.</NeuNotice>}
+    {report && reportQuery.isFetching && <span role="status" className="text-xs">Refreshing report…</span>}
     {exportError && <NeuNotice severity="block" role="alert" className="text-xs">{exportError}</NeuNotice>}
-    {!Object.keys(errors).length && (reportQuery.isLoading || reportQuery.isFetching) ? <div className="space-y-3" aria-label="Loading chargeback report">{[1, 2].map(k => <Skeleton key={k} className="h-36 rounded-xl" />)}</div>
+    {!Object.keys(errors).length && reportQuery.isLoading ? <div role="status" className="p-4 text-xs" data-content-pending>Loading chargeback report…</div>
       : reportQuery.isError ? <NeuNotice severity="block" role="alert" className="text-center"><FileWarning className="mx-auto mb-2 h-5 w-5" /><p className="font-bold">Report could not be loaded</p><p className="mt-1 text-xs">{reportQuery.error instanceof Error ? reportQuery.error.message : "No export is available until this report loads."}</p><NeuButton className="mt-3 min-h-9 px-3" onClick={() => void reportQuery.refetch()}>Retry</NeuButton></NeuNotice>
       : report && <div className="space-y-3">
         {report.notices?.length > 0 && <aside className="rounded-lg border border-[var(--ff-backoffice-warning)] bg-[var(--ff-backoffice-panel-raised)] px-3 py-2 text-[11px] text-[var(--ff-backoffice-copy)]"><strong className="text-[var(--ff-backoffice-warning)]">Accounting notes: </strong>{report.notices.join(" ")}</aside>}

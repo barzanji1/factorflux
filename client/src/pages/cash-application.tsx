@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -300,7 +301,7 @@ export default function CashApplication() {
               {/* Body */}
               {isLoading ? (
                 <div className="space-y-3 px-4 py-8" aria-label="Loading payments">
-                  {[0, 1, 2, 3].map(row => <div key={row} className="grid grid-cols-[1fr_2fr_1fr] gap-4 rounded-xl bg-[#e0e0e0] p-4 shadow-[inset_3px_3px_6px_#b8b8b8,inset_-3px_-3px_6px_#fff]"><span className="h-3 animate-pulse rounded bg-[#ccd5d2]" /><span className="h-3 animate-pulse rounded bg-[#ccd5d2]" /><span className="h-3 animate-pulse rounded bg-[#ccd5d2]" /></div>)}
+                  <SectionLoading label="Loading cash applications" />
                 </div>
               ) : filtered.length === 0 ? (
                 <FFEmpty

@@ -564,13 +564,7 @@ export default function Lockbox() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {isLoading ? (
-                      Array.from({ length: 4 }).map((_, i) => (
-                        <tr key={i} className="animate-pulse">
-                          {Array.from({ length: 7 }).map((_, j) => (
-                            <td key={j} className="px-4 py-3"><div className="h-3 w-24 rounded bg-slate-200 dark:bg-slate-700" /></td>
-                          ))}
-                        </tr>
-                      ))
+                      <tr><td colSpan={7} className="p-4 text-xs"><span role="status" data-content-pending>Loading records…</span></td></tr>
                     ) : filtered.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="px-4 py-16 text-center">

@@ -1,15 +1,6 @@
-import "./loading.css";
-
-export function SectionLoading({ label, rows = 5 }: { label: string; rows?: number }) {
-  return (
-    <div className="space-y-3 p-4" role="status" aria-label={label} aria-busy="true" data-section-loading>
-      <span className="sr-only">{label}</span>
-      {Array.from({ length: rows }, (_, row) => (
-        <div key={row} className="flex gap-4 py-2" aria-hidden="true">
-          <span className="ff-loading-placeholder ff-loading-placeholder--short" />
-          <span className="ff-loading-placeholder ff-loading-placeholder--full" />
-        </div>
-      ))}
-    </div>
-  );
+/** Only for missing data. A refetch must leave its previous content mounted. */
+export function SectionLoading({ label }: { label: string; rows?: number }) {
+  return <div className="flex min-h-16 items-center px-4 py-3 text-xs" role="status" aria-busy="true" data-content-pending data-section-loading>
+    {label}…
+  </div>;
 }

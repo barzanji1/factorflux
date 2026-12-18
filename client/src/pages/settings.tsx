@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/hooks/useTheme";
@@ -251,7 +252,7 @@ export default function Settings() {
             subtitle="Customize your experience and preferences"
           />
           <main className="admin-neu-page-shell flex flex-1 items-center justify-center overflow-y-auto bg-[#e0e0e0] p-6">
-            <div className="w-full max-w-2xl space-y-4"><div className="h-8 w-1/3 animate-pulse rounded-xl bg-[#d2d2d2]" /><div className="h-64 animate-pulse rounded-2xl bg-[#d2d2d2]" /></div>
+            <SectionLoading label="Loading settings" />
           </main>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -230,7 +231,7 @@ export default function CreditChecks() {
               <CardContent className="p-0">
                 {isLoading ? (
                   <div className="flex items-center justify-center py-20">
-                    <div className="grid w-full gap-3 md:grid-cols-3" aria-label="Loading credit reviews">{[0, 1, 2].map(row => <div key={row} className="h-20 animate-pulse rounded-2xl bg-[#e0e0e0] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]" />)}</div>
+                    <SectionLoading label="Loading credit reviews" />
                   </div>
                 ) : filtered.length === 0 ? (
                   <div className="py-20 text-center">

@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -218,7 +219,7 @@ export function EmailLogPanel() {
           ["Delivered", summaryQuery.data?.totals.delivered ?? "—", "Delivery confirmed", "success"],
           ["Bounced", summaryQuery.data?.totals.bounced ?? "—", "Address rejected", "warning"],
           ["Failed", summaryQuery.data?.totals.failed ?? "—", "Send not accepted", "error"],
-        ] as const).map(([label, value, detail, tone]) => <NeuStatCard key={label} label={label} value={<span className={tone === "success" ? "text-[#248f92]" : tone === "warning" ? "text-[#c77b3e]" : tone === "error" ? "text-[#ba554d]" : "text-[#3b8589]"}>{summaryQuery.isLoading ? <span className="inline-block h-8 w-16 animate-pulse rounded-lg bg-[#d0d0d0]" /> : value}</span>} detail={detail} className="min-h-32 p-4 [&_p.text-3xl]:text-2xl" />)}
+        ] as const).map(([label, value, detail, tone]) => <NeuStatCard key={label} label={label} value={<span className={tone === "success" ? "text-[#248f92]" : tone === "warning" ? "text-[#c77b3e]" : tone === "error" ? "text-[#ba554d]" : "text-[#3b8589]"}>{summaryQuery.isLoading ? "—" : value}</span>} detail={detail} className="min-h-32 p-4 [&_p.text-3xl]:text-2xl" />)}
       </div>
       {summaryQuery.error && <NeuNotice severity="block" role="alert" data-testid="email-log-summary-error" className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Summary charts and totals could not be loaded: {(summaryQuery.error as Error).message}</span><NeuButton className="min-h-9 px-3 text-xs" variant="accent" onClick={() => void summaryQuery.refetch()}>Retry summary</NeuButton></NeuNotice>}
       <EmailLogCharts data={summaryQuery.data} loading={summaryQuery.isLoading} error={summaryQuery.error ? (summaryQuery.error as Error).message : undefined} onRetry={() => void summaryQuery.refetch()} from={from} to={to} />
@@ -284,7 +285,7 @@ export function EmailLogPanel() {
         <div className="min-h-[280px]">
           {loading ? (
             <div data-testid="email-log-loading" className="space-y-2 p-4" aria-label="Loading email log">
-              {[0, 1, 2, 3].map(item => <div key={item} className="grid grid-cols-6 gap-3 border-b border-[#d1cec6] py-3"><div className="h-3 animate-pulse bg-[#d4d0c8]" /><div className="col-span-2 h-3 animate-pulse bg-[#e2dfd7]" /><div className="h-3 animate-pulse bg-[#d4d0c8]" /><div className="col-span-2 h-3 animate-pulse bg-[#e2dfd7]" /></div>)}
+              <SectionLoading label="Loading email log" />
             </div>
           ) : listQuery.error ? (
             <NeuNotice severity="block" role="alert" className="flex min-h-[280px] flex-col items-center justify-center gap-2 text-center">
@@ -321,7 +322,7 @@ export function EmailLogPanel() {
                          <NeuTableCell className="px-3 py-3">{row.sentByName || (row.sentByUserId ? "Unknown sender" : "System")}</NeuTableCell>
                        </NeuTableRow>
                        {expanded && <tr data-testid="email-log-detail"><td colSpan={7} className="bg-[#e0e0e0] p-4">
-                         {detailQuery.isLoading ? <div className="h-20 animate-pulse rounded-xl bg-[#d2d2d2]" aria-label="Loading message detail" /> : detailQuery.error ? <NeuNotice severity="block" role="alert" className="flex items-center gap-2 text-xs">{(detailQuery.error as Error).message}<NeuButton className="min-h-9 px-3 text-xs" onClick={() => detailQuery.refetch()}>Retry</NeuButton></NeuNotice> : detail ? (
+                         {detailQuery.isLoading ? <SectionLoading label="Loading message detail" /> : detailQuery.error ? <NeuNotice severity="block" role="alert" className="flex items-center gap-2 text-xs">{(detailQuery.error as Error).message}<NeuButton className="min-h-9 px-3 text-xs" onClick={() => detailQuery.refetch()}>Retry</NeuButton></NeuNotice> : detail ? (
                           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(260px,.8fr)]">
                              <NeuCard pressed className="p-4">
                               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ccc] pb-2">

@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
@@ -161,7 +162,7 @@ export default function ItSupport() {
       </header>
 
       {pageMessage && <NeuNotice severity={messageError ? "block" : "info"} role={messageError ? "alert" : "status"} className="flex items-start gap-2 text-sm">{messageError ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <Check className="mt-0.5 h-4 w-4 shrink-0" />}{pageMessage}</NeuNotice>}
-      {metaQuery.isLoading && <Card><CardContent className="space-y-3"><div className="h-4 w-44 animate-pulse bg-[#dedbd4]" /><div className="h-3 w-2/3 animate-pulse bg-[#e8e6e1]" /></CardContent></Card>}
+      {metaQuery.isLoading && <SectionLoading label="Loading support options" />}
       {metaQuery.isError && <Card><CardContent className="flex items-center gap-3 text-sm text-[#812f25]"><AlertCircle className="h-5 w-5" />{(metaQuery.error as Error).message}<Button className="ml-auto" onClick={() => metaQuery.refetch()}>Retry</Button></CardContent></Card>}
 
       {meta && <>
@@ -187,7 +188,7 @@ export default function ItSupport() {
                 <Button type="button" size="sm" variant={!isTriage ? "accent" : "ghost"} onClick={() => setScope("mine")}>My requests</Button>
               </div>}
             </div>
-            {listQuery.isLoading ? <div className="space-y-2 p-4" aria-label="Loading requests">{[0, 1, 2].map((i) => <div key={i} className="h-[68px] animate-pulse border border-[#e0ded8] bg-[#f2f1ed]" />)}</div>
+            {listQuery.isLoading ? <SectionLoading label="Loading requests" />
               : listQuery.isError ? <div className="p-5 text-sm text-[#812f25]"><p>{(listQuery.error as Error).message}</p><Button className="mt-3" onClick={() => listQuery.refetch()}>Retry loading requests</Button></div>
               : requests.length === 0 ? <div className="flex flex-col items-center px-5 py-10 text-center"><div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#e0e0e0] text-[#168d99] shadow-[-4px_-4px_9px_#fff,4px_4px_9px_#c1c1c1]"><MessageSquareText className="h-6 w-6" /></div><p className="font-bold text-[#333]">{isTriage ? "The queue is clear" : "No requests yet"}</p><p className="mt-1 max-w-sm text-sm text-[#666]">{isTriage ? "New staff software requests will appear here." : "When you report an issue or idea, it will appear here with its status and responses."}</p></div>
               : <div className="divide-y divide-[#d6d3cc]">
@@ -201,7 +202,7 @@ export default function ItSupport() {
 
           {requestId && <Card className="min-w-0 overflow-hidden">
             <div className="flex items-center justify-between border-b border-[#c9c9c9] px-4 py-3"><div><h2 className="font-bold text-[#292929]">Request details</h2><p className="text-xs text-[#666]">Request #{requestId}</p></div><Button size="sm" variant="ghost" onClick={closeDetail}>Close</Button></div>
-            {detailQuery.isLoading ? <CardContent className="space-y-3"><div className="h-5 w-2/3 animate-pulse bg-[#dedbd4]" /><div className="h-24 animate-pulse bg-[#e8e6e1]" /></CardContent>
+            {detailQuery.isLoading ? <SectionLoading label="Loading request" />
               : detailQuery.isError ? <CardContent><div className="flex items-center gap-2 text-sm text-[#812f25]"><AlertCircle className="h-4 w-4" />{(detailQuery.error as Error).message}</div><Button className="mt-3" onClick={() => detailQuery.refetch()}>Retry</Button></CardContent>
               : selected && <div className="space-y-4 p-4">
                 <div><div className="flex flex-wrap items-center gap-2"><h3 className="text-lg font-bold text-[#252525]">{selected.request.title}</h3><NeuBadge tone={selected.request.priority === "urgent" || selected.request.priority === "high" ? "warning" : "neutral"}>{label(selected.request.priority)}</NeuBadge></div><p className="mt-1 text-xs text-[#666]">Submitted by <StaffName userId={selected.request.submittedByAgentId}>{selected.request.submittedByName}</StaffName> · {dateTime(selected.request.createdAt)}</p><div className="mt-3 rounded-xl bg-[#e0e0e0] p-3 text-sm leading-relaxed text-[#333] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff]">{selected.request.description}</div></div>

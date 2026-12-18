@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -39,12 +40,7 @@ export function BrokerFinancialOverview({ brokerId }: { brokerId: number }) {
     staleTime: 60_000,
     refetchOnMount: "always",
   });
-  if (query.isLoading) return <section aria-label="Loading broker financial summary" aria-busy="true">
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">{Array.from({ length: 5 }, (_, index) =>
-      <NeuCard key={index} className="h-28 animate-pulse bg-[#d6d6d6]" />)}</div>
-    <div className="mt-4 grid gap-4 lg:grid-cols-2">{Array.from({ length: 4 }, (_, index) =>
-      <NeuCard pressed key={index} className="h-72 animate-pulse" />)}</div>
-  </section>;
+  if (query.isLoading) return <div className="min-h-80"><SectionLoading label="Loading broker financial summary" /></div>;
   if (query.error || !query.data) return <NeuNotice severity="block" role="alert">
     <p className="text-sm">Unable to load broker financial summary.</p>
     <NeuButton className="mt-3" onClick={() => void query.refetch()}>Retry</NeuButton>

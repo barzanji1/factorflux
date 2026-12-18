@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { memo, useEffect, useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -172,7 +173,8 @@ export function useFinancialOverview(entity: "payouts" | "sheets", enabled = tru
     staleTime: 60_000,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
-    gcTime: 60_000,
+    // Keep an inactive snapshot beyond its freshness window for background revalidation.
+    gcTime: 10 * 60_000,
     retry: 1,
   });
 }
@@ -194,7 +196,7 @@ export function FinancialWorkspaceOverview({
       <div><p className="ff-fw-eyebrow">Financial overview</p><h1>{title}</h1>{subtitle && <p className="ff-fw-subtitle">{subtitle}</p>}</div>
       {toolbar && <div className="ff-fw-toolbar">{toolbar}</div>}
     </header>
-    {loading ? <div className="ff-fw-kpis" data-count={entity==="expenses"?5:entity==="payouts"?8:4} aria-label="Loading financial metrics">{Array.from({length:entity==="expenses"?5:entity==="payouts"?8:4},(_,item) => <div key={item} className="ff-fw-kpi-skeleton" />)}</div>
+    {loading && !data ? <div className="min-h-28"><SectionLoading label="Loading financial metrics" /></div>
       : error ? <div className="ff-fw-error" role="alert"><AlertCircle size={17} /><span>Financial overview is unavailable.</span>{retryAction && <button type="button" onClick={retryAction}><RotateCcw size={14} /> Retry</button>}</div>
       : data ? <div className="ff-fw-kpis" data-count={metrics.length}>{metrics.map((metric, index) => <article key={`${metric.label}-${index}`} className="ff-fw-kpi"><span>{metric.label}</span><strong style={{color:semanticColor(metric.label)}}>{metricText(Number(metric.value), metric.format)}</strong></article>)}</div>
       : <div className="ff-fw-error" role="status">Financial overview data is not available yet.</div>}

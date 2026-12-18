@@ -84,7 +84,7 @@ export default function ChargebackLifecycle({ invoiceId, onChanged }: { invoiceI
     void mutation.mutate();
   };
 
-  if (lifecycleQuery.isLoading) return <NeuCard className="space-y-3 p-4" aria-label="Loading chargeback lifecycle"><div className="h-5 w-44 animate-pulse rounded bg-[#c9c9c9]" /><div className="h-16 animate-pulse rounded bg-[#d1d1d1]" /><div className="h-16 animate-pulse rounded bg-[#d1d1d1]" /></NeuCard>;
+  if (lifecycleQuery.isLoading) return <div role="status" className="p-4 text-xs" data-content-pending>Loading chargeback lifecycle…</div>;
   if (lifecycleQuery.isError) return <NeuNotice severity="block" className="text-sm"><p>Chargeback lifecycle could not be loaded.</p><NeuButton className="mt-3 min-h-9 px-3" onClick={() => void lifecycleQuery.refetch()}>Retry</NeuButton></NeuNotice>;
   if (!lifecycle) return null;
 

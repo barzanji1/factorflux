@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useId } from "react";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { NeuButton, NeuCard, NeuStatCard } from "@/styles/neu";
@@ -25,10 +26,7 @@ const palette = ["#17838c", "#51c3cf", "#a4b8b9", "#879496"];
 export function TasksOverview({ tasks, isLoading, isError, onRetry }: {
   tasks: TaskAnalyticsRow[]; isLoading?: boolean; isError?: boolean; onRetry?: () => void;
 }) {
-  if (isLoading) return <section aria-label="Loading task statistics" aria-busy="true" className="space-y-5">
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">{Array.from({ length: 5 }, (_, index) => <NeuCard key={index} className="h-28 animate-pulse" />)}</div>
-    <div className="grid gap-5 lg:grid-cols-2"><NeuCard pressed className="h-80 animate-pulse" /><NeuCard pressed className="h-80 animate-pulse" /></div>
-  </section>;
+  if (isLoading) return <div className="min-h-80"><SectionLoading label="Loading task statistics" /></div>;
   if (isError) return <NeuNotice severity="block" role="alert">
     <p className="text-sm">Task statistics could not be loaded.</p>
     <NeuButton className="mt-3" onClick={onRetry}>Retry</NeuButton>

@@ -22,7 +22,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useServerArrayPage } from "@/hooks/use-server-array-page";
@@ -239,10 +239,7 @@ function ExtractionDetails({ doc }: { doc: AIDocument }) {
         <NeuBadge tone={tone}>OCR confidence: {confidenceLabel}</NeuBadge>
       </div>
       {isLoading ? (
-        <div className="mt-4 space-y-2" aria-label="Loading extraction summary">
-          <Skeleton className="h-3 w-4/5" />
-          <Skeleton className="h-3 w-2/3" />
-        </div>
+        <SectionLoading label="Loading extraction summary" />
       ) : isError ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3">
           <p className="text-sm text-[var(--ff-backoffice-danger)]">Extraction details could not be loaded.</p>
@@ -928,9 +925,7 @@ export default function Documents() {
 
             <NeuCard className="min-h-0 overflow-hidden p-3 sm:p-5">
               {isLoading ? (
-                <div className="space-y-3 p-3" aria-label="Loading documents">
-                  {[1, 2, 3, 4, 5].map(row => <div key={row} className="flex items-center gap-4"><Skeleton className="h-9 w-9 rounded-lg" /><Skeleton className="h-4 flex-1 rounded" /><Skeleton className="h-4 w-1/5 rounded" /></div>)}
-                </div>
+                <SectionLoading label="Loading documents" />
               ) : isError ? (
                 <div className="flex flex-col items-center py-14 text-center">
                   <AlertTriangle className="mb-3 h-8 w-8 text-[#ad5c50]" />

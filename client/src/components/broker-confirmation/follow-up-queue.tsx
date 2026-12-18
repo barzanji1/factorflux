@@ -30,7 +30,7 @@ export default function ConfirmationFollowUpQueue() {
       {query.data && <span className="ml-auto text-xs text-[#555]">{items.filter(i => i.status !== "completed").length} open</span>}
       <Button data-testid="confirmation-followups-retry" size="sm" variant="outline" className="h-7 px-2" onClick={() => query.refetch()}><RefreshCw className="mr-1 h-3 w-3" />Refresh</Button>
     </div>
-    {query.isLoading ? <div className="space-y-2 p-4">{[1, 2, 3].map(n => <div key={n} className="h-14 animate-pulse bg-[#e5e2da]" />)}</div>
+    {query.isLoading ? <div role="status" className="p-4 text-xs" data-content-pending>Loading follow-ups…</div>
       : query.error ? <NeuNotice severity="block" role="alert" className="text-sm">{(query.error as Error).message}<Button variant="ghost" size="sm" className="ml-2" onClick={() => query.refetch()}>Retry</Button></NeuNotice>
       : !items.length ? <div className="p-6 text-center text-sm text-[#666]">No broker receipt follow-ups are currently queued.</div>
       : <div className="divide-y divide-[#c5c1b8]">{items.map(item => <article key={item.id} data-testid="confirmation-followup-row" className="flex flex-col gap-3 p-4 md:flex-row md:items-center">

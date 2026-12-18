@@ -88,7 +88,7 @@ export function NavigationCoordinator() {
     return installRouteIntent(href => {
       const required = pathToPermission(href);
       return user.role === "admin" || !required || permissions.includes(required);
-    });
+    }, user);
   }, [isAuthenticated, user?.id, user?.role, permissions, permissionsLoaded]);
   useEffect(() => {
     if (!isAuthenticated || !user || !permissionsLoaded) return;

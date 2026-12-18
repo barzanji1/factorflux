@@ -126,8 +126,7 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
 
       {notesQuery.isLoading ? (
         <div aria-label="Loading client-visible notes" className="space-y-3">
-          <div className="h-14 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d4d4d4]" />
-          <div className="h-14 w-4/5 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d4d4d4]" />
+          <p role="status">Loading notes…</p>
         </div>
       ) : notesQuery.isError ? (
         <div role="alert" className="rounded-xl bg-[#f4e5e2] p-3 text-sm text-[#8b4e4e]">
@@ -257,9 +256,7 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
   if (progressQuery.isLoading) {
     return (
       <NeuCard aria-label="Loading funding progress" className="space-y-5 p-5 sm:p-6">
-        <div className="h-5 w-52 animate-pulse motion-reduce:animate-none rounded bg-[#d1d1d1]" />
-        <div className="grid gap-4 sm:grid-cols-3"><div className="h-14 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d1d1d1]" /><div className="h-14 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d1d1d1]" /><div className="h-14 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d1d1d1]" /></div>
-        <div className="h-24 animate-pulse motion-reduce:animate-none rounded-xl bg-[#d1d1d1]" />
+        <p role="status">Loading funding progress…</p>
       </NeuCard>
     );
   }

@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertCircle, ChevronLeft, ChevronRight, MessageSquare, RefreshCw } from "lucide-react";
@@ -106,7 +107,7 @@ export default function SmsReviewPage() {
           </NeuCard>}
 
           {query.isLoading ? <div className="space-y-3" role="status" aria-label="Loading inbound messages">
-            {[0, 1, 2].map((skeleton) => <div key={skeleton} className="h-44 animate-pulse border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel)]" />)}
+            <SectionLoading label="Loading messages" />
           </div> : !query.error && items.length === 0 ? <NeuCard className="border border-[var(--ff-backoffice-line)] !bg-[var(--ff-backoffice-panel)] p-10 text-center">
             <MessageSquare className="mx-auto mb-3 h-7 w-7 text-[var(--ff-backoffice-muted)]" />
             <h2 className="text-sm font-semibold">No inbound messages need review</h2>

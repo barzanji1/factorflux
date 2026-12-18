@@ -73,14 +73,9 @@ test("batch reclassification stays inside the selected folder and document filte
 });
 
 function renderDetails(query: Record<string, unknown>) {
-  const skeleton: any = {};
-  vm.runInNewContext(transpile(readFileSync("client/src/components/ui/skeleton.tsx", "utf8")), {
-    exports: skeleton,
-    require(name: string) {
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "@/lib/utils") return { cn };
-      throw Error(`Unexpected skeleton dependency: ${name}`);
-    },
+  const loading: any = {};
+  vm.runInNewContext(transpile(readFileSync("client/src/components/loading/SectionLoading.tsx", "utf8")), {
+    exports: loading, require: () => jsxRuntime,
   });
   const result: any = {};
   const element = (tag: string) => ({ tone: _tone, ...props }: any) => React.createElement(tag, props);
@@ -90,7 +85,7 @@ function renderDetails(query: Record<string, unknown>) {
     useQuery: () => ({ refetch() {}, ...query }),
     useMemo: (calculate: () => unknown) => calculate(),
     NeuCard: element("div"), NeuBadge: element("span"), NeuButton: element("button"),
-    Skeleton: skeleton.Skeleton, Link: element("a"), RefreshCw: element("svg"),
+    SectionLoading: loading.SectionLoading, Link: element("a"), RefreshCw: element("svg"),
     CompressionInfo: () => null, cn,
   });
   return renderToStaticMarkup(React.createElement(result.ExtractionDetails, {
@@ -114,10 +109,11 @@ test("expanded document fields and OCR text render navy tokens without altering 
   assert.doesNotMatch(html, /bg-\[#(?:dedede|c9c9c9)\]|bg-red-100/);
 });
 
-test("document extraction loading uses the shared dark skeleton instead of gray placeholders", () => {
+test("document extraction uses an accessible inline status without placeholder blocks", () => {
   const html = renderDetails({ isLoading: true });
-  assert.equal((html.match(/ff-skeleton/g) ?? []).length, 4); // class + token per skeleton
-  assert.match(html, /--ff-skeleton-base,#1e3a5f/);
+  assert.match(html, /role="status"/);
+  assert.match(html, /Loading extraction summary/);
+  assert.doesNotMatch(html, /ff-skeleton|animate-pulse/);
   assert.doesNotMatch(html, /#c9c9c9|#dedede/);
 });
 
@@ -133,5 +129,5 @@ test("failed extraction remains navy and retains its retry control and warning t
 test("expanded extraction and classification evidence have no hardcoded legacy surface colors", () => {
   const expanded = source.slice(source.indexOf("function Scores("), source.indexOf("function DocumentRow("));
   assert.doesNotMatch(expanded, /(?:bg|text|border)-\[#[0-9a-fA-F]+\]|bg-red-100/);
-  assert.equal((details.match(/<Skeleton\b/g) ?? []).length, 2);
+  assert.doesNotMatch(details, /<Skeleton\b|animate-pulse/);
 });

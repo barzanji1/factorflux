@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeDollarSign, ShieldCheck } from "lucide-react";
@@ -32,7 +33,7 @@ export default function ContractorPayroll() {
           </header>
 
           {payroll.isError && <ErrorNotice message={payroll.error instanceof Error ? payroll.error.message : "Could not load your pay statements."} onRetry={() => payroll.refetch()} />}
-          {payroll.isLoading ? <div className="space-y-5"><div className="grid gap-4 sm:grid-cols-2"><div className="h-28 animate-pulse rounded-2xl bg-muted/50" /><div className="h-28 animate-pulse rounded-2xl bg-muted/50" /></div><div className="h-72 animate-pulse rounded-2xl bg-muted/50" /></div> : payroll.data &&
+          {payroll.isLoading ? <SectionLoading label="Loading pay statements" /> : payroll.data &&
             <>
               <div className="grid gap-4 sm:grid-cols-2">
                 <StatCard label={`${year} year-to-date gross`} value={money(payroll.data.ytdGrossCents)} className="min-h-0" />

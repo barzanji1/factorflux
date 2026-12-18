@@ -1,3 +1,4 @@
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DocumentFolder, DocumentFoldersResponse, DocumentFolderSelection } from "@shared/document-folders";
@@ -325,7 +326,7 @@ export function FolderBrowser({
             </div>
           ) : foldersQuery.isLoading ? (
             <div className={`grid gap-3 p-4 ${layout === "grid" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-1"}`} aria-label="Loading folders">
-              {Array.from({ length: 8 }, (_, i) => <div key={i} className="h-[146px] animate-pulse motion-reduce:animate-none rounded-lg border border-[#243b53] bg-[#14283d]" />)}
+              <SectionLoading label="Loading folders" />
             </div>
           ) : foldersQuery.data?.folders.length ? (
             <div className={`grid gap-2 p-4 ${layout === "grid" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4" : "grid-cols-1"}`}>

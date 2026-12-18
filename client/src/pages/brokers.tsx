@@ -1,3 +1,5 @@
+import { collectionQuery } from "@/lib/collection-query";
+import { SectionLoading } from "@/components/loading/SectionLoading";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -89,7 +91,7 @@ export default function Brokers() {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const isManager = user?.role === "admin" || user?.role === "manager";
-  const [processorFilter, setProcessorFilter] = useState<"all" | "me">("me");
+  const [processorFilter, setProcessorFilter] = useState<"all" | "me">(isManager ? "all" : "me");
   const [creditGradeFilter, setCreditGradeFilter] = useState<"all" | "A" | "B" | "C" | "D" | "F">("all");
   const [creditSort, setCreditSort] = useState<"none" | "asc" | "desc">("none");
 
@@ -124,26 +126,7 @@ export default function Brokers() {
     : statusFilter.startsWith("quickpay_")
       ? statusFilter.slice("quickpay_".length)
       : undefined;
-  const { data: brokersResponse, isLoading, isError, refetch } = useQuery<BrokersResponse>({
-    queryKey: ["/api/brokers", page, debouncedSearch, statusQuery, paymentTermsQuery, processorFilter, creditGradeFilter, creditSort],
-    queryFn: async () => {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(DEFAULT_PAGE_SIZE),
-        q: debouncedSearch,
-      });
-      if (statusQuery) params.set("status", statusQuery);
-      if (paymentTermsQuery) params.set("paymentTerms", paymentTermsQuery);
-      if (processorFilter === "me") params.set("processor", "me");
-      if (creditGradeFilter !== "all") params.set("creditGrade", creditGradeFilter);
-      if (creditSort !== "none") params.set("creditSort", creditSort);
-      const response = await fetch(`/api/brokers?${params.toString()}`, {
-        credentials: "include",
-      });
-      if (!response.ok) throw new Error("Failed to fetch brokers");
-      return response.json();
-    },
-  });
+  const { data: brokersResponse, isLoading, isError, refetch } = useQuery(collectionQuery<BrokersResponse>("/api/brokers", user, { page, q: debouncedSearch, status: statusQuery, paymentTerms: paymentTermsQuery, processor: processorFilter, creditGrade: creditGradeFilter, creditSort }));
   const brokers = brokersResponse?.data ?? [];
   const visibleBrokers = brokers;
   const totalBrokers = brokersResponse?.total ?? 0;
@@ -377,18 +360,7 @@ export default function Brokers() {
 
         {/* ── Broker table ─────────────────────────────────────────────── */}
         <NeuCard className="overflow-hidden p-4 sm:p-5">
-          {isLoading ? (
-             <div className="space-y-3 p-2">
-               {[1, 2, 3, 4, 5].map((row) => (
-                 <div key={row} className="flex animate-pulse items-center gap-4">
-                   <div className="h-8 w-8 rounded-lg bg-slate-200 dark:bg-slate-800" />
-                   <div className="h-4 flex-1 rounded bg-slate-200 dark:bg-slate-800" />
-                   <div className="h-4 w-1/4 rounded bg-slate-200 dark:bg-slate-800" />
-                   <div className="h-4 w-1/6 rounded bg-slate-200 dark:bg-slate-800" />
-                 </div>
-               ))}
-            </div>
-            ) : isError ? (
+          {isLoading ? <SectionLoading label="Loading brokers" />  : isError ? (
              <div className="flex flex-col items-center py-14 text-center">
                <Building className="mb-3 h-8 w-8 text-[#788b8d]" />
                <p className="font-semibold text-[#354548]">Broker records did not load</p>
