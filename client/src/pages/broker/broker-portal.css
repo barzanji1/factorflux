@@ -305,17 +305,32 @@
 .bp-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 15px; color: var(--bp-muted); font-size: 12px; }
 .bp-pager-actions { display: flex; gap: 8px; }
 .bp-exit { display: grid; place-items: center; padding: 24px; }
-.bp-pager-actions .bp-button.quiet {
+.bp-pager-actions .bp-button.quiet,
+.bp-detail-actions button.bp-button.quiet {
   background: var(--bp-soft);
   color: var(--bp-link);
   box-shadow: inset 0 1px 0 #d4f2ff20;
 }
-.bp-pager-actions .bp-button.quiet:hover:not(:disabled) {
+.bp-pager-actions .bp-button.quiet:hover:not(:disabled),
+.bp-detail-actions button.bp-button.quiet:hover:not(:disabled) {
   color: var(--bp-ink);
   background: var(--bp-surface);
   border-color: var(--bp-accent);
 }
-.bp-pager-actions .bp-button svg { width: 16px; height: 16px; }
+.bp-pager-actions .bp-button svg,
+.bp-detail-actions button.bp-button svg { width: 16px; height: 16px; flex-shrink: 0; }
+.bp-detail-actions button.bp-button { white-space: nowrap; }
+.bp-detail-actions button.bp-button:active:not(:disabled) {
+  transform: translateY(1px);
+  background: var(--bp-raised);
+  border-color: var(--bp-accent);
+}
+.bp-detail-actions button.bp-button[aria-busy="true"]:disabled { cursor: progress; }
+@media (prefers-reduced-motion: no-preference) {
+  .bp-detail-actions button.bp-button.quiet[aria-busy="true"]:disabled .lucide-refresh-cw {
+    animation: spin 1s linear infinite;
+  }
+}
 
 .bp-button {
   display: inline-flex;
@@ -467,7 +482,17 @@
   padding: 0 12px;
 }
 .bp-upload-label:hover { border-color: var(--bp-accent); color: var(--bp-ink); }
-.bp-upload-label input { display: none; }
+.bp-detail-actions .bp-upload-label { position: relative; }
+.bp-detail-actions .bp-upload-label input[type=file] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.bp-detail-actions .bp-upload-label:has(input:focus-visible) {
+  outline: 2px solid var(--bp-accent);
+  outline-offset: 2px;
+}
 .bp-footer {
   margin-top: 40px;
   display: flex;

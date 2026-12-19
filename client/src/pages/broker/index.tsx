@@ -461,7 +461,7 @@ function InvoiceDetail({ id, navigate, session }: { id: string; navigate: Naviga
                 {detail.data.disputeReason && <Fact label="Dispute reason" value={detail.data.disputeReason} />}
               </div>
             </section>
-            <section className="bp-card bp-panel">
+            <section className="bp-card bp-panel bp-detail-actions">
               <div className="flex items-start justify-between gap-3"><div><h2 className="bp-section-title mb-1">Documents</h2><p className="m-0 text-xs text-muted-foreground">Files shared for this invoice, plus paperwork you upload.</p></div><Paperclip className="h-4 w-4 text-primary" /></div>
               {docs.isError && <div className="mt-4"><ErrorBanner message={docs.error instanceof Error ? docs.error.message : "Documents could not be loaded."} onRetry={() => void docs.refetch()} /></div>}
               {docs.isLoading ? <LoadingBlock rows={2} /> : docs.data?.documents.length ? <div className="mt-3">{docs.data.documents.map(document => <DocumentRow key={document.id} document={document} />)}</div> : !docs.isError && <EmptyState title="No documents attached" description="Shared paperwork and uploads for this invoice will be listed here." icon={<Paperclip className="h-5 w-5" />} />}
@@ -470,22 +470,22 @@ function InvoiceDetail({ id, navigate, session }: { id: string; navigate: Naviga
                 <select aria-label="Document type" value={uploadType} onChange={event => setUploadType(event.target.value)}>
                   <option value="rate_confirmation">Rate confirmation</option><option value="bill_of_lading">Bill of lading</option><option value="proof_of_delivery">Proof of delivery</option><option value="other">Other</option>
                 </select>
-                <PortalButton type="submit" className="primary" disabled={!uploadFile || uploadMutation.isPending}><Upload />{uploadMutation.isPending ? "Uploading…" : "Upload document"}</PortalButton>
+                <button type="submit" className="bp-button primary" aria-busy={uploadMutation.isPending} disabled={!uploadFile || uploadMutation.isPending}><Upload />{uploadMutation.isPending ? "Uploading…" : "Upload document"}</button>
                 {uploadMutation.isError && <div className="col-span-full"><ErrorBanner message={uploadMutation.error instanceof Error ? uploadMutation.error.message : "Upload failed."} /></div>}
                 {uploadMutation.isSuccess && <div className="bp-success col-span-full"><Check className="h-4 w-4" />Document uploaded.</div>}
               </form>
             </section>
-            <section className="bp-card bp-panel">
-              <div className="flex items-start justify-between gap-3"><div><h2 className="bp-section-title mb-1">Conversation</h2><p className="m-0 text-xs text-muted-foreground">Messages about this invoice stay with its record.</p></div><PortalButton variant="ghost" className="quiet" onClick={() => void notes.refetch()} disabled={notes.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</PortalButton></div>
+            <section className="bp-card bp-panel bp-detail-actions">
+              <div className="flex items-start justify-between gap-3"><div><h2 className="bp-section-title mb-1">Conversation</h2><p className="m-0 text-xs text-muted-foreground">Messages about this invoice stay with its record.</p></div><button type="button" className="bp-button quiet" aria-busy={notes.isFetching} onClick={() => void notes.refetch()} disabled={notes.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</button></div>
               {notes.isError && <div className="mt-4"><ErrorBanner message={notes.error instanceof Error ? notes.error.message : "Messages could not be loaded."} onRetry={() => void notes.refetch()} /></div>}
               {notes.isLoading ? <LoadingBlock rows={3} /> : notes.data?.notes.length ? <>
                 <div className="bp-thread mt-5">{notes.data.notes.map(note => <NoteCard key={note.id} note={note} parentAvailable={note.parentId === null || notes.data!.notes.some(parent => parent.id === note.parentId)} onReply={() => { setReplyTo(note.id); document.getElementById("bp-message")?.focus(); }} />)}</div>
-                <div className="bp-pagination"><span>Page {notes.data.page} of {noteCountPages}</span><div className="bp-pager-actions"><BrokerPagerButton disabled={notePage <= 1} onClick={() => setNotePage(value => value - 1)}><ChevronLeft />Newer</BrokerPagerButton><BrokerPagerButton disabled={notePage >= noteCountPages} onClick={() => setNotePage(value => value + 1)}>Older<ChevronRight /></BrokerPagerButton></div></div>
+                <div className="bp-pagination"><span>Page {notes.data.page} of {noteCountPages}</span><div className="bp-pager-actions"><BrokerPagerButton aria-busy={notes.isFetching} disabled={notePage <= 1} onClick={() => setNotePage(value => value - 1)}><ChevronLeft />Newer</BrokerPagerButton><BrokerPagerButton aria-busy={notes.isFetching} disabled={notePage >= noteCountPages} onClick={() => setNotePage(value => value + 1)}>Older<ChevronRight /></BrokerPagerButton></div></div>
               </> : !notes.isError && <EmptyState title="Start a conversation" description="Send a note to the Trucking Pros Financial team about this invoice." icon={<MessageSquareText className="h-5 w-5" />} />}
               <form className="mt-5 border-t border-border/60 pt-4" onSubmit={submitNote}>
                 {replyTo !== null && <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Reply className="h-3.5 w-3.5" />Replying to message #{replyTo}</span><button type="button" className="bp-link" onClick={() => setReplyTo(null)}>Cancel reply</button></div>}
                 <Field label="Your message"><textarea id="bp-message" value={message} onChange={event => setMessage(event.target.value.slice(0, 2000))} maxLength={2000} required placeholder="Write a message to our team…" /></Field>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-3"><span className="text-[10px] text-muted-foreground">{message.length}/2000</span><PortalButton type="submit" className="primary" disabled={!message.trim() || noteMutation.isPending}><Send />{noteMutation.isPending ? "Sending…" : "Send message"}</PortalButton></div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-3"><span className="text-[10px] text-muted-foreground">{message.length}/2000</span><button type="submit" className="bp-button primary" aria-busy={noteMutation.isPending} disabled={!message.trim() || noteMutation.isPending}><Send />{noteMutation.isPending ? "Sending…" : "Send message"}</button></div>
                 {noteMutation.isError && <div className="mt-3"><ErrorBanner message={noteMutation.error instanceof Error ? noteMutation.error.message : "Your message could not be sent."} /></div>}
               </form>
             </section>
