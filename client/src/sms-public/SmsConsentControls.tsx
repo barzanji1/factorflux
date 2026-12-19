@@ -18,12 +18,13 @@ type SmsConsentControlsProps = {
   onConsentChange: (consent: boolean) => void;
   idPrefix: string;
   compact?: boolean;
+  disabled?: boolean;
 };
 
-export function SmsConsentControls({ phone, consent, onPhoneChange, onConsentChange, idPrefix, compact = false }: SmsConsentControlsProps) {
+export function SmsConsentControls({ phone, consent, onPhoneChange, onConsentChange, idPrefix, disabled, compact = false }: SmsConsentControlsProps) {
   const phoneId = `${idPrefix}-mobile`;
   const consentId = `${idPrefix}-sms-consent`;
-  return <fieldset className={`sms-controls${compact ? " sms-controls--compact" : ""}`}>
+  return <fieldset disabled={disabled} className={`sms-controls${compact ? " sms-controls--compact" : ""}`}>
     <legend>Optional account text messages</legend>
     <label className="sms-controls__phone" htmlFor={phoneId}>
       <span className="sms-controls__label">Mobile phone <span>Optional</span></span>

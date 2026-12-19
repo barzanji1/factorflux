@@ -14,3 +14,9 @@ Broker receipt confirmation and dispute email links must use `https://factorflux
 **Why:** The user explicitly requested `.io` for these customer-facing pages; it is a verified additional deployment domain.
 
 **How to apply:** Preserve existing token URLs and explicit confirmation submissions. Generate new initial/reminder/collections receipt links on `.io`; do not invent carrier invoice references from internal IDs when a stored reference is short or missing.
+
+Both Carrier and Broker Sign Out must redirect to `https://factorflux.io/`.
+
+**Why:** The user wants the main FactorFlux login with the TPF building background, not a role-specific or generic TPF customer login.
+
+**How to apply:** Keep explicit sign-out distinct from automatic session expiry. Preserve server invalidation and local cleanup before redirecting.

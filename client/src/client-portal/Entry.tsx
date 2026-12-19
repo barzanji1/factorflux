@@ -1,3 +1,4 @@
+import { isLeavingPortal } from "../lib/customer-sign-out";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -63,23 +64,24 @@ function PortalRouter() {
   const isRegister=path==="/register"||path==="/portal/register";
   const isPortalPath=path.startsWith("/portal");
   useEffect(()=>{
-    if(!ready)return;
+    if(!ready || isLeavingPortal())return;
     if(session&&(isLogin||isRegister)){navigate("/portal");return;}
-    if(!session&&!sessionError&&isPortalPath&&!isLogin&&!isRegister){window.location.replace("/login?portal=1");return;}
+    if(!session&&!sessionError&&isPortalPath&&!isRegister){window.location.replace("/login?portal=1");return;}
     if(!isPortalPath&&!isRegister&&!isLogin)navigate("/portal");
   },[ready,session,path,navigate,isLogin,isRegister,isPortalPath,sessionError]);
 
+  if(isLeavingPortal()) return null;
   if(!ready)return <div className="client-portal"><div className="cp-auth-wrap"><p role="status">Checking your session…</p></div></div>;
   if(sessionError)return <div className="client-portal"><div className="cp-auth-wrap"><section className="cp-card cp-auth-card"><p role="alert">{sessionError}</p><button className="cp-btn" onClick={()=>window.location.reload()}>Retry</button></section></div></div>;
   if(isRegister){window.location.replace("/register");return null;}
-  if(isLogin||!session){window.location.replace("/login?portal=1");return null;}
+  if(isLogin||!session)return null;
 
   let screen:React.ReactNode;
   if(path==="/portal"||path==="/portal/")screen=<DashboardPage companyName={session.client.companyName}/>;
   else if(path==="/portal/submit")screen=<SubmitPage/>;
   else if(path==="/portal/tracker"||path==="/portal/submissions")screen=<TrackerPage/>;
   else if(path==="/portal/notifications")screen=<NotificationsPage push={push} accountKey={`carrier:${session?.client.id}`}/>;
-  else if(path==="/portal/profile")screen=<ProfilePage onLogout={()=>setSession(null)}/>;
+  else if(path==="/portal/profile")screen=<ProfilePage key={`${session.client.id}:${session.client.carrierId}`} identity={`${session.client.id}:${session.client.carrierId}`} onLogout={()=>setSession(null)}/>;
   else if(path.startsWith("/portal/submissions/")){const match=path.match(/^\/portal\/submissions\/(\d+)$/);screen=match?<DetailPage id={Number(match[1])}/>:<TrackerPage/>;}
   else screen=<DashboardPage companyName={session.client.companyName}/>;
   return <div className="client-portal"><AppFrame session={session} path={path} onLogout={()=>setSession(null)}>{screen}</AppFrame></div>;

@@ -1,3 +1,4 @@
+import { clearRevokedPortal, finishPortalSignOut, isLeavingPortal } from "@/lib/customer-sign-out";
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, Settings, ShieldCheck, Upload, ClipboardList } from "lucide-react";
@@ -532,10 +533,12 @@ function AuthenticatedPortal({ path, navigate, account, session, clearAuth }: { 
       await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken));
     },
     onSuccess: async () => {
-      queryClient.clear();
-      clearAuth();
-      await resetBrowserIdentity();
-      window.location.replace("/login?portal=1");
+      await clearRevokedPortal(async () => {
+        queryClient.clear();
+        clearAuth();
+        await resetBrowserIdentity();
+      });
+      finishPortalSignOut();
     },
     onError: (err) => setLogoutError(err instanceof Error ? err.message : "Sign-out could not be completed safely. Please retry."),
   });
@@ -576,6 +579,7 @@ function PortalApp() {
 
   useEffect(() => {
     const onExpired = () => {
+      if (isLeavingPortal()) return;
       void queryClient.cancelQueries();
       queryClient.clear();
       localStorage.removeItem("ff-access-role");
@@ -587,6 +591,7 @@ function PortalApp() {
     };
   }, [queryClient, isPublic]);
 
+  if (isLeavingPortal()) return null;
   if (isMagicCallback) return <MagicLinkCallback navigate={navigate} />;
   if (path === "/broker/login") { window.location.replace("/login?portal=1"); return null; }
   if (path === "/broker/register") { window.location.replace("/register"); return null; }

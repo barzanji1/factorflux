@@ -46,3 +46,21 @@ for (const failure of ["request", "firebase", "preferences", "logout"] as const)
     if (failure !== "request") assert.equal(data.state().serverActive, false);
   });
 }
+
+test('customer sign-out protects cleanup from expiry redirects and replaces history with the main building login', async t => {
+  const { clearRevokedPortal, finishPortalSignOut, isLeavingPortal } = await import('./customer-sign-out');
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const destinations: string[] = [];
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { replace: (url: string) => destinations.push(url) } } });
+  t.after(() => { if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window'); });
+  await assert.rejects(clearRevokedPortal(async () => { throw new Error('cleanup failed'); }));
+  assert.equal(isLeavingPortal(), false);
+  await completeClientSignOut({
+    unregisterDevice: async () => {}, revokeSession: async () => {},
+    clearLocal: () => clearRevokedPortal(async () => {
+      assert.equal(isLeavingPortal(), true);
+      assert.deepEqual(destinations, []);
+    }), navigate: finishPortalSignOut,
+  });
+  assert.deepEqual(destinations, ['https://factorflux.io/']);
+});

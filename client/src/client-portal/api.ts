@@ -1,3 +1,4 @@
+import { clearRevokedPortal, finishPortalSignOut } from "../lib/customer-sign-out";
 import { resetBrowserIdentity } from "../lib/identity-boundary";
 import { apiUrl } from "@/lib/native-platform";
 
@@ -136,8 +137,8 @@ export async function logout() {
       if (nativeRuntime()) await unregisterNativePush(request);
     },
     revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
-    clearLocal: async () => { await resetBrowserIdentity(); await clearSession(); },
-    navigate: () => window.location.replace("/login?portal=1"),
+    clearLocal: () => clearRevokedPortal(async () => { await resetBrowserIdentity(); await clearSession(); }),
+    navigate: finishPortalSignOut,
   });
 }
 export const fmtMoney = (value?: string | number | null) => value == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(Number(value));
