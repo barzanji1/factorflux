@@ -5,7 +5,7 @@ import express from "express";
 import { pool } from "../db";
 import { notificationCenterRouter, registerNotificationCenter } from "../routes/notificationCenter";
 import {
-  registerUnifiedDevice, unregisterUnifiedDevice, revokeSessionDevices, sessionBinding,
+  unifiedDeviceStatus, webPushConfig, registerUnifiedDevice, unregisterUnifiedDevice, revokeSessionDevices, sessionBinding,
   projectExistingInboxes, deliverUnifiedPush, notificationPreference, unifiedInbox,
   updateUnifiedRead, safeNotificationDestination, type NotificationPrincipal,
 } from "./unifiedNotifications";
@@ -148,6 +148,40 @@ test("Unified notifications: all principals, persistent history, leases, retries
     assert.equal((await query("SELECT active FROM client_push_tokens WHERE staff_user_id=$1", [staffId])).rows[0].active, false);
     await unregisterUnifiedDevice(principals[1], { token: `fictional-token-broker-${suffix}`, principal: `carrier:${ca}`, registrationKey: principals[1].binding });
     assert.equal((await query("SELECT count(*)::int n FROM client_push_tokens WHERE broker_user_id=$1 AND active", [bu])).rows[0].n, 1, "Cannot unregister another principal's token");
+    for (const p of principals.slice(1)) {
+      const principal = `${p.role}:${p.id}`;
+      const registrationKey = p.binding;
+      // The invalid-token case above may have retired this first installation.
+      await registerUnifiedDevice(p, { token: `fictional-primary-${p.role}-${suffix}`, platform: "web", principal,
+        installationId: installations[p.role], registrationKey });
+      const installationId = randomUUID();
+      const token = `fictional-other-${p.role}-${suffix}`;
+      await registerUnifiedDevice(p, { token, platform: "web", principal, installationId, registrationKey });
+      assert.deepEqual(await unifiedDeviceStatus(p, installationId), { registered: true });
+      assert.deepEqual(await unifiedDeviceStatus({ ...p, binding: sessionBinding('other') }, installationId), { registered: false });
+      const other = p.role === 'carrier' ? principals[2] : principals[1];
+      assert.deepEqual(await unifiedDeviceStatus(other, installationId), { registered: false });
+      await assert.rejects(registerUnifiedDevice(other, {token: `fictional-conflict-${p.role}-${suffix}`, platform:'web',
+        principal: `${other.role}:${other.id}`, installationId, registrationKey: other.binding}), /another account/);
+      await notificationPreference(p, false);
+      assert.equal((await notificationPreference(p)).pushEnabled, false);
+      assert.equal((await notificationPreference(other)).pushEnabled, true);
+      await notificationPreference(p, true);
+      await unregisterUnifiedDevice(p, {token, principal, registrationKey});
+      assert.equal((await unifiedDeviceStatus(p, installationId)).registered, false);
+      assert.equal((await unifiedDeviceStatus(p, installations[p.role])).registered, true);
+    }
+    // Both sessions must remain valid for both directions of the ownership check.
+    for (const p of principals.slice(1)) {
+      await revokeSessionDevices(p.binding);
+      assert.equal((await unifiedDeviceStatus(p, installations[p.role])).registered, false);
+    }
+    Object.assign(process.env, { PUSH_WEB_API_KEY: 'fixture', PUSH_WEB_APP_ID: '1:123:web:example', PUSH_WEB_SENDER_ID: '123', PUSH_WEB_VAPID_KEY: 'invalid' });
+    assert.equal(webPushConfig('example'), null);
+    process.env.PUSH_WEB_VAPID_KEY = (await import('node:crypto')).createECDH('prime256v1').generateKeys().toString('base64url');
+    assert.equal(webPushConfig('example')?.projectId, 'example');
+    process.env.PUSH_WEB_SENDER_ID = '246';
+    assert.equal(webPushConfig('example'), null);
     process.env.PUSH_ENVIRONMENT = "production";
     assert.equal(await deliverUnifiedPush(async () => { throw new Error("Must not send"); }), false);
   } finally {

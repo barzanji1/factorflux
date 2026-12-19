@@ -1,3 +1,4 @@
+import { BrokerPagerButton } from "./BrokerPagerButton";
 import { clearRevokedPortal, finishPortalSignOut, isLeavingPortal } from "@/lib/customer-sign-out";
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ function PortalButton({ children, className = "", ...props }: ComponentProps<typ
   return <Button {...props} className={`bp-button ${className}`}>{children}</Button>;
 }
 
-function PortalHeader({ account, onLogout, loggingOut, logoutError, onNavigate }: { account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean; logoutError?: string; onNavigate?: Navigate }) {
+function PortalHeader({ account, onLogout, onNavigate }: { account?: BrokerPortalAccount; onLogout?: () => void; onNavigate?: Navigate }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -106,11 +107,10 @@ function PortalHeader({ account, onLogout, loggingOut, logoutError, onNavigate }
                   type="button"
                   role="menuitem"
                   className="bp-account-item danger"
-                  disabled={loggingOut}
-                  onClick={() => { setMenuOpen(false); onLogout(); }}
+                  onClick={onLogout}
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span>{loggingOut ? "Signing out…" : "Sign Out"}</span>
+                  <span>Sign Out</span>
                 </button>
               </div>
             )}
@@ -118,11 +118,10 @@ function PortalHeader({ account, onLogout, loggingOut, logoutError, onNavigate }
         )}
       </div>
     </header>
-    {logoutError && <div className="mt-3"><ErrorBanner message={logoutError} onRetry={onLogout} /></div>}
   </>;
 }
 
-function PortalFrame({ children, account, onLogout, loggingOut, navigate, logoutError }: { logoutError?: string; navigate?: Navigate; children: ReactNode; account?: BrokerPortalAccount; onLogout?: () => void; loggingOut?: boolean }) {
+function PortalFrame({ children, account, onLogout, navigate }: { navigate?: Navigate; children: ReactNode; account?: BrokerPortalAccount; onLogout?: () => void }) {
   const cache = useQueryClient();
   function warm(href: string) {
     if (!account || !navigate) return;
@@ -130,7 +129,7 @@ function PortalFrame({ children, account, onLogout, loggingOut, navigate, logout
     if (href === "/broker/approvals") void cache.prefetchQuery(approvalsQuery("all", "", 1));
   }
   return <div className="broker-portal"><div className="bp-shell">
-    <PortalHeader logoutError={logoutError} onNavigate={navigate} account={account} onLogout={onLogout} loggingOut={loggingOut} />
+    <PortalHeader onNavigate={navigate} account={account} onLogout={onLogout} />
     {account && navigate && <nav aria-label="Broker portal navigation" className="bp-portal-nav">
       {[["/broker/dashboard", "Invoices"], ["/broker/approvals", "Ticket Approvals"],
         ["/broker/tickets", "Service tickets"], ["/broker/preferences", "Preferences"]].map(([href, label]) => (
@@ -349,8 +348,8 @@ function Dashboard({ navigate }: { navigate: Navigate }) {
         {invoices.isLoading ? <LoadingBlock rows={5} /> : invoices.data && (invoices.data.invoices.length ? <>
           <InvoiceTable invoices={invoices.data.invoices} onOpen={goInvoice} />
           <div className="bp-pagination"><span>Page {invoices.data.page} of {pageCount}</span><div className="bp-pager-actions">
-            <PortalButton variant="outline" className="quiet" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}><ChevronLeft /> Previous</PortalButton>
-            <PortalButton variant="outline" className="quiet" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next <ChevronRight /></PortalButton>
+            <BrokerPagerButton disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}><ChevronLeft /> Previous</BrokerPagerButton>
+            <BrokerPagerButton disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next <ChevronRight /></BrokerPagerButton>
           </div></div>
         </> : <EmptyState title={status === "all" ? "No invoices yet" : `No ${status} invoices`} description={status === "all" ? "When invoices are shared with your broker account, they’ll appear here." : "There are no invoices in this status right now."} />)}
       </section>
@@ -475,7 +474,7 @@ function InvoiceDetail({ id, navigate, session }: { id: string; navigate: Naviga
               {notes.isError && <div className="mt-4"><ErrorBanner message={notes.error instanceof Error ? notes.error.message : "Messages could not be loaded."} onRetry={() => void notes.refetch()} /></div>}
               {notes.isLoading ? <LoadingBlock rows={3} /> : notes.data?.notes.length ? <>
                 <div className="bp-thread mt-5">{notes.data.notes.map(note => <NoteCard key={note.id} note={note} parentAvailable={note.parentId === null || notes.data!.notes.some(parent => parent.id === note.parentId)} onReply={() => { setReplyTo(note.id); document.getElementById("bp-message")?.focus(); }} />)}</div>
-                <div className="bp-pagination"><span>Page {notes.data.page} of {noteCountPages}</span><div className="bp-pager-actions"><PortalButton variant="outline" className="quiet" disabled={notePage <= 1} onClick={() => setNotePage(value => value - 1)}><ChevronLeft />Newer</PortalButton><PortalButton variant="outline" className="quiet" disabled={notePage >= noteCountPages} onClick={() => setNotePage(value => value + 1)}>Older<ChevronRight /></PortalButton></div></div>
+                <div className="bp-pagination"><span>Page {notes.data.page} of {noteCountPages}</span><div className="bp-pager-actions"><BrokerPagerButton disabled={notePage <= 1} onClick={() => setNotePage(value => value - 1)}><ChevronLeft />Newer</BrokerPagerButton><BrokerPagerButton disabled={notePage >= noteCountPages} onClick={() => setNotePage(value => value + 1)}>Older<ChevronRight /></BrokerPagerButton></div></div>
               </> : !notes.isError && <EmptyState title="Start a conversation" description="Send a note to the Trucking Pros Financial team about this invoice." icon={<MessageSquareText className="h-5 w-5" />} />}
               <form className="mt-5 border-t border-border/60 pt-4" onSubmit={submitNote}>
                 {replyTo !== null && <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground"><span className="inline-flex items-center gap-1"><Reply className="h-3.5 w-3.5" />Replying to message #{replyTo}</span><button type="button" className="bp-link" onClick={() => setReplyTo(null)}>Cancel reply</button></div>}
@@ -522,28 +521,8 @@ function NoteCard({ note, parentAvailable, onReply }: { note: BrokerPortalNote &
   </article>;
 }
 
-function AuthenticatedPortal({ path, navigate, account, session, clearAuth }: { clearAuth: () => void; path: string; navigate: Navigate; account: BrokerPortalAccount; session: BrokerPortalSession }) {
-  const queryClient = useQueryClient();
-  const [logoutError, setLogoutError] = useState("");
+function AuthenticatedPortal({ path, navigate, account, session, onLogout }: { onLogout: () => void; path: string; navigate: Navigate; account: BrokerPortalAccount; session: BrokerPortalSession }) {
   useUnifiedPushSession(`broker:${account.id}`, to => navigate(to));
-  const logout = useMutation({
-    mutationFn: async () => {
-      setLogoutError("");
-      await disableUnifiedPush();
-      await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, session.csrfToken));
-    },
-    onSuccess: async () => {
-      await clearRevokedPortal(async () => {
-        queryClient.clear();
-        clearAuth();
-        await resetBrowserIdentity();
-      });
-      finishPortalSignOut();
-    },
-    onError: (err) => setLogoutError(err instanceof Error ? err.message : "Sign-out could not be completed safely. Please retry."),
-  });
-  const loggingOut = logout.isPending;
-  const onLogout = () => logout.mutate();
   const match = path.match(/^\/broker\/invoices\/([^/]+)\/?$/);
   useEffect(() => {
     if (path === "/broker/verify") navigate("/broker/dashboard", true);
@@ -554,7 +533,7 @@ function AuthenticatedPortal({ path, navigate, account, session, clearAuth }: { 
   else if (path === "/broker/tickets") content = <main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main>;
   else if (path === "/broker/preferences") content = <main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose your communication preferences.</p></div></div><NotificationCenter key={account.id} accountKey={`broker:${account.id}`} showInbox /><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main>;
   else content = <Dashboard navigate={navigate} />;
-  return <PortalFrame logoutError={logoutError} account={account} navigate={navigate} onLogout={onLogout} loggingOut={loggingOut}>
+  return <PortalFrame account={account} navigate={navigate} onLogout={onLogout}>
     {content}
   </PortalFrame>;
 }
@@ -562,16 +541,45 @@ function AuthenticatedPortal({ path, navigate, account, session, clearAuth }: { 
 function PortalApp() {
   const [path, navigate] = usePortalLocation();
   const queryClient = useQueryClient();
-  const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
+  // This boundary outlives the private workspace, its query cache and route changes.
+  const [exit, setExit] = useState<"idle" | "pending" | "failed">("idle");
+  const signingOut = useRef(false);
+  const running = useRef(false);
+  const revoked = useRef(false);
+  const csrf = useRef("");
+
+  async function signOut(token: string) {
+    if (running.current) return;
+    running.current = true;
+    signingOut.current = true;
+    csrf.current = token;
+    setExit("pending");
+    try {
+      await queryClient.cancelQueries();
+      if (!revoked.current) {
+        await disableUnifiedPush();
+        await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, token));
+        revoked.current = true;
+        csrf.current = "";
+      }
+      await clearRevokedPortal(async () => {
+        queryClient.clear();
+        await resetBrowserIdentity();
+      });
+      finishPortalSignOut();
+    } catch {
+      running.current = false;
+      setExit("failed");
+    }
+  }
   const isMagicCallback = path === "/broker/magic";
   const isPublic = path === "/broker/login" || path === "/broker/register" || path === "/broker/verify" || isMagicCallback;
-  const sessionQuery = useBrokerSession(!isPublic);
+  const sessionQuery = useBrokerSession(!isPublic && exit === "idle");
   // Recheck auth on internal navigation without tearing down verified content.
   const previousPath = useRef(path);
   const { refetch: verifySession } = sessionQuery;
   useEffect(() => {
-    if (previousPath.current !== path && !isPublic) void verifySession({ cancelRefetch: false });
+    if (!signingOut.current && previousPath.current !== path && !isPublic) void verifySession({ cancelRefetch: false });
     previousPath.current = path;
   }, [path, isPublic, verifySession]);
   const account = sessionQuery.data?.user;
@@ -579,7 +587,7 @@ function PortalApp() {
 
   useEffect(() => {
     const onExpired = () => {
-      if (isLeavingPortal()) return;
+      if (signingOut.current || isLeavingPortal()) return;
       void queryClient.cancelQueries();
       queryClient.clear();
       localStorage.removeItem("ff-access-role");
@@ -591,6 +599,10 @@ function PortalApp() {
     };
   }, [queryClient, isPublic]);
 
+  if (exit !== "idle") return <main className="broker-portal bp-exit">
+    {exit === "pending" ? <p role="status">Signing out…</p> :
+      <ErrorBanner message="Sign-out could not be completed safely. Please retry." onRetry={() => void signOut(csrf.current)} />}
+  </main>;
   if (isLeavingPortal()) return null;
   if (isMagicCallback) return <MagicLinkCallback navigate={navigate} />;
   if (path === "/broker/login") { window.location.replace("/login?portal=1"); return null; }
@@ -603,7 +615,7 @@ function PortalApp() {
     if (status === 0) return <AuthPage mode="login" navigate={navigate} />;
     return <PortalFrame><main className="bp-page"><ErrorBanner message={sessionQuery.error instanceof Error ? sessionQuery.error.message : "Your broker session could not be checked."} onRetry={() => void sessionQuery.refetch()} /></main></PortalFrame>;
   }
-  return <BrokerWorkspace key={`${account.id}:${account.companyName}`} path={path} navigate={navigate} account={account} session={session} clearAuth={() => queryClient.clear()} />;
+  return <BrokerWorkspace key={`${account.id}:${account.companyName}`} path={path} navigate={navigate} account={account} session={session} onLogout={() => void signOut(session.csrfToken)} />;
 }
 
 function MagicLinkCallback({ navigate }: { navigate: Navigate }) {

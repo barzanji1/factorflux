@@ -16,7 +16,7 @@ export function useUnifiedPushSession(account: string | null, navigate: (path: s
         const granted = Capacitor.isNativePlatform()
           ? (await nativeMessaging.checkPermissions()).receive === "granted"
           : typeof Notification !== "undefined" && Notification.permission === "granted";
-        if (alive && granted) await enableUnifiedPush(navigate);
+        if (alive && granted) await enableUnifiedPush(navigate, account);
       })().catch(() => { /* Optional transport must never block authenticated pages. */ });
     }, 0);
     return () => { alive = false; clearTimeout(timer); stopUnifiedPushListeners(); };

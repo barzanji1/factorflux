@@ -9,7 +9,6 @@ import { DashboardPage, DetailPage, TrackerPage } from "./OverviewScreens";
 import { SubmitPage } from "./SubmitScreen";
 import { keys, notificationQuery } from "./hooks";
 import { AppFrame } from "./shared";
-import { useNativePush } from "./useNativePush";
 import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
 import "./portal.css";
 import "../access/portal-controls.css";
@@ -22,7 +21,6 @@ function PortalRouter() {
   const [ready,setReady]=useState(false);
   const [sessionError,setSessionError]=useState("");
   const qc=useQueryClient();
-  const push=useNativePush(!!session,(to)=>navigate(to));
   useUnifiedPushSession(session ? `carrier:${session.client.id}` : null, to=>navigate(to));
 
   useEffect(()=>{registerPortalQueryClear(()=>queryClient.clear());},[]);
@@ -80,7 +78,7 @@ function PortalRouter() {
   if(path==="/portal"||path==="/portal/")screen=<DashboardPage companyName={session.client.companyName}/>;
   else if(path==="/portal/submit")screen=<SubmitPage/>;
   else if(path==="/portal/tracker"||path==="/portal/submissions")screen=<TrackerPage/>;
-  else if(path==="/portal/notifications")screen=<NotificationsPage push={push} accountKey={`carrier:${session?.client.id}`}/>;
+  else if(path==="/portal/notifications")screen=<NotificationsPage accountKey={`carrier:${session?.client.id}`}/>;
   else if(path==="/portal/profile")screen=<ProfilePage key={`${session.client.id}:${session.client.carrierId}`} identity={`${session.client.id}:${session.client.carrierId}`} onLogout={()=>setSession(null)}/>;
   else if(path.startsWith("/portal/submissions/")){const match=path.match(/^\/portal\/submissions\/(\d+)$/);screen=match?<DetailPage id={Number(match[1])}/>:<TrackerPage/>;}
   else screen=<DashboardPage companyName={session.client.companyName}/>;

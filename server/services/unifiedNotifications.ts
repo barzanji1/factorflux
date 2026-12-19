@@ -15,6 +15,18 @@ export type NotificationPrincipal = {
 export const principalKey = (p: Pick<NotificationPrincipal, "role" | "id">) => `${p.role}:${p.id}`;
 export const sessionBinding = (session: string) => createHash("sha256").update(session).digest("hex");
 const ownerColumn = (p: NotificationPrincipal) => p.role === "staff" ? "staff_user_id" : p.role === "carrier" ? "portal_user_id" : "broker_user_id";
+export function webPushConfig(project: string | null) {
+  const apiKey = process.env.PUSH_WEB_API_KEY?.trim();
+  const appId = process.env.PUSH_WEB_APP_ID?.trim();
+  const messagingSenderId = process.env.PUSH_WEB_SENDER_ID?.trim();
+  const vapidKey = process.env.PUSH_WEB_VAPID_KEY?.trim();
+  if (!project || !apiKey || !appId || !messagingSenderId || !vapidKey ||
+      !/^\d+$/.test(messagingSenderId) || !appId.startsWith(`1:${messagingSenderId}:web:`) ||
+      !/^[A-Za-z0-9_-]{87}$/.test(vapidKey)) return null;
+  const key = Buffer.from(vapidKey, 'base64url');
+  if (key.length !== 65 || key[0] !== 4) return null;
+  return { projectId: project, apiKey, appId, messagingSenderId, vapidKey };
+}
 export function notificationRuntime() {
   const environment = process.env.PUSH_ENVIRONMENT;
   const project = process.env.PUSH_FIREBASE_PROJECT_ID;
@@ -22,7 +34,7 @@ export function notificationRuntime() {
     (environment !== "production" || process.env.NODE_ENV === "production");
   return { environment: valid ? environment! : "unconfigured", project: valid ? project! : null,
     enabled: valid && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true",
-    live: valid && process.env.NODE_ENV === "production" && process.env.UNIFIED_PUSH_LIVE_ENABLED === "true" &&
+    live: valid && environment === "production" && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true" && process.env.NODE_ENV === "production" && process.env.UNIFIED_PUSH_LIVE_ENABLED === "true" &&
       getApps().some(app => app.options.projectId === project) };
 }
 export const safePushPreview = Object.freeze({
@@ -40,6 +52,14 @@ export function safeNotificationDestination(role: NotificationPrincipal["role"],
   return allowed.test(parsed.pathname) ? parsed.pathname + parsed.search : fallback;
 }
 
+export async function unifiedDeviceStatus(p: NotificationPrincipal, installation: unknown) {
+  const id = z.string().uuid().parse(installation);
+  const runtime = notificationRuntime();
+  const row = (await pool.query(`SELECT environment, firebase_project FROM client_push_tokens
+    WHERE ${ownerColumn(p)}=$1 AND installation_id=$2 AND session_binding=$3 AND auth_version=$4 AND active`,
+    [p.id, id, p.binding, p.version])).rows;
+  return { registered: row.some(r => r.environment === runtime.environment && r.firebase_project === runtime.project) };
+}
 export async function registerUnifiedDevice(p: NotificationPrincipal, input: unknown) {
   const data = z.object({ token: z.string().trim().min(20).max(4096), platform: z.enum(["ios", "android", "web"]),
     principal: z.string().max(150), installationId: z.string().uuid(), registrationKey: z.string().max(100) }).strict().parse(input);

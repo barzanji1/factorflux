@@ -5,7 +5,7 @@ import { authenticateCurrentUser } from "../middleware/requirePermission";
 import { pool } from "../db";
 import {
   type NotificationPrincipal, principalKey, sessionBinding, notificationRuntime, notificationPreference,
-  registerUnifiedDevice, unregisterUnifiedDevice, unifiedInbox, updateUnifiedRead,
+  webPushConfig, unifiedDeviceStatus, registerUnifiedDevice, unregisterUnifiedDevice, unifiedInbox, updateUnifiedRead,
 } from "../services/unifiedNotifications";
 
 export function notificationCenterRouter(principal: (req: any) => Promise<NotificationPrincipal>) {
@@ -25,17 +25,21 @@ export function notificationCenterRouter(principal: (req: any) => Promise<Notifi
   router.get("/config", run(async (p, req) => {
     const runtime = notificationRuntime();
     return { principal: principalKey(p), registrationKey: p.binding, configured: runtime.enabled, environment: runtime.environment, csrfToken: req.notificationCsrf,
-      deliveryEnabled: runtime.live, web: runtime.enabled && process.env.PUSH_WEB_API_KEY && process.env.PUSH_WEB_APP_ID && process.env.PUSH_WEB_VAPID_KEY && process.env.PUSH_WEB_SENDER_ID ? {
-        apiKey: process.env.PUSH_WEB_API_KEY, projectId: runtime.project, appId: process.env.PUSH_WEB_APP_ID,
-        messagingSenderId: process.env.PUSH_WEB_SENDER_ID, vapidKey: process.env.PUSH_WEB_VAPID_KEY,
-      } : null };
+      deliveryEnabled: runtime.live, web: runtime.enabled ? webPushConfig(runtime.project) : null };
   }));
+  router.get("/device", run((p, req) => unifiedDeviceStatus(p, req.query.installationId)));
   router.get("/inbox", run((p, req) => unifiedInbox(p, req.query.page ?? 1)));
   router.post("/read-all", run(p => updateUnifiedRead(p, null)));
   router.post("/:id/read", run((p, req) => updateUnifiedRead(p, z.coerce.number().int().positive().parse(req.params.id))));
   router.post("/:id/acknowledge", run((p, req) => updateUnifiedRead(p, z.coerce.number().int().positive().parse(req.params.id), true)));
   router.get("/preferences", run(p => notificationPreference(p)));
-  router.post("/preferences", run((p, req) => notificationPreference(p, z.object({ pushEnabled: z.boolean() }).strict().parse(req.body).pushEnabled)));
+  router.post("/preferences", run((p, req) => {
+    const change = z.object({ pushEnabled: z.boolean(), principal: z.string().optional() }).strict().parse(req.body);
+    if (change.principal !== undefined && change.principal !== principalKey(p)) {
+      throw Object.assign(new Error("Account changed. Refresh and retry."), { status: 409 });
+    }
+    return notificationPreference(p, change.pushEnabled);
+  }));
   router.post("/device", run((p, req) => registerUnifiedDevice(p, req.body)));
   router.delete("/device", run((p, req) => unregisterUnifiedDevice(p, req.body)));
   return router;

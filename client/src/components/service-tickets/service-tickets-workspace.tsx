@@ -1,3 +1,4 @@
+import { BrokerPagerButton } from "@/pages/broker/BrokerPagerButton";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
@@ -107,6 +108,7 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
       } else setErrorText(caught instanceof Error ? caught.message : "Ticket action could not be completed.");
     },
   });
+  const PagerButton = role === "broker" ? BrokerPagerButton : TicketPagerButton;
   const pageCount = tickets.data ? Math.max(1, Math.ceil(tickets.data.total / 15)) : 1;
   const statuses: ListStatus[] = role === "staff"
     ? ["queue", "processing", "all", "rejected", "paid"]
@@ -174,7 +176,7 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
                 </tr>)}</tbody>
               </table>
             </div> : !tickets.isError && <div className="rounded-xl border border-dashed border-border bg-muted/50 px-6 py-12 text-center"><div className="mx-auto grid h-11 w-11 place-items-center rounded-xl border border-border bg-card text-primary"><FileText className="h-5 w-5" /></div><h2 className="mt-3 font-semibold text-foreground">No service tickets in this view</h2><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{role === "staff" && status === "queue" ? "Approved and edited tickets ready for operations will appear here." : search ? "Try a different search or status." : role === "carrier" ? "Submit a physical service ticket when paperwork is ready." : "Tickets matching this filter will appear here."}</p></div>)}
-          {tickets.data && tickets.data.total > 0 && <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground"><span>{tickets.data.total} ticket{tickets.data.total === 1 ? "" : "s"} · page {page} of {pageCount}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(v => Math.max(1, v - 1))}><ChevronLeft className="mr-1 h-4 w-4" />Previous</Button><Button size="sm" variant="outline" disabled={page >= pageCount} onClick={() => setPage(v => Math.min(pageCount, v + 1))}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
+          {tickets.data && tickets.data.total > 0 && <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground"><span>{tickets.data.total} ticket{tickets.data.total === 1 ? "" : "s"} · page {page} of {pageCount}</span><div className={role === "broker" ? "bp-pager-actions" : "flex gap-2"}><PagerButton disabled={page <= 1} onClick={() => setPage(v => Math.max(1, v - 1))}><ChevronLeft className="mr-1 h-4 w-4" />Previous</PagerButton><PagerButton disabled={page >= pageCount} onClick={() => setPage(v => Math.min(pageCount, v + 1))}>Next<ChevronRight className="ml-1 h-4 w-4" /></PagerButton></div></div>}
         </>}
     </div>
     {selectedId !== null && <TicketDetail key={`${role}-${selectedId}`} role={role} ticket={detail.data} loading={detail.isLoading} error={detail.error} onClose={() => { act.reset(); setSelectedId(null); }} onRetry={() => void detail.refetch()} onAction={payload => act.mutate(payload)} actionPending={act.isPending} actionError={act.error} />}
@@ -362,4 +364,8 @@ function Assignments({ onChanged }: { onChanged: () => void }) {
     {assignments.isError && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{assignments.error instanceof Error ? assignments.error.message : "Assignments could not be loaded."}<button className="ml-2 underline" type="button" onClick={() => void assignments.refetch()}>Retry</button></div>}
     {assignments.isLoading ? <div className="p-4 text-xs" role="status">Loading assignments…</div> : assignments.data?.length ? <div className="overflow-x-auto rounded-lg border border-border"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-muted text-xs text-muted-foreground"><tr><th className="px-4 py-3">Carrier</th><th className="px-4 py-3">Broker</th><th className="px-4 py-3">Availability</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-border">{assignments.data.map(item => <tr key={`${item.carrier_id}-${item.broker_id}`} className="text-foreground"><td className="px-4 py-3 font-medium">{item.carrier_name}</td><td className="px-4 py-3">{item.broker_name}</td><td className="px-4 py-3"><span className={item.active ? "text-emerald-700" : "text-muted-foreground"}>{item.active ? "Active" : "Revoked"}</span></td><td className="px-4 py-3 text-right"><Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ carrierId: item.carrier_id, brokerId: item.broker_id, active: !item.active })}>{item.active ? "Revoke" : "Enable"}</Button></td></tr>)}</tbody></table></div> : !assignments.isError && <div className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">No assignments match this search.</div>}
   </div>;
+}
+
+function TicketPagerButton(props: React.ComponentProps<"button">) {
+  return <Button {...props} size="sm" variant="outline" />;
 }

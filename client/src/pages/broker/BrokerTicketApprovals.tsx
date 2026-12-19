@@ -1,3 +1,4 @@
+import { BrokerPagerButton } from "./BrokerPagerButton";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -318,23 +319,21 @@ export function BrokerTicketApprovals({ csrfToken }: { csrfToken: string }) {
             <span>
               Page {page} of {totalPages} ({data.total} tickets)
             </span>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
+            <div className="bp-pager-actions">
+              <BrokerPagerButton
+                aria-label="Previous ticket page"
                 disabled={page <= 1}
                 onClick={() => setPage(p => Math.max(1, p - 1))}
-                className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
+              </BrokerPagerButton>
+              <BrokerPagerButton
+                aria-label="Next ticket page"
                 disabled={page >= totalPages}
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                className="rounded border border-slate-700 px-2 py-1 disabled:opacity-40"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </BrokerPagerButton>
             </div>
           </div>
         )}

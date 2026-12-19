@@ -11,7 +11,7 @@ function notificationsFixture() {
   const previous = window.fetch;
   const role = location.pathname.startsWith("/broker") ? "broker" : location.pathname.startsWith("/portal") ? "carrier" : "staff";
   const id = role === "staff" ? "carrier-theme-fixture-admin" : role === "carrier" ? "41" : "51";
-  window.__notificationChecks = { calls: [], read: false, acknowledged: false };
+  window.__notificationChecks = { calls: [], pushEnabled: true, read: false, acknowledged: false };
   window.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === "string" ? input : input.url, location.origin);
     const path = url.pathname;
@@ -28,7 +28,10 @@ function notificationsFixture() {
         read: state.read, acknowledgedAt: state.acknowledged ? "2026-12-06T12:00:00Z" : null,
         destination: role === "staff" ? "/profile" : role === "carrier" ? "/portal/notifications" : "/broker/preferences",
       }] });
-      if (path.endsWith("/preferences")) return Response.json({ pushEnabled: true });
+      if (path.endsWith("/preferences")) {
+        if (method === "POST") state.pushEnabled = JSON.parse(init.body).pushEnabled;
+        return Response.json({ pushEnabled: state.pushEnabled });
+      }
       return Response.json({ success: true });
     }
     if (path === "/api/client/profile") return Response.json({ id: 41, carrierId: 37, companyName: "Fictional Carrier", contactName: "Fictional Representative", email: "fictional@example.invalid" });
@@ -54,11 +57,14 @@ for (const [role, path] of [["staff", "/profile"], ["carrier", "/portal/notifica
       };
       if (role !== "broker") await click("Account inbox");
       await browser.waitFor("document.body.textContent.includes('Fictional account update')");
+      await click("Mark all read");
       await click("Acknowledge");
       await browser.waitFor("document.body.textContent.includes('Acknowledged')");
-      await click("Mark all read");
-      await click("Enable device notifications");
-      await browser.waitFor("document.body.textContent.includes('not configured for this environment')");
+      await browser.waitFor("document.body.textContent.includes('configuration unavailable')");
+      assert(await browser.evaluate("!document.body.textContent.includes('Enable device notifications')"));
+      await click("Pause account push");
+      await click("Resume account push");
+      await browser.waitFor("window.__notificationChecks.pushEnabled && document.body.textContent.includes('Pause account push')");
       const geometry = await browser.evaluate(`(()=>{const e=document.querySelector('[aria-label="Notification preferences"]'); e.scrollIntoView({block:'center',behavior:'instant'});return{width:innerWidth,scrollWidth:document.documentElement.scrollWidth,calls:window.__notificationChecks.calls,
         firebaseResources:performance.getEntriesByType('resource').filter(r=>/ff-push-sw|firebase.*(?:messaging|app)/.test(r.name)).length}})()`);
       assert(geometry.scrollWidth <= width + 1, "No horizontal overflow");
