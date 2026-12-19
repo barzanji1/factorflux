@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase-admin/app';
-import { notificationRuntime } from './pushConfig';
+import { notificationRuntime, pushReadiness } from './pushConfig';
 import { deliverUnifiedPush } from './unifiedNotifications';
 import { deliverClientPush } from './clientPush';
 
@@ -17,6 +17,14 @@ test('Production push requires matching Admin and Web projects; enrollment is in
     assert.equal(notificationRuntime().live, false);
     assert.equal(await deliverUnifiedPush(), false);
     assert.equal(await deliverClientPush(), false);
+    assert.equal(pushReadiness().liveExplicitlyOff, true);
+    assert.equal(pushReadiness().projectMatches, false);
+    delete process.env.UNIFIED_PUSH_LIVE_ENABLED;
+    assert.equal(pushReadiness().registrationEnabled, false);
+    assert.equal(pushReadiness().deliveryEnabled, false);
+    assert.equal(await deliverUnifiedPush(), false);
+    assert.equal(await deliverClientPush(), false);
+    process.env.UNIFIED_PUSH_LIVE_ENABLED = 'false';
     process.env.UNIFIED_NOTIFICATIONS_ENABLED = 'false';
     assert.equal(notificationRuntime().enabled, false);
     assert.equal(notificationRuntime().live, false);

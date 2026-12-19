@@ -23,8 +23,22 @@ export function notificationRuntime() {
   const adminMatches = !!project && getApps().some(app => app.name === "[DEFAULT]" && app.options.projectId === project);
   const valid = ["development", "production"].includes(environment || "") && !!project &&
     (environment !== "production" || (process.env.NODE_ENV === "production" && adminMatches));
-  const enabled = valid && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true";
+  // Registration-only release. Do not let a stale environment setting unlock
+  // either sender. A separately reviewed release must authorize delivery.
+  const enabled = valid && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true" &&
+    process.env.UNIFIED_PUSH_LIVE_ENABLED === "false";
   return { environment: valid ? environment! : "unconfigured", project: valid ? project! : null,
-    enabled,
-    live: enabled && environment === "production" && process.env.UNIFIED_PUSH_LIVE_ENABLED === "true" };
+    enabled, live: false };
+}
+
+export function pushReadiness() {
+  const runtime = notificationRuntime();
+  return {
+    mode: "registration-only",
+    projectMatches: runtime.environment === "production" && runtime.project === "factorflux-d7795",
+    webConfigValid: !!webPushConfig(runtime.project),
+    registrationEnabled: runtime.enabled,
+    liveExplicitlyOff: process.env.UNIFIED_PUSH_LIVE_ENABLED === "false",
+    deliveryEnabled: runtime.live,
+  };
 }

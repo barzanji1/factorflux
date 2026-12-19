@@ -5,6 +5,7 @@ import { DOCUMENTS_BUCKET, operationsS3 } from "./operationsS3";
 import { getRuntimeMetrics, isShuttingDown } from "./runtimeObservability";
 import { isApplicationInitialized } from "../startup";
 import { resolveRuntimeRoleConfig } from "./runtimeRole";
+import { pushReadiness } from "./pushConfig";
 
 type Checks = { db: () => Promise<unknown>; s3: () => Promise<unknown> };
 
@@ -173,6 +174,7 @@ export function createReadinessHandler(
       uptimeSeconds: metrics.uptimeSeconds,
       pool: pools.http,
       workerPool: pools.worker,
+      push: pushReadiness(),
       runtime: {
         role: runtime.role,
         hostPlatform: runtime.hostPlatform,

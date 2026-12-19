@@ -122,7 +122,8 @@ export function createClientPushWorkerTick(overrides: Partial<ClientPushWorkerDe
   const deps: ClientPushWorkerDeps = {
     now: () => Date.now(),
     isProduction: () => process.env.NODE_ENV === "production",
-    isUnifiedEnabled: () => notificationRuntime().enabled,
+    // Device enrollment must not project historical inboxes into the send queue.
+    isUnifiedEnabled: () => notificationRuntime().live,
     runUnified: async () => {
       await projectBusinessNotifications();
       await projectExistingInboxes();
