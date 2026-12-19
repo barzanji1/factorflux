@@ -101,7 +101,7 @@ export async function clearSession() {
   localStorage.removeItem("ff-access-role");
   if (typeof window !== "undefined") window.dispatchEvent(new Event("client:session-cleared"));
 }
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}, binary = false): Promise<T> {
   const session = await readStored();
   const headers = new Headers(init.headers || {});
   if (!(init.body instanceof FormData) && init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type","application/json");
@@ -110,6 +110,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const endpoint = path.startsWith("/api/") ? path : `/api/client${path.startsWith("/") ? path : `/${path}`}`;
   try { response = await fetch(apiUrl(endpoint), { ...init, headers, credentials:"include" }); }
   catch { throw new ApiError("Unable to connect. Check your connection and try again."); }
+  if (binary && response.ok) {
+    const file = await response.blob();
+    if (!session || memorySession !== session) throw new ApiError("The carrier session changed. Please retry.", 401);
+    if (!/^(application\/pdf|text\/csv)\b/.test(file.type)) throw new ApiError("Report download unavailable.");
+    return file as T;
+  }
   const text = await response.text();
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }

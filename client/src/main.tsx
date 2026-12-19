@@ -95,7 +95,7 @@ async function loadEntry() {
   const legacy = new URLSearchParams(location.search).get("legacy") === "1" || path === "/portal/chat";
   const clientMode = localStorage.getItem("ff-client-portal") === "1";
   const portal = path === "/portal" || path === "/register" || path === "/portal/sign-in" ||
-    path === "/portal/tracker" || path === "/portal/notifications" || /^\/portal\/submissions\/\d+$/.test(path) ||
+    path === "/portal/reports" || path === "/portal/tracker" || path === "/portal/notifications" || /^\/portal\/submissions\/\d+$/.test(path) ||
     ((Capacitor.isNativePlatform() || clientMode) && path.startsWith("/portal/"));
   if (portal && !legacy) {
     document.documentElement.removeAttribute("data-login-entry");

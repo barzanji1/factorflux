@@ -1,7 +1,7 @@
 import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  Bell, Check, ChevronDown, FileCheck2, FilePlus2, Gauge, Home, LogOut, RefreshCw, Truck, UserRound
+  Files, Bell, Check, ChevronDown, FileCheck2, FilePlus2, Gauge, Home, LogOut, RefreshCw, Truck, UserRound
 } from "lucide-react";
 import { TpfLogo } from "@/components/brand/tpf-logo";
 import { StaffName } from "@/components/staff/AgentPresence";
@@ -48,6 +48,7 @@ const nav = [
   { href: "/portal", label: "Home", icon: Home },
   { href: "/portal/submit", label: "Submit", icon: FilePlus2 },
   { href: "/portal/tracker", label: "Tracker", icon: Gauge },
+  { href: "/portal/reports", label: "Reports", icon: Files },
   { href: "/portal/notifications", label: "Notifications", icon: Bell },
   { href: "/portal/profile", label: "Profile", icon: UserRound }
 ];

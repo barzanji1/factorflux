@@ -107,6 +107,52 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     const foreignOrigin = await client("/api/client/profile");
     assert.equal(foreignOrigin.headers.get("access-control-allow-credentials"), null);
 
+    await query('SAVEPOINT carrier_reports');
+    const report = '/api/client/reports?kind=';
+    assert.equal((await client(report+'aging', '')).status,401);
+    assert.equal((await staff(report+'payments')).status,401);
+    assert.equal((await client(report+'aging&carrierId='+carrierB)).status,400);
+    assert.equal((await client(report+'aging&expected=other')).status,409);
+    assert.equal((await client(report+'aging&sort=constructor')).status,400);
+    assert.equal((await client(report+'aging&from=2026-12-03&to=2026-12-01')).status,400);
+    const dayOffsets = [-1,0,1,30,31,60,61,90,91,null,5,5,5,5,5,5,5];
+    const fixtureIds: number[]=[];
+    for (const [n,offset] of dayOffsets.entries()) {
+      const row=await query(`INSERT INTO invoices(invoice_number,carrier_invoice_number,client_id,load_id,amount,status,invoice_date,due_date,broker_confirmation_status)
+        VALUES($1,$2,$3,NULL,100,$4,'2026-12-01',(now() AT TIME ZONE 'America/Denver')::date-$5::int,$6) RETURNING id`,
+        [`RPT-${suffix}-${n}`,n===0?'=unsafe,cell':null,carrierA,n===1?'approved':'submitted',offset,n===2?'disputed':'pending']);
+      fixtureIds.push(row.rows[0].id);
+    }
+    const aging=await (await client(report+'aging')).json();
+    assert.equal(aging.total,17); assert.equal(aging.rows.length,15);
+    assert.deepEqual(Object.fromEntries(aging.groups.map((g:any)=>[g.band,g.count])),{'Current':2,'1–30':9,'31–60':2,'61–90':2,'90+':1,'Missing due date':1});
+    assert.equal(Number(aging.totals[0].overdue),1400);
+    assert.equal((await (await client(report+'aging&page=2')).json()).rows.length,2);
+    assert.equal((await (await client(report+'aging&band=90%2B')).json()).total,1);
+    assert.equal((await (await client(report+'aging&from=2026-12-02')).json()).total,0);
+    assert.equal((await (await client(report+'aging',tokenB)).json()).total,0);
+    const csv=await (await client(report+'outstanding&format=csv&page=2')).text();
+    assert.equal(csv.trim().split('\r\n').length,18); assert.ok(csv.includes("'=unsafe,cell"));
+    assert.ok(!(await (await client(report+'outstanding&format=csv',tokenB)).text()).includes(suffix));
+    const exportPdf=await client(report+'aging&format=pdf');assert.equal(exportPdf.headers.get('content-type'),'application/pdf');
+    assert.equal(Buffer.from(await exportPdf.arrayBuffer()).subarray(0,4).toString(),'%PDF');
+    const cash=(await query(`INSERT INTO cash_applications(payment_reference,payor_name,payment_date,total_received,status)
+      VALUES($1,'Fictional','2026-12-01',35,'fully_applied') RETURNING id`,[suffix])).rows[0].id;
+    await query(`INSERT INTO payment_application_lines(cash_application_id,invoice_id,invoice_number,invoice_amount,applied_amount,variance_type,variance)
+      VALUES($1,$2,'Example',100,15,'short_pay',-85),($1,$2,'Example',100,20,'write_off',-5)`,[cash,fixtureIds[2]]);
+    const open=await (await client(report+'outstanding&sort=balance&direction=asc')).json();
+    assert.equal(Number(open.rows[0].balance),60);assert.equal(open.rows[0].status,'Disputed');
+    assert.equal(Number(open.totals[0].balance),1660);
+    const payments=await (await client(report+'payments')).json();
+    assert.equal(payments.total,2);assert.equal(Number(payments.totals[0].collected),35);
+    assert.equal((await (await client(report+'payments',tokenB)).json()).total,0);
+    assert.equal((await (await client(report+'outstanding&q='+encodeURIComponent(`RPT-${suffix}-16`))).json()).total,1);
+    assert.equal((await (await client(report+'outstanding&q=missing-identifier')).json()).total,0);
+    await query(`UPDATE invoices SET status='paid' WHERE id=$1`,[fixtureIds[2]]);
+    assert.equal((await (await client(report+'outstanding')).json()).total,16);
+    assert.equal((await (await client(report+'payments')).json()).total,2);
+    await query('ROLLBACK TO SAVEPOINT carrier_reports');
+
     const submissionBody: any = { loadNumber: `LOAD-${suffix}`, invoiceNumber: `CINV-${suffix}`, loadType: "FTL", brokerId: broker,
       branchId: branch, code: "STANDARD", lumper: "no", driverName: "Fictional Driver", bankAccountId: bank, amount: "1000.00", paymentType: "ACH", invoiceDate: "2026-11-19" };
     // Use the app's supported load type, not a test-only invented enum member.
@@ -183,7 +229,12 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
       VALUES($1,$2,1000,95,2,950,19.88,50,930.12) RETURNING id`, [invoice, carrierA])).rows[0].id;
     assert.equal((await clientFundingProgress(submissionId, true)).fundingVerified, false);
     await query("UPDATE invoices SET funded_at=now() WHERE id=$1", [invoice]);
+    assert.equal((await (await client(report+'funded')).json()).total,0);
     await query("UPDATE payouts SET payment_status='advance_paid',advance_paid_at=now(),advance_paid_by=$2 WHERE id=$1", [payout, admin]);
+    const fundedReport=await (await client(report+'funded')).json();
+    assert.equal(fundedReport.total,1); assert.equal(fundedReport.rows[0].net,'930.12');
+    assert.equal((await (await client(report+'funded',tokenB)).json()).total,0);
+    assert.equal((await (await client(report+'payments')).json()).rows[0].value,'930.12');
     const payoutBefore = (await query("SELECT * FROM payouts WHERE id=$1", [payout])).rows[0];
     const progress = await changeClientFundingStep(submissionId, employee, { fundingStatus: "funded", expectedStatus: "under_review" });
     assert.equal(progress.fundedAmount, "930.12"); assert.ok(progress.step3FundedAt); assert.equal(progress.stepChangedBy, employee);

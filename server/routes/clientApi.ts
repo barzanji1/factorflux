@@ -1,3 +1,5 @@
+import { carrierReport, reportFilters } from "../services/carrierReports";
+import { reportCsv, reportPdf } from "../services/carrierReportExport";
 import { Router, type Express, type RequestHandler, type NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
@@ -142,6 +144,17 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   router.get("/notifications", wrap(async (req, res) => res.json(await clientNotificationPage(req.clientUser, req.query.page))));
   router.patch("/notifications/:id/read", wrap(async (req, res) =>
     res.json(await readClientNotification(req.clientUser, clientId(req.params.id)))));
+  router.get("/reports", wrap(async (req, res) => {
+    const user = req.clientUser;
+    const { expected, ...params } = req.query;
+    if (expected && expected !== `${user.id}:${user.carrierId}`) throw new ClientApiError(409, "Account changed. Refresh before opening reports.");
+    const filters = reportFilters(params);
+    const result = await carrierReport(user, filters);
+    if (!filters.format) return res.json(result);
+    res.attachment(`TPF-${filters.kind}-${result.today}.${filters.format}`);
+    if (filters.format === "csv") return res.type("text/csv").send(reportCsv(filters, result));
+    res.type("application/pdf").send(await reportPdf(filters, result));
+  }));
   router.get("/dashboard", wrap(async (req, res) => res.json(await clientDashboard(req.clientUser))));
   router.get("/submissions", wrap(async (req, res) => res.json(await clientSubmissionPage(req.clientUser, req.query.page))));
   router.post("/submissions", uploadLimit, receiveDocuments, wrap(async (req, res) => {
