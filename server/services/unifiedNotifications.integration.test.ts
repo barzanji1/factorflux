@@ -176,7 +176,7 @@ test("Unified notifications: all principals, persistent history, leases, retries
       await revokeSessionDevices(p.binding);
       assert.equal((await unifiedDeviceStatus(p, installations[p.role])).registered, false);
     }
-    Object.assign(process.env, { PUSH_WEB_API_KEY: 'fixture', PUSH_WEB_APP_ID: '1:123:web:example', PUSH_WEB_SENDER_ID: '123', PUSH_WEB_VAPID_KEY: 'invalid' });
+    Object.assign(process.env, { PUSH_WEB_API_KEY: 'AIza' + 'x'.repeat(35), PUSH_WEB_APP_ID: '1:123:web:abcdef', PUSH_WEB_SENDER_ID: '123', PUSH_WEB_VAPID_KEY: 'invalid' });
     assert.equal(webPushConfig('example'), null);
     process.env.PUSH_WEB_VAPID_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64)]).toString('base64url');
     assert.equal(webPushConfig('example'), null, 'Reject invalid public keys before prompting');
