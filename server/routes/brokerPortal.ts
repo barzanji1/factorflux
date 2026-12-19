@@ -1,3 +1,4 @@
+import { portalTimer } from "../services/portalTimings";
 import { brokerFilters, brokerReport } from "../services/brokerReports";
 import { brokerExport } from "../services/brokerReportExport";
 import type { Express, Request, Response, RequestHandler } from "express";
@@ -78,9 +79,10 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
   const auth: RequestHandler = async (req, res, next) => {
     try {
       assertExternalRealm(req, "broker");
-      const actor = await brokerIdentity(readToken(req));
-      if (req.session) {
-        const shared = await currentExternal(req, "broker");
+      const [actor, shared] = await Promise.all([
+        brokerIdentity(readToken(req)), req.session ? currentExternal(req, "broker") : null,
+      ]);
+      if (shared) {
         const binding = (req.session as any).externalUser.brokerBinding;
         if ((binding && binding !== sessionBinding(readToken(req))) || shared.id !== actor.id || shared.companyId !== actor.brokerId) {
           throw new BrokerPortalError(401, "Broker credentials do not match the current company session.");
@@ -150,14 +152,23 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
       res.redirect(303, "/broker/dashboard");
     } catch { res.redirect(303, "/broker/login?error=invalid-link"); }
   });
+  app.get("/api/broker/bootstrap", auth, wrap(async (req, res) => {
+    const timed = portalTimer(res);
+    const invoices = await listBrokerInvoices(req.broker, {status:"all",page:1});
+    timed("dashboard");
+    res.json({ session:sessionResult(req.broker, readToken(req)), invoices, registrationKey:`broker:${sessionBinding(readToken(req))}` });
+  }));
   app.get("/api/broker/me", auth, wrap(async (req, res) => res.json(sessionResult(req.broker, readToken(req)))));
   const smsPreferences = customerSmsPreferenceHandlers(req => ({ id: req.broker.id, role: "broker", companyId: req.broker.brokerId }));
   app.get("/api/broker/sms-preferences", auth, smsPreferences.get);
   app.post("/api/broker/sms-preferences", auth, smsPreferences.post);
   app.post("/api/broker/logout", auth, wrap(async (req, res) => {
+    const timed = portalTimer(res);
     await revokeSessionDevices(`broker:${sessionBinding(readToken(req))}`);
+    timed("devices");
     await revokeBrokerSession(readToken(req));
     await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
+    timed("destroy");
     res.clearCookie("connect.sid", {path:"/"});
     res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });
   }));

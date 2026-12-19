@@ -1,3 +1,4 @@
+import { markPortal, portalTransition } from "@/lib/portal-performance";
 import React, { createContext, ReactNode, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { prepareNativeSwitch, resetBrowserIdentity } from "@/lib/identity-boundary";
 import { flushSync } from "react-dom";
@@ -194,6 +195,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loginPending.current = true;
     const generation = sessionGeneration.current;
     try {
+      markPortal("credentials");
       await prepareNativeSwitch();
       const response = await fetch("/api/auth/login", {
         method: "POST",
@@ -206,6 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const result = await response.json();
         await resetBrowserIdentity();
         if (result.identity?.role === "carrier" || result.identity?.role === "broker") {
+          markPortal("authenticated");
           clearAccentUser();
           const allowed = result.identity.role === "carrier" ? ["/portal", "/portal/dashboard?legacy=1"] : ["/broker/activity"];
           if (!allowed.includes(result.landingPage)) throw new Error("Invalid customer destination.");
@@ -216,6 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           localStorage.setItem("ff-access-role", result.identity.role);
           if (result.identity.role === "carrier") localStorage.setItem("ff-client-portal", "1");
           else localStorage.removeItem("ff-client-portal");
+          portalTransition();
           window.location.replace(result.landingPage);
           return "external";
         }

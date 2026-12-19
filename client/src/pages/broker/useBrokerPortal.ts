@@ -1,3 +1,4 @@
+import { isLeavingPortal } from "../../lib/customer-sign-out";
 import { useQuery } from "@tanstack/react-query";
 import type {
   BrokerPortalDocument,
@@ -30,6 +31,7 @@ export class BrokerPortalError extends Error {
 }
 
 export async function brokerRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if(isLeavingPortal() && path!=="/api/broker/logout") throw new BrokerPortalError("Workspace locked.",401);
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -67,7 +69,8 @@ export function useBrokerSession(enabled = true) {
     queryFn: () => brokerRequest<BrokerPortalSession>("/api/broker/me"),
     enabled,
     retry: false,
-    staleTime: 0,
+    staleTime: 10_000,
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -76,7 +79,7 @@ const visiblePoll = () => typeof document === "undefined" || document.visibility
 export function invoicesQuery(status: string, page: number) {
   return {
     queryKey: brokerKeys.invoices(status, page),
-    queryFn: () => brokerRequest<BrokerPortalInvoicePage>(`/api/broker/invoices?status=${encodeURIComponent(status)}&page=${page}`),
+    queryFn: ({signal}:{signal:AbortSignal}) => brokerRequest<BrokerPortalInvoicePage>(`/api/broker/invoices?status=${encodeURIComponent(status)}&page=${page}`,{signal}),
     staleTime: 5_000,
   };
 }

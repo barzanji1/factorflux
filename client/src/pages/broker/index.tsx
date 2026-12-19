@@ -1,6 +1,9 @@
+import { PortalExitBoundary } from "@/components/PortalExitBoundary";
+import { takeEntry } from "@/lib/portal-bootstrap";
+import { markPortal, portalReady } from "@/lib/portal-performance";
 import { BrokerReports } from "./BrokerReports";
 import { BrokerPagerButton } from "./BrokerPagerButton";
-import { clearRevokedPortal, finishPortalSignOut, isLeavingPortal } from "@/lib/customer-sign-out";
+import { beginPortalExit, isLeavingPortal } from "@/lib/customer-sign-out";
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, FileText, LockKeyhole, LogOut, MessageSquareText, Paperclip, RefreshCw, Reply, Send, Settings, ShieldCheck, Upload, ClipboardList } from "lucide-react";
@@ -323,6 +326,7 @@ function Dashboard({ navigate }: { navigate: Navigate }) {
   const [status, setStatus] = useState<StatusTab>("all");
   const [page, setPage] = useState(1);
   const invoices = useBrokerInvoices(status, page, true);
+  useEffect(()=>{if(invoices.isSuccess) portalReady();},[invoices.isSuccess]);
   const pageCount = invoices.data ? Math.max(1, Math.ceil(invoices.data.total / invoices.data.pageSize)) : 1;
   const goInvoice = (id: number) => navigate(`/broker/invoices/${id}`);
   return <main className="bp-page">
@@ -544,53 +548,27 @@ function AuthenticatedPortal({ path, navigate, account, session, onLogout }: { o
 function PortalApp() {
   const [path, navigate] = usePortalLocation();
   const queryClient = useQueryClient();
-  // This boundary outlives the private workspace, its query cache and route changes.
-  const [exit, setExit] = useState<"idle" | "pending" | "failed">("idle");
-  const signingOut = useRef(false);
-  const running = useRef(false);
-  const revoked = useRef(false);
-  const csrf = useRef("");
-
-  async function signOut(token: string) {
-    if (running.current) return;
-    running.current = true;
-    signingOut.current = true;
-    csrf.current = token;
-    setExit("pending");
-    try {
-      await queryClient.cancelQueries();
-      if (!revoked.current) {
-        await disableUnifiedPush();
-        await brokerRequest<void>("/api/broker/logout", brokerJson("POST", {}, token));
-        revoked.current = true;
-        csrf.current = "";
-      }
-      await clearRevokedPortal(async () => {
-        queryClient.clear();
-        await resetBrowserIdentity();
-      });
-      finishPortalSignOut();
-    } catch {
-      running.current = false;
-      setExit("failed");
-    }
+  function signOut(token: string) {
+    void beginPortalExit({
+      devices: disableUnifiedPush,
+      revoke: async signal=>{
+        const result=await brokerRequest<{message:string}>("/api/broker/logout", {...brokerJson("POST", {}, token),signal});
+        if(result?.message!=="Signed out.") throw new Error("Unconfirmed sign-out");
+      },
+      clear: async ()=>{queryClient.clear();await resetBrowserIdentity();},
+    });
   }
   const isMagicCallback = path === "/broker/magic";
   const isPublic = path === "/broker/login" || path === "/broker/register" || path === "/broker/verify" || isMagicCallback;
-  const sessionQuery = useBrokerSession(!isPublic && exit === "idle");
-  // Recheck auth on internal navigation without tearing down verified content.
-  const previousPath = useRef(path);
-  const { refetch: verifySession } = sessionQuery;
-  useEffect(() => {
-    if (!signingOut.current && previousPath.current !== path && !isPublic) void verifySession({ cancelRefetch: false });
-    previousPath.current = path;
-  }, [path, isPublic, verifySession]);
+  const sessionQuery = useBrokerSession(!isPublic);
+  // Protected API requests still validate the session. Focus rechecks and
+  // cross-tab identity events remain active without a /me on every route.
   const account = sessionQuery.data?.user;
   const session = sessionQuery.data;
 
   useEffect(() => {
     const onExpired = () => {
-      if (signingOut.current || isLeavingPortal()) return;
+      if (isLeavingPortal()) return;
       void queryClient.cancelQueries();
       queryClient.clear();
       localStorage.removeItem("ff-access-role");
@@ -602,10 +580,6 @@ function PortalApp() {
     };
   }, [queryClient, isPublic]);
 
-  if (exit !== "idle") return <main className="broker-portal bp-exit">
-    {exit === "pending" ? <p role="status">Signing out…</p> :
-      <ErrorBanner message="Sign-out could not be completed safely. Please retry." onRetry={() => void signOut(csrf.current)} />}
-  </main>;
   if (isLeavingPortal()) return null;
   if (isMagicCallback) return <MagicLinkCallback navigate={navigate} />;
   if (path === "/broker/login") { window.location.replace("/login?portal=1"); return null; }
@@ -639,7 +613,16 @@ function MagicLinkCallback({ navigate }: { navigate: Navigate }) {
 
 // Do not retain private data across a change of representative or company.
 function BrokerWorkspace(props: ComponentProps<typeof AuthenticatedPortal>) {
-  const [cache] = useState(createPortalCache);
+  const [cache] = useState(()=>{
+    const cache=createPortalCache();
+    const invoices=initialInvoices;
+    initialInvoices=undefined;
+    if(invoices && invoices.owner===props.account.id && invoices.session===props.session){
+      cache.setQueryData(brokerKeys.invoices("all",1),invoices.page);
+      markPortal("cache-ready");
+    }
+    return cache;
+  });
   useEffect(() => () => cache.clear(), [cache]);
   return <QueryClientProvider client={cache}><AuthenticatedPortal {...props} /></QueryClientProvider>;
 }
@@ -653,9 +636,18 @@ function createPortalCache() {
   });
 }
 
+let initialInvoices: {owner:number;session:BrokerPortalSession;page:import("@shared/broker-portal").BrokerPortalInvoicePage}|undefined;
 export function BrokerPortalRouter() {
-  const [queryClient] = useState(createPortalCache);
-  return <QueryClientProvider client={queryClient}><PortalApp /></QueryClientProvider>;
+  const [queryClient] = useState(()=>{
+    const cache=createPortalCache();
+    const snapshot=takeEntry("broker");
+    if(snapshot){
+      cache.setQueryData(brokerKeys.session,snapshot.session);
+      initialInvoices={owner:snapshot.session.user.id,session:snapshot.session,page:snapshot.invoices};
+    }
+    return cache;
+  });
+  return <QueryClientProvider client={queryClient}><PortalExitBoundary role="broker"><PortalApp /></PortalExitBoundary></QueryClientProvider>;
 }
 
 export default BrokerPortalRouter;

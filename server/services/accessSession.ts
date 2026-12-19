@@ -64,17 +64,16 @@ export async function currentExternal(req: Request, role?: AccessRole) {
   assertExternalRealm(req, identity.role);
   const row = (await pool.query(`SELECT u.* FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} u
     JOIN ${carrier ? "clients" : "brokers"} c ON c.id=u.${carrier ? "carrier_id" : "broker_id"}
-    WHERE u.id=$1 AND c.status <> 'inactive'`, [identity.id])).rows[0];
+    WHERE u.id=$1 AND c.status <> 'inactive'
+    ${!carrier && identity.brokerBinding ? `AND EXISTS (SELECT 1 FROM broker_portal_sessions s
+      WHERE s.token_hash=$2 AND s.portal_user_id=u.id AND s.expires_at>now())` : ''}`,
+    !carrier && identity.brokerBinding ? [identity.id, identity.brokerBinding] : [identity.id])).rows[0];
   if (!row || Number(row.auth_version ?? 0) !== identity.version ||
       (carrier ? row.status !== "active" || !row.carrier_id : row.disabled || !row.verified_at)) {
     throw new AccessError(401, "Customer access expired or revoked.");
   }
   const companyId = companyBinding(identity.role, row);
   if (companyId !== identity.companyId) throw new AccessError(401, "Customer association changed. Sign in again.");
-  if (!carrier && identity.brokerBinding) {
-    const valid = await pool.query("SELECT 1 FROM broker_portal_sessions WHERE token_hash=$1 AND portal_user_id=$2 AND expires_at>now()", [identity.brokerBinding, identity.id]);
-    if (!valid.rowCount) throw new AccessError(401, "Broker session expired.");
-  }
   // Invited accounts have an explicit immutable staff-approved binding.
   // Legacy carrier cookie sessions retain their historical status-based access;
   // modern JWT and broker sessions additionally retain their existing binding checks.

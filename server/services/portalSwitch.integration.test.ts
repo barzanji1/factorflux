@@ -85,14 +85,26 @@ test('invitation activation separates consecutive browser identities', {timeout:
     const own=await (await visit(role==='carrier'?'/api/client/profile?carrierId=0':'/api/broker/me?brokerId=0')).json();
     assert.equal((own.user??own).id,identity.id);assert.equal((own.user??own).companyName,`${admin}-${n}`);
     assert.equal((await visit(role==='carrier'?'/api/broker/invoices':'/api/client/dashboard')).status,401);
+    const home=role==='carrier'?'/api/client/bootstrap':'/api/broker/bootstrap';
+    const snapshot=await visit(home);
+    assert.equal(snapshot.status,200);
+    assert.match(snapshot.headers.get('cache-control')??'',/no-store/);
+    const entry=await snapshot.json();
+    assert.equal((entry.profile??entry.session.user).id,identity.id);
+    assert.equal((entry.submissions??entry.invoices).pageSize,15);
+    assert.equal((await visit(role==='carrier'?'/api/broker/bootstrap':'/api/client/bootstrap')).status,401);
     const beforeLogin=jar.get('connect.sid');
     if(n===3 || n===5){
       const relogin=await visit('/api/auth/login',{username:email,password});
       assert.equal(relogin.status,200);
       assert.ok(jar.get('connect.sid')!==beforeLogin, 'Successful login rotates the session');
       const current=role==='broker'?await (await visit('/api/broker/me')).json():own;
+      const beforeExit=new Map(jar);
       assert.equal((await visit(role==='carrier'?'/api/client/logout':'/api/broker/logout',{},current.csrfToken?{'X-Broker-CSRF':current.csrfToken}:{})).status,200);
       assert.equal((await visit('/api/auth/session')).status,401);
+      for(const [key,value] of beforeExit)jar.set(key,value);
+      assert.equal((await visit(home)).status,401);
+      jar.clear();
       assert.equal((await visit(role==='carrier'?'/api/client/profile':'/api/broker/me')).status,401);
     }
   }

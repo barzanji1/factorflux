@@ -85,11 +85,16 @@ export async function unregisterUnifiedDevice(p: NotificationPrincipal, input: u
 export async function revokeSessionDevices(binding: string) {
   // Old installations without the additive migration still log out normally.
   // No live registration is possible until that migration is installed.
-  const exists = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name='client_push_tokens' AND column_name='session_binding'");
-  if (exists.rowCount) await clientTransaction(async tx => {
-    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`session:${binding}`]);
-    await tx.query("INSERT INTO notification_revoked_bindings(binding) VALUES($1) ON CONFLICT DO NOTHING", [binding]);
-    await tx.query("UPDATE client_push_tokens SET active=false,updated_at=now() WHERE session_binding=$1 AND active", [binding]);
+  await clientTransaction(async tx => {
+    const schema = await tx.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0)),
+      EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('client_push_tokens')
+        AND attname='session_binding' AND NOT attisdropped) AS installed`, [`session:${binding}`]);
+    if (!schema.rows[0].installed) return;
+    // Keep the lock in a separate statement: a concurrent registration may
+    // have committed while we waited and must be visible to this snapshot.
+    await tx.query(`WITH fence AS (
+      INSERT INTO notification_revoked_bindings(binding) VALUES($1) ON CONFLICT DO NOTHING
+    ) UPDATE client_push_tokens SET active=false,updated_at=now() WHERE session_binding=$1 AND active`, [binding]);
   });
 }
 export async function unifiedInbox(p: NotificationPrincipal, pageValue: unknown = 1) {

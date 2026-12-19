@@ -1,8 +1,9 @@
+import { verifiedDeviceBinding } from "./portal-bootstrap";
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { nativeMessaging } from "./client-native";
 
-export type PushConfig = { principal: string; registrationKey: string; configured: boolean; deliveryEnabled: boolean; web: null | {
+export type PushConfig = { principal: string; registrationKey: string; configured: boolean; deliveryEnabled: boolean; csrfToken?: string; web: null | {
   apiKey: string; projectId: string; appId: string; messagingSenderId: string; vapidKey: string;
 } };
 const TOKEN = "ff-unified-push";
@@ -12,7 +13,7 @@ let active: { token: string; principal: string; registrationKey: string } | null
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const { apiUrl } = await import("./native-platform");
   const broker = window.location.pathname.startsWith("/broker");
-  const csrf = broker && init.method && init.method !== "GET"
+  const csrf = broker && !new Headers(init.headers).has("X-Broker-CSRF") && init.method && init.method !== "GET"
     ? (await request<{ csrfToken: string }>("/config")).csrfToken : undefined;
   const response = await fetch(apiUrl(`${broker ? "/api/broker/notification-center" : "/api/notification-center"}${path}`), {
     ...init, credentials: "include", cache: "no-store",
@@ -124,16 +125,20 @@ export async function enableUnifiedPush(navigate: (path: string) => void, accoun
   return config.deliveryEnabled ? "Notifications enabled on this device." : "Device registered. Live delivery remains disabled.";
 }
 export function stopUnifiedPushListeners() { generation++; cleanup?.(); cleanup = undefined; }
-export async function disableUnifiedPush() {
+export async function disableUnifiedPush(signal?:AbortSignal) {
   generation++;
   const stored = active ?? JSON.parse((await Preferences.get({ key: TOKEN })).value || "null");
   if (stored?.token) {
-    const account = await request<PushConfig>("/config");
+    // Only reuse a verified current-document binding during sign-out. The
+    // authenticated DELETE still verifies both the principal and the session.
+    const current = signal && !Capacitor.isNativePlatform() ? verifiedDeviceBinding() : undefined;
+    const account = current && current.registrationKey===stored.registrationKey && current.principal===stored.principal
+      ? current : await request<PushConfig>("/config",{signal});
     if (account.principal !== stored.principal || account.registrationKey !== stored.registrationKey) {
       await Preferences.remove({ key: TOKEN }); active = null; cleanup?.(); cleanup = undefined;
       return;
     }
-    await request("/device", { method: "DELETE", body: JSON.stringify({ token: stored.token, principal: stored.principal, registrationKey: stored.registrationKey }) });
+    await request("/device", { method: "DELETE", signal, headers: account.csrfToken ? {"X-Broker-CSRF":account.csrfToken} : undefined, body: JSON.stringify({ token: stored.token, principal: stored.principal, registrationKey: stored.registrationKey }) });
     if (Capacitor.isNativePlatform()) await nativeMessaging.deleteToken();
     else {
       const sw = await navigator.serviceWorker?.getRegistration("/");

@@ -1,4 +1,4 @@
-import { clearRevokedPortal, finishPortalSignOut } from "../lib/customer-sign-out";
+import { beginPortalExit, isLeavingPortal } from "../lib/customer-sign-out";
 import { resetBrowserIdentity } from "../lib/identity-boundary";
 import { apiUrl } from "@/lib/native-platform";
 
@@ -102,6 +102,8 @@ export async function clearSession() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("client:session-cleared"));
 }
 export async function request<T>(path: string, init: RequestInit = {}, binary = false): Promise<T> {
+  const cleanup = path==="/api/client/logout" || (path==="/push-token" && init.method==="DELETE");
+  if (isLeavingPortal() && !cleanup) throw new ApiError("Workspace locked.",401);
   const session = await readStored();
   const headers = new Headers(init.headers || {});
   if (!(init.body instanceof FormData) && init.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type","application/json");
@@ -121,7 +123,7 @@ export async function request<T>(path: string, init: RequestInit = {}, binary = 
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (session && memorySession !== session) throw new ApiError("The carrier session changed. Please retry.", 401);
   if (!response.ok) {
-    if (response.status === 401) await clearSession();
+    if (response.status === 401 && !isLeavingPortal()) await clearSession();
     throw new ApiError(body?.message || `Request failed (${response.status}).`,response.status,body?.details);
   }
   return body as T;
@@ -134,17 +136,20 @@ export async function login(email: string,password: string) {
   return response;
 }
 export async function logout() {
-  const { completeClientSignOut, unregisterNativePush } = await import("@/lib/client-native");
-  await completeClientSignOut({
-    // DELETE /push-token still needs the authenticated cookie being revoked.
-    unregisterDevice: async () => {
+  await beginPortalExit({
+    devices: async signal => {
       const { disableUnifiedPush } = await import("@/lib/unified-push");
-      await disableUnifiedPush();
-      if (nativeRuntime()) await unregisterNativePush(request);
+      await disableUnifiedPush(signal);
+      if (nativeRuntime()) {
+        const { unregisterNativePush } = await import("@/lib/client-native");
+        await unregisterNativePush((path,init)=>request(path,{...init,signal}));
+      }
     },
-    revokeSession: async () => { await request("/api/client/logout", { method: "POST" }); },
-    clearLocal: () => clearRevokedPortal(async () => { await resetBrowserIdentity(); await clearSession(); }),
-    navigate: finishPortalSignOut,
+    revoke: async signal => {
+      const result = await request<{success:boolean}>("/api/client/logout", { method: "POST",signal });
+      if(result?.success!==true) throw new Error("Unconfirmed sign-out");
+    },
+    clear: async ()=>{await resetBrowserIdentity();await clearSession();},
   });
 }
 export const fmtMoney = (value?: string | number | null) => value == null ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(Number(value));

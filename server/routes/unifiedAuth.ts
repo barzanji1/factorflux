@@ -1,3 +1,4 @@
+import { portalTimer } from "../services/portalTimings";
 import type { Express, RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
@@ -33,6 +34,7 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
   const limit = rateLimit({ windowMs: 15 * 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
   app.post("/api/auth/login", accessOrigin, limit, async (req, res, next) => {
     try {
+      const timed = portalTimer(res);
       const { username: email, password } = staffLoginSchema.parse(req.body);
       const realms = await credentialRealms(email, pool, true);
       if (realms.length > 1) return void res.status(409).json({ message: "This email has conflicting account identities. Contact TPF to restore unambiguous access." });
@@ -53,13 +55,21 @@ export function registerUnifiedAuth(app: Express, staffAuth: RequestHandler) {
         if (row.status !== "active" || !row.carrier_id) return void res.status(403).json({ message: "Your customer account is pending approval or access is disabled." });
         if (row.client_email_verified_at && !await authorizedBinding(row)) return void res.status(403).json({ message: "Your carrier association requires review." });
         landingPage = row.client_email_verified_at ? "/portal" : "/portal/dashboard?legacy=1";
+        timed("credentials");
         await establishExternal(req, res, role, row);
+        timed("persist");
         await pool.query("UPDATE carrier_portal_users SET last_login_at=now() WHERE id=$1", [row.id]);
+        timed("lastLogin");
       } else {
         const token = await brokerPortalAuth.login({ email, password });
-        const broker = await brokerIdentity(token);
-        row = (await pool.query("SELECT * FROM broker_portal_users WHERE id=$1", [broker.id])).rows[0];
+        const [broker, account] = await Promise.all([
+          brokerIdentity(token), pool.query("SELECT * FROM broker_portal_users WHERE id=$1", [realms[0].id]),
+        ]);
+        row = account.rows[0];
+        if (!row || row.id !== broker.id || row.broker_id !== broker.brokerId) return void res.status(401).json({message:"Account changed. Retry sign in."});
+        timed("credentials");
         await establishExternal(req, res, role, row, sessionBinding(token));
+        timed("persist");
         res.cookie("tpf_broker_session", token, { path: "/api/broker", httpOnly: true,
           secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 8 * 3600000 });
         landingPage = "/broker/activity";

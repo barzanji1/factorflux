@@ -3,6 +3,12 @@ name: Navigation loading continuity
 description: Avoid large gray placeholder flashes and layout jumps during sidebar navigation.
 ---
 
+Customer dashboard timing ends at usable data, not the first appearance of navigation. Measure sign-out to redirect initiation separately from the destination document load.
+
+**Why:** A customer can see the shell before the first invoice or summary is ready. A delay after a verified logout can also occur outside the portal itself.
+
+**How to apply:** Compare compiled builds under matched request delays, without a concurrent full regression run competing for CPU. Never skip device cleanup or server revocation for faster timings.
+
 Include native record/alert anchors, shared relation links, form create/edit
 buttons and location assignments in navigation audits, not only sidebar
 buttons and router links. Internal staff destinations must use the shared

@@ -1,3 +1,4 @@
+import { bootstrap } from "./lib/portal-bootstrap";
 import { createRoot } from "react-dom/client";
 import * as Sentry from "@sentry/react";
 import { sentryDataCollection, scrubSentryBreadcrumb, scrubSentryEvent } from "@shared/sentry-privacy";
@@ -66,6 +67,22 @@ async function loadEntry() {
   // resolves a server-owned destination before mounting any role's application.
   const customerHint = localStorage.getItem("ff-access-role") || localStorage.getItem("ff-client-portal");
   const portalBoundary = /^\/(?:portal|broker)(?:\/|$)/.test(location.pathname);
+  // Overlap public module loading with the same guarded API used by the
+  // destination. Wrong-realm, legacy and older-server responses fall back to
+  // the existing server-owned routing path; hints never grant access.
+  const dashboardRole = /^\/portal\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("legacy")!=="1" ? "carrier"
+    : /^\/broker\/(activity|dashboard)\/?$/.test(location.pathname) ? "broker" : null;
+  if (dashboardRole && !Capacitor.isNativePlatform()) {
+    const verified = bootstrap(dashboardRole).catch(()=>false);
+    const code = (dashboardRole === "carrier" ? import("./client-portal/Entry") : import("./pages/broker")).catch(()=>null);
+    if (await verified) {
+      const module = await code;
+      if (module) {
+        document.documentElement.removeAttribute("data-login-entry");
+        return module;
+      }
+    }
+  }
   if (location.pathname !== "/login" && (customerHint || portalBoundary || localStorage.getItem("isAuthenticated") !== "true")) {
     try {
       const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });

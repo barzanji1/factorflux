@@ -1,3 +1,4 @@
+import { portalTimer } from "../services/portalTimings";
 import { carrierReport, reportFilters } from "../services/carrierReports";
 import { reportCsv, reportPdf } from "../services/carrierReportExport";
 import { Router, type Express, type RequestHandler, type NextFunction } from "express";
@@ -132,13 +133,24 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   router.get("/sms-preferences", smsPreferences.get);
   router.post("/sms-preferences", accessOrigin, smsPreferences.post);
   router.post("/logout", accessOrigin, wrap(async (req, res) => {
+    const timed = portalTimer(res);
     await revokeSessionDevices(sessionBinding(req.sessionID));
+    timed("devices");
     const bearer = /^Bearer (.+)$/.exec(req.get("authorization") || "")?.[1];
     if (bearer) await pool.query("INSERT INTO client_revoked_tokens(token_hash,expires_at) VALUES($1,now()+interval '1 hour') ON CONFLICT DO NOTHING", [tokenHash(bearer)]);
     await new Promise<void>((resolve, reject) => req.session.destroy((error: unknown) => error ? reject(error) : resolve()));
+    timed("destroy");
     res.clearCookie("connect.sid", {path:"/"});
     res.clearCookie("tpf_broker_session", {path:"/api/broker"});
     res.json({ success: true });
+  }));
+  router.get("/bootstrap", wrap(async (req, res) => {
+    const timed = portalTimer(res);
+    const [profile, dashboard, submissions] = await Promise.all([
+      clientProfile(req.clientUser), clientDashboard(req.clientUser), clientSubmissionPage(req.clientUser, 1),
+    ]);
+    timed("dashboard");
+    res.json({ profile, dashboard, submissions, registrationKey: sessionBinding(req.sessionID) });
   }));
   router.get("/profile", wrap(async (req, res) => res.json(await clientProfile(req.clientUser))));
   router.get("/notifications", wrap(async (req, res) => res.json(await clientNotificationPage(req.clientUser, req.query.page))));

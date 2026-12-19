@@ -1,14 +1,17 @@
+import { PortalExitBoundary } from "../components/PortalExitBoundary";
+import { takeEntry } from "../lib/portal-bootstrap";
+import { markPortal } from "../lib/portal-performance";
 import { isLeavingPortal } from "../lib/customer-sign-out";
 import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import type { Session } from "./api";
-import { getSession, registerPortalQueryClear } from "./api";
+import { getSession, setSession as saveSession, registerPortalQueryClear } from "./api";
 import { NotificationsPage, ProfilePage } from "./AccountScreens";
 import { DashboardPage, DetailPage, TrackerPage } from "./OverviewScreens";
 import { firstReport, ReportsPage } from "./ReportsPage";
 import { SubmitPage } from "./SubmitScreen";
-import { keys, notificationQuery } from "./hooks";
+import { keys, dashboardQuery, submissionsQuery, notificationQuery } from "./hooks";
 import { AppFrame } from "./shared";
 import { useUnifiedPushSession } from "@/hooks/useUnifiedPushSession";
 import "./portal.css";
@@ -28,6 +31,20 @@ function PortalRouter() {
   useEffect(()=>{registerPortalQueryClear(()=>queryClient.clear());},[]);
   useEffect(() => {
     let mounted = true;
+    const snapshot = takeEntry("carrier");
+    if (snapshot) {
+      const {profile,dashboard,submissions}=snapshot;
+      const value={token:"",client:{id:profile.id,carrierId:profile.carrierId,companyName:profile.companyName}};
+      void saveSession(value).then(()=>{
+        if(!mounted)return;
+        localStorage.removeItem("ff-client-session");
+        qc.setQueryData(keys.profile,profile);
+        qc.setQueryData(keys.dashboard,dashboard);
+        qc.setQueryData(keys.submissions(1),submissions);
+        markPortal("cache-ready");setSession(value);setReady(true);
+      }).catch(()=>{if(mounted){setSessionError("Session verification failed. Please retry.");setReady(true);}});
+      return ()=>{mounted=false;};
+    }
     getSession(profile => {
       if (mounted) qc.setQueryData(keys.profile, profile);
     }).then(value => {
@@ -48,6 +65,10 @@ function PortalRouter() {
   useEffect(() => {
     if (!session) return;
     const intent = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('a[href="/portal"],a[href="/portal/tracker"]')) {
+        void qc.prefetchQuery(submissionsQuery(1));
+        if(event.target.closest('a[href="/portal"]'))void qc.prefetchQuery(dashboardQuery());
+      }
       if (event.target instanceof Element && event.target.closest('a[href="/portal/reports"]')) {
         void qc.prefetchQuery(firstReport(`${session.client.id}:${session.client.carrierId}`));
       }
@@ -101,6 +122,6 @@ function Entry() {
     link.dataset.clientPortalFonts = "true";
     document.head.appendChild(link);
   }, []);
-  return <QueryClientProvider client={queryClient}><PortalRouter/></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><PortalExitBoundary role="carrier"><PortalRouter/></PortalExitBoundary></QueryClientProvider>;
 }
 export default Entry;

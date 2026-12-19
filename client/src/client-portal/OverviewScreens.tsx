@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { portalReady } from "../lib/portal-performance";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, CheckCircle2, CircleDollarSign, ClipboardCheck, Clock3, FileText, Gauge, MessageCircle, Plus, ShieldCheck, ArrowDownToLine, Truck } from "lucide-react";
 import { formatDocumentType, formatLoadType, formatPaymentMethod } from "@/lib/portal-labels";
@@ -8,6 +9,7 @@ import { EmptyState, ErrorBox, Field, LoadingRows, NoteBubble, ProfileField, Pro
 
 export function DashboardPage({ companyName }: { companyName: string }) {
   const dash = useDashboard(); const list = useSubmissions(1);
+  useEffect(()=>{if(dash.isSuccess && list.isSuccess) portalReady();},[dash.isSuccess,list.isSuccess]);
   if (dash.isLoading) return <><Topline eyebrow="Carrier workspace" title="Your operations, at a glance" /><LoadingRows count={2} /></>;
   if (dash.isError) return <><Topline eyebrow="Carrier workspace" title="Your operations, at a glance" /><ErrorBox error={dash.error} retry={() => void dash.refetch()} /></>;
   const d = dash.data!;

@@ -36,7 +36,15 @@ export function installIdentityBoundary() {
   const protectedPage = () => !/^\/(?:login|activate|register|reset-password|forgot-password|privacy|sms-consent|sms-terms)\/?$/.test(location.pathname);
   function conceal() { document.documentElement.style.visibility = 'hidden'; }
   window.addEventListener('storage', event => {
-    if (event.key !== epochKey || !protectedPage()) return;
+    if (!protectedPage()) return;
+    if (event.key === 'ff-portal-lock' && /^\/(portal|broker)(\/|$)/.test(location.pathname)) {
+      conceal();
+      // Stop active polling immediately. A sibling's lock signal never
+      // authenticates or asserts server-side revocation.
+      location.replace('/login?portal=1');
+      return;
+    }
+    if (event.key !== epochKey) return;
     conceal();
     location.replace('/login');
   });

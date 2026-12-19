@@ -12,9 +12,11 @@ export const keys = {
   brokers:(search:string,page:number)=>["client-portal","brokers",search,page] as const,
   branches:(id:number,page:number)=>["client-portal","branches",id,page] as const
 };
-export function useDashboard(){return useQuery({queryKey:keys.dashboard,queryFn:()=>request<Dashboard>(portalPath("/dashboard")),retry:1});}
+export const dashboardQuery=()=>({queryKey:keys.dashboard,queryFn:({signal}:{signal:AbortSignal})=>request<Dashboard>(portalPath("/dashboard"),{signal}),retry:1});
+export function useDashboard(){return useQuery(dashboardQuery());}
 export function useProfile(){return useQuery({queryKey:keys.profile,queryFn:()=>request<Profile>("/api/client/profile"),retry:1});}
-export function useSubmissions(page:number){return useQuery({queryKey:keys.submissions(page),queryFn:()=>request<Page<Submission>>(portalPath(`/submissions?page=${page}`)),retry:1});}
+export const submissionsQuery=(page:number)=>({queryKey:keys.submissions(page),queryFn:({signal}:{signal:AbortSignal})=>request<Page<Submission>>(portalPath(`/submissions?page=${page}`),{signal}),retry:1});
+export function useSubmissions(page:number){return useQuery(submissionsQuery(page));}
 export function useSubmission(id:number){return useQuery({queryKey:keys.submission(id),queryFn:()=>request<Submission>(portalPath(`/submissions/${id}`)),enabled:id>0,retry:1});}
 export function useDocuments(id:number,page:number){return useQuery({queryKey:keys.documents(id,page),queryFn:()=>request<Page<DocumentItem>>(portalPath(`/submissions/${id}/documents?page=${page}`)),enabled:id>0,retry:1});}
 export function useNotes(id:number,page:number){return useQuery({queryKey:keys.notes(id,page),queryFn:()=>request<Page<ClientNote>>(portalPath(`/submissions/${id}/notes?page=${page}`)),enabled:id>0,retry:1});}
