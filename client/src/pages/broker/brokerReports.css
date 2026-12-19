@@ -1,0 +1,89 @@
+.bp-reports {
+  --cp-teal: var(--bp-accent);
+  --cp-teal-bright: var(--bp-ink);
+  --cp-surface-input: var(--bp-raised);
+  --cp-muted: var(--bp-muted);
+  --cp-line: var(--bp-line);
+  --cp-ink: var(--bp-ink);
+  --cp-border: var(--bp-border);
+  --cp-bg-mid: #0d283b;
+  min-width: 0;
+}
+.bp-reports .bp-metric-strip {
+  margin: 18px 0;
+}
+.bp-reports.cp-reports [aria-pressed="true"]:is(.cr-kinds button, .cr-bands button) {
+  background: linear-gradient(120deg, #395e78, #234358);
+  color: var(--bp-ink);
+}
+.bp-reports .cr-bands {
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+}
+.bp-reports .cr-scroll td:is(.br-history, .br-payment, .br-invoice, .br-carrier) {
+  white-space: pre-line;
+  min-width: 130px;
+  max-width: 225px;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.bp-reports .cr-scroll td:is(.br-history, .br-payment) {
+  font-size: 12px;
+  min-width: 196px;
+  max-height: 200px;
+}
+.bp-reports .br-status-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bp-link);
+  background: var(--bp-soft);
+  border-radius: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--bp-border);
+}
+.bp-reports .br-empty {
+  text-align: center;
+  color: var(--bp-muted);
+  padding: 30px 10px;
+  font-size: 14px;
+}
+.bp-reports .br-empty h3 {
+  color: var(--bp-ink);
+  font-size: 17px;
+}
+.bp-reports .cr-report footer {
+  padding: 16px 0 0;
+}
+.bp-reports .cr-report {
+  overflow: visible;
+}
+@media (max-width: 780px) {
+  .broker-portal .bp-portal-nav a[href="/broker/preferences"] {
+    grid-column: 1/-1;
+  }
+  .bp-reports .cr-scroll {
+    max-width: 100%;
+  }
+  .bp-reports .cr-report {
+    padding: 14px;
+  }
+}
+@media (max-width: 520px) {
+  .bp-reports .bp-metric-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bp-reports .bp-metric:first-child {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bp-reports .bp-metric:last-child {
+    grid-column: auto;
+  }
+  .bp-reports .bp-metric {
+    padding: 10px 12px;
+  }
+  .bp-reports .cr-kinds button {
+    min-height: 58px;
+  }
+}

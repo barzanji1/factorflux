@@ -1,3 +1,4 @@
+import { BrokerReports } from "./BrokerReports";
 import { BrokerPagerButton } from "./BrokerPagerButton";
 import { clearRevokedPortal, finishPortalSignOut, isLeavingPortal } from "@/lib/customer-sign-out";
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
@@ -131,7 +132,7 @@ function PortalFrame({ children, account, onLogout, navigate }: { navigate?: Nav
   return <div className="broker-portal"><div className="bp-shell">
     <PortalHeader onNavigate={navigate} account={account} onLogout={onLogout} />
     {account && navigate && <nav aria-label="Broker portal navigation" className="bp-portal-nav">
-      {[["/broker/dashboard", "Invoices"], ["/broker/approvals", "Ticket Approvals"],
+      {[["/broker/dashboard", "Invoices"], ["/broker/reports", "Reports"], ["/broker/approvals", "Ticket Approvals"],
         ["/broker/tickets", "Service tickets"], ["/broker/preferences", "Preferences"]].map(([href, label]) => (
         <a key={href} href={href} aria-current={(window.location.pathname === href || (href === "/broker/dashboard" && (window.location.pathname === "/broker" || window.location.pathname.startsWith("/broker/invoices/")))) ? "page" : undefined}
           onFocus={() => warm(href)} onPointerEnter={() => warm(href)}
@@ -375,6 +376,7 @@ function InvoiceDetail({ id, navigate, session }: { id: string; navigate: Naviga
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: brokerKeys.detail(id) }),
       queryClient.invalidateQueries({ queryKey: brokerKeys.documents(id) }),
+      queryClient.invalidateQueries({ queryKey: ["broker-portal", "reports"] }),
       queryClient.invalidateQueries({ queryKey: ["broker-portal", "invoices"] }),
       queryClient.invalidateQueries({ queryKey: ["broker-portal", "notes", id] }),
     ]);
@@ -529,6 +531,7 @@ function AuthenticatedPortal({ path, navigate, account, session, onLogout }: { o
   }, [path, navigate]);
   let content: ReactNode;
   if (match) content = <InvoiceDetail key={match[1]} id={decodeURIComponent(match[1])} navigate={navigate} session={session} />;
+  else if (path === "/broker/reports") content = <BrokerReports session={session} navigate={navigate} />;
   else if (path === "/broker/approvals") content = <main className="bp-page"><BrokerTicketApprovals csrfToken={session.csrfToken} /></main>;
   else if (path === "/broker/tickets") content = <main className="bp-page"><ServiceTicketsWorkspace role="broker" csrfToken={session.csrfToken} /></main>;
   else if (path === "/broker/preferences") content = <main className="bp-page"><div className="bp-heading-row"><div><div className="bp-eyebrow">Account settings</div><h1 className="bp-title">Preferences</h1><p className="bp-lede">Choose your communication preferences.</p></div></div><NotificationCenter key={account.id} accountKey={`broker:${account.id}`} showInbox /><CustomerSmsPreferences endpoint="/api/broker/sms-preferences" csrfToken={session.csrfToken} /></main>;

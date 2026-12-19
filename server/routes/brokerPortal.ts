@@ -1,3 +1,5 @@
+import { brokerFilters, brokerReport } from "../services/brokerReports";
+import { brokerExport } from "../services/brokerReportExport";
 import type { Express, Request, Response, RequestHandler } from "express";
 import { pool } from "../db";
 import { notificationCenterRouter } from "./notificationCenter";
@@ -158,6 +160,14 @@ export function registerBrokerPortalRoutes(app: Express, deps: {
     await new Promise<void>((resolve, reject) => req.session.destroy(error => error ? reject(error) : resolve()));
     res.clearCookie("connect.sid", {path:"/"});
     res.clearCookie(COOKIE, cookieOptions()); res.json({ message: "Signed out." });
+  }));
+  app.get("/api/broker/reports", auth, wrap(async (req, res) => {
+    if (!validPortalCsrf(readToken(req), req.get("X-Broker-CSRF"))) throw new BrokerPortalError(403, "Refresh your broker session before viewing reports.");
+    const filters = brokerFilters.parse(req.query);
+    const result = await brokerReport(req.broker, filters);
+    if (!filters.format) return res.json(result);
+    const file = await brokerExport(filters, result);
+    res.attachment(`TPF-broker-${filters.kind}-${result.today}.${filters.format}`).send(file);
   }));
   app.get("/api/broker/invoices", auth, wrap(async (req, res) => res.json(await listBrokerInvoices(req.broker, req.query))));
   app.get("/api/broker/invoices/:id", auth, wrap(async (req, res) => res.json(await getBrokerInvoice(req.broker, portalId.parse(req.params.id)))));

@@ -9,6 +9,10 @@ Staff receivable aging starts on the invoice funded date, measured by America/De
 
 **Why:** Days overdue and days since funding answer different questions; do not substitute the staff funding clock for a missing carrier due date.
 
+**Broker Portal exception:** The user distinguishes invoice age from accounts-payable aging. Measure elapsed calendar days from the recorded invoice date and never label invoice value as an outstanding debt without authoritative payable records.
+
+**Why:** A broker acknowledgment, dispute or invoice's age does not establish a payable balance.
+
 **Why:** Other date bases admit unfunded records into aging, elapsed-hour math fails around day boundaries and DST, historical short-pay markers can outlive the shortage, and using the latest payment overstates collection time after an invoice was already paid.
 
 **How to apply:** Use these rules for every threshold, DSO, short-pay total, CSV, PDF, and future AR view so inline and exported figures remain identical.

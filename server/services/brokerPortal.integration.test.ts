@@ -165,6 +165,47 @@ test("Broker Portal: verified tenant isolation, auth, shared responses, paperwor
     const port = (server.address() as { port: number }).port, base = `http://127.0.0.1:${port}`;
     const cookie = `tpf_broker_session=${token}`, csrf = portalCsrf(token);
     assert.equal((await fetch(`${base}/api/broker/invoices`)).status, 401);
+    await client.query('SAVEPOINT broker_reports');
+    const report = (path:string,headers:Record<string,string>={cookie,'X-Broker-CSRF':csrf})=>fetch(`${base}/api/broker/reports?kind=${path}`,{headers});
+    const data=async(path:string)=>{const res=await report(path);assert.equal(res.status,200,path);return res.json()};
+    assert.equal((await report('aging',{})).status,401);
+    assert.equal((await report('aging&format=pdf',{cookie})).status,403);
+    assert.equal((await report('pending&brokerId='+otherBrokerId)).status,400);
+    assert.equal((await report('activity&sort=constructor')).status,400);
+    assert.equal((await report('aging&from=2026-02-30')).status,400);
+    assert.equal((await data('pending')).total,2);
+    const actorPortal=(await client.query(`INSERT INTO carrier_portal_users(email,password_hash,company_name,carrier_id,status,client_email_verified_at) VALUES($1,'test','QA',$2,'active',now()) RETURNING id`,['cr-'+email,carrierId])).rows[0].id;
+    for(const owner of [brokerId,otherBrokerId]){
+      const ticket=(await client.query(`INSERT INTO carrier_submissions(portal_user_id,broker_id,carrier_id,invoice_number,broker_approval_status) VALUES($1,$2,$3,$4,'approved') RETURNING id`,[actorPortal,owner,carrierId,owner===brokerId?'Ticket A':'OTHER'])).rows[0].id;
+      await client.query(`INSERT INTO submission_revisions(submission_id,revision_number,action,actor_role,actor_name,reason) VALUES($1,1,'broker_correction_requested','broker','Test','private'),($1,2,'broker_approved','broker','Test','private')`,[ticket]);
+    }
+    const issues=await data('disputes');assert.equal(issues.total,2);
+    assert.match(JSON.stringify(issues),/Broker Correction Requested.*Broker Approved/);
+    assert.doesNotMatch(JSON.stringify(issues),/private|OTHER/);
+    const cash=(await client.query(`INSERT INTO cash_applications(payment_reference,payor_name,payment_date,total_received,status) VALUES($1,'Test',now(),500,'fully_applied') RETURNING id`,[suffix])).rows[0].id;
+    await client.query(`INSERT INTO payment_application_lines(cash_application_id,invoice_id,invoice_number,invoice_amount,applied_amount) VALUES($1,$2,'First',1200,125),($1,$3,'Other',1200,375)`,[cash,first.id,other.id]);
+    await client.query(`INSERT INTO event_ledger(entity_type,entity_id,event_type,payload_json) VALUES('invoice',$1,'invoice_status_changed','{"to":"docs_pending","reason":"private"}'),('invoice',$1,'invoice_status_changed','{"to":"held"}')`,[first.id]);
+    const activity=await data('activity');assert.equal(activity.total,4);assert.equal(activity.first,1);assert.equal(activity.second,1);
+    assert.match(JSON.stringify(activity),/Documents Pending/);assert.doesNotMatch(JSON.stringify(activity),/private|Held/);
+    assert.match(JSON.stringify(activity),/USD 125.00/);assert.doesNotMatch(JSON.stringify(activity),/375.00|500.00|OTHER/);
+    for(const n of [0,1,30,31,60,61,90,91,-1,2,3,4,5,6,7]){
+      const created=await makeInvoice(brokerId,'AGE'+n);
+      await client.query(`UPDATE invoices SET invoice_date=(now() AT TIME ZONE 'America/Denver')::date-$1::int, status=CASE WHEN $1=7 THEN 'docs_pending' ELSE status END WHERE id=$2`,[n,created.id]);
+    }
+    const ages=await data('aging');assert.equal(ages.total,19);assert.equal(ages.rows.length,15);
+    assert.deepEqual(Object.fromEntries(ages.groups.map((v:any)=>[v.band,v.count])),{'Current':1,'1–30':8,'31–60':2,'61–90':2,'90+':1,'Future date':1,'Missing invoice date':4});
+    assert.equal((await data('aging&page=2')).rows.length,4);
+    assert.equal((await data('aging&band=90%2B')).total,1);
+    assert.equal((await data('pending')).second,1);
+    assert.equal((await data('aging&q=AGE&sort=age&direction=desc')).rows[0].age,91);
+    assert.equal((await data('aging&from='+ages.today+'&to='+ages.today)).total,1);
+    for(const kind of ['aging','pending','activity','disputes']){
+      const csv=await (await report(kind+'&format=csv&page=2')).text();assert.doesNotMatch(csv,/OTHER|private/);
+      if(kind==='aging')assert.equal(csv.trim().split('\r\n').length,20);
+      const pdf=await report(kind+'&format=pdf');assert.match(pdf.headers.get('content-type')??'',/application\/pdf/);
+      assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,4).toString(),'%PDF');
+    }
+    await client.query('ROLLBACK TO SAVEPOINT broker_reports');
     const me = await fetch(`${base}/api/broker/me`, { headers: { cookie } });
     assert.equal(me.status, 200);
     const publicMe = await me.json();

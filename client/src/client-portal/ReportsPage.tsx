@@ -1,3 +1,4 @@
+import { ReportControls } from "@/components/portal-reports/ReportControls";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,12 +9,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
-  Download,
   FileClock,
-  FileSpreadsheet,
-  FileText,
   History,
-  Search,
 } from "lucide-react";
 import {
   ageBands,
@@ -208,64 +205,8 @@ export function ReportsPage({ identity }: { identity: string }) {
       </nav>
       <Totals data={data} kind={kind} />
       <section className="cp-card cr-report" aria-label={title}>
-        <div className="cr-heading">
-          <div>
-            <h2>{title}</h2>
-            <p>{description}</p>
-          </div>
-          <div className="cr-actions">
-            {(["csv", "pdf"] as const).map((format) => (
-              <button
-                key={format}
-                className="cp-btn outline"
-                disabled={!data?.total || !!busy || typing}
-                onClick={() => void download(format)}
-                aria-label={`Export ${format.toUpperCase()}`}
-              >
-                {format === "csv" ? <FileSpreadsheet size={16} /> : <FileText size={16} />}
-                {busy === format ? "Saving…" : format.toUpperCase()}
-                <Download size={13} />
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="cr-filters">
-          <label>
-            Search
-            <div>
-              <Search size={15} />
-              <input
-                type="search"
-                maxLength={100}
-                value={search}
-                placeholder="Invoice, reference or load"
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-          </label>
-          <label>
-            {date} date from
-            <input
-              type="date"
-              value={from}
-              max={to || "9999-12-31"}
-              onChange={(e) => change({ from: e.target.value })}
-            />
-          </label>
-          <label>
-            To
-            <input
-              type="date"
-              value={to}
-              min={from}
-              max="9999-12-31"
-              onChange={(e) => change({ to: e.target.value })}
-            />
-          </label>
-          <button className="cp-btn outline" onClick={() => reset(kind)}>
-            Reset
-          </button>
-        </div>
+        <ReportControls title={title} description={description} date={date} search={search} setSearch={setSearch}
+          from={from} to={to} busy={busy} disabled={!data?.total || typing} reset={()=>reset(kind)} change={change} download={download} />
         {invalid && (
           <p className="cp-error" role="alert">
             End date must be on or after the start date.
