@@ -178,6 +178,8 @@ test("Unified notifications: all principals, persistent history, leases, retries
     }
     Object.assign(process.env, { PUSH_WEB_API_KEY: 'fixture', PUSH_WEB_APP_ID: '1:123:web:example', PUSH_WEB_SENDER_ID: '123', PUSH_WEB_VAPID_KEY: 'invalid' });
     assert.equal(webPushConfig('example'), null);
+    process.env.PUSH_WEB_VAPID_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64)]).toString('base64url');
+    assert.equal(webPushConfig('example'), null, 'Reject invalid public keys before prompting');
     process.env.PUSH_WEB_VAPID_KEY = (await import('node:crypto')).createECDH('prime256v1').generateKeys().toString('base64url');
     assert.equal(webPushConfig('example')?.projectId, 'example');
     process.env.PUSH_WEB_SENDER_ID = '246';

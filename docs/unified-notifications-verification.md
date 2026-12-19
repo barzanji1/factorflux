@@ -126,7 +126,36 @@ The performance script is `node scripts/benchmark-unified-notifications.mjs`;
 it expects the baseline production frontend in
 `generated-artifacts/unified-notifications/baseline/dist/public`.
 
-## Actual remaining activation / release gates
+## Registration-only preflight (December 19, 2026)
+
+Run `NODE_ENV=production npx tsx scripts/check-push-config.ts factorflux-d7795`
+in the candidate source environment on each host, not in the production web
+process. This is a local configuration check, not proof of provider access or
+the settings loaded by a running deployment. It reports booleans only.
+
+1. Confirm the default Admin project matches the Firebase web app. Verify the
+   web SDK settings and **public** Web Push certificate in Firebase Console.
+   Check the FCM Registration API, Firebase Installations API, FCM HTTP v1 API,
+   allowed web origins and service-account messaging permissions.
+2. With configuration and release approval, use `PUSH_ENVIRONMENT=production`,
+   `UNIFIED_NOTIFICATIONS_ENABLED=true`, `UNIFIED_PUSH_LIVE_ENABLED=false`.
+   Registration does not require live sending. Keep Replit web-only; only
+   Railway runs workers. Do not use production credentials for test fixtures.
+3. On a supported browser open the approved HTTPS site directly (not embedded).
+   Sign in with a test account, open Notifications (carrier) or Preferences
+   (broker), choose Enable device notifications and Allow. Verify the worker
+   scope is `/`, the device reports registered with live delivery off, and a
+   refresh retains that state. Never copy tokens into logs or screenshots.
+4. **Do not enable a shared production queue for a one-device test.** Queued
+   deliveries can accumulate while sending is disabled. Use an isolated queue
+   containing only the approved synthetic account and device, or enforce an
+   equivalent recipient restriction on both senders. Get explicit authorization
+   before enabling delivery there. Verify foreground inbox refresh, background
+   receipt and click routing, then disable the device and check that a later
+   test event creates no delivery to it. Restore live sending to false and
+   verify it. Broad activation requires a separate release decision.
+
+## Historical activation / release gates (December 6, 2026)
 
 1. **Production remains unchanged.** New migration
    `0089_unified_notifications.sql` was applied only to development/test databases.

@@ -26,7 +26,7 @@ export async function registerClientPushToken(userId: number, input: unknown) {
       WHERE NOT client_push_tokens.active OR client_push_tokens.portal_user_id=EXCLUDED.portal_user_id RETURNING id`,
     [userId, data.token, data.platform])).rows[0];
     if (!row) throw new ClientApiError(409, "Device token ownership changed. Retry registration.");
-    return { id: row.id, registered: true, deliveryEnabled: process.env.NODE_ENV === "production" && getApps().length > 0 };
+    return { id: row.id, registered: true, deliveryEnabled: notificationRuntime().live };
   });
 }
 export async function unregisterClientPushToken(userId: number, input: unknown) {
@@ -44,6 +44,9 @@ export async function deliverClientPush(
   onlyUserId: number | null = null,
   targetPool: typeof pool = pool,
 ) {
+  // The legacy queue shares Firebase with the unified sender. Do not claim a
+  // job or consume a retry while delivery is paused or the project differs.
+  if (!notificationRuntime().live && !(process.env.NODE_ENV === "test" && send !== firebaseSend)) return false;
   const lease = randomUUID();
   await targetPool.query(`UPDATE client_push_deliveries SET state='failed',lease_token=NULL,last_error_code='LEASE_EXHAUSTED'
     WHERE NOT unified AND state='sending' AND attempts>=5 AND claimed_at<now()-interval '2 minutes'

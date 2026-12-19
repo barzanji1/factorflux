@@ -16,7 +16,7 @@ self.addEventListener("notificationclick", event => {
       const response = await fetch(endpoint, { credentials: "include", cache: "no-store" });
       const account = response.ok ? await response.json() : null;
       const path = data.destination;
-      if (account?.principal === data.principal && typeof path === "string" && /^\/(?!\/)/.test(path) && !/[\\\u0000-\u001f]/.test(path)) destination = path;
+      if (typeof data.principal === "string" && data.principal && account?.principal === data.principal && typeof path === "string" && /^\/(?!\/)/.test(path) && !/[\\\u0000-\u001f]/.test(path)) destination = path;
     } catch { /* Authentication must be re-established; never open another account's record. */ }
     const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const window = windows.find(client => new URL(client.url).origin === self.location.origin);

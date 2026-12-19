@@ -1,5 +1,6 @@
+import { notificationRuntime } from "./pushConfig";
+export { notificationRuntime, webPushConfig } from "./pushConfig";
 import { createHash, randomUUID } from "node:crypto";
-import { getApps } from "firebase-admin/app";
 import { getMessaging, type Message } from "firebase-admin/messaging";
 import { z } from "zod";
 import { pool } from "../db";
@@ -15,28 +16,6 @@ export type NotificationPrincipal = {
 export const principalKey = (p: Pick<NotificationPrincipal, "role" | "id">) => `${p.role}:${p.id}`;
 export const sessionBinding = (session: string) => createHash("sha256").update(session).digest("hex");
 const ownerColumn = (p: NotificationPrincipal) => p.role === "staff" ? "staff_user_id" : p.role === "carrier" ? "portal_user_id" : "broker_user_id";
-export function webPushConfig(project: string | null) {
-  const apiKey = process.env.PUSH_WEB_API_KEY?.trim();
-  const appId = process.env.PUSH_WEB_APP_ID?.trim();
-  const messagingSenderId = process.env.PUSH_WEB_SENDER_ID?.trim();
-  const vapidKey = process.env.PUSH_WEB_VAPID_KEY?.trim();
-  if (!project || !apiKey || !appId || !messagingSenderId || !vapidKey ||
-      !/^\d+$/.test(messagingSenderId) || !appId.startsWith(`1:${messagingSenderId}:web:`) ||
-      !/^[A-Za-z0-9_-]{87}$/.test(vapidKey)) return null;
-  const key = Buffer.from(vapidKey, 'base64url');
-  if (key.length !== 65 || key[0] !== 4) return null;
-  return { projectId: project, apiKey, appId, messagingSenderId, vapidKey };
-}
-export function notificationRuntime() {
-  const environment = process.env.PUSH_ENVIRONMENT;
-  const project = process.env.PUSH_FIREBASE_PROJECT_ID;
-  const valid = ["development", "production"].includes(environment || "") && !!project &&
-    (environment !== "production" || process.env.NODE_ENV === "production");
-  return { environment: valid ? environment! : "unconfigured", project: valid ? project! : null,
-    enabled: valid && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true",
-    live: valid && environment === "production" && process.env.UNIFIED_NOTIFICATIONS_ENABLED === "true" && process.env.NODE_ENV === "production" && process.env.UNIFIED_PUSH_LIVE_ENABLED === "true" &&
-      getApps().some(app => app.options.projectId === project) };
-}
 export const safePushPreview = Object.freeze({
   title: "Trucking Pros Financial", body: "You have an account update. Sign in to review it.",
 });
@@ -234,7 +213,7 @@ async function deliveryOwner(job: any) {
 }
 export async function deliverUnifiedPush(send?: (message: Message) => Promise<string>) {
   const runtime = notificationRuntime();
-  if (!runtime.enabled || (!send && !runtime.live)) return false;
+  if (!runtime.enabled || (!runtime.live && !(process.env.NODE_ENV === "test" && send))) return false;
   const lease = randomUUID();
   await pool.query(`UPDATE client_push_deliveries SET state='failed',lease_token=NULL,last_error_code='LEASE_EXHAUSTED'
     WHERE unified AND environment=$1 AND state='sending' AND attempts>=5 AND claimed_at<now()-interval '2 minutes'`, [runtime.environment]);
@@ -254,7 +233,7 @@ export async function deliverUnifiedPush(send?: (message: Message) => Promise<st
     const owner = await deliveryOwner(job);
     if (!owner) { await finish("skipped", "RECIPIENT_NO_LONGER_AUTHORIZED"); return true; }
     const collapse = createHash("sha256").update(job.dedupe_key).digest("hex");
-    await (send ?? (message => getMessaging(getApps().find(app => app.options.projectId === runtime.project)!).send(message)))({
+    await (send ?? (message => getMessaging().send(message)))({
       token: owner.token, notification: safePushPreview,
       data: { eventId: job.source_key, destination: safeNotificationDestination(owner.p.role, job.destination), principal: principalKey(owner.p) },
       android: { collapseKey: collapse, ttl: 3600000 },
