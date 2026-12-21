@@ -11,9 +11,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { smsSegments, smsTemplates } from "@shared/sms";
 import "./sms-dialog.css";
 import { applySmsHistoryPage, mergeSmsHistory } from "./sms-conversation-state";
+import {
+  consentSourceLabel,
+  pickDefaultSmsContact,
+  resolveConsentStatus,
+  shouldShowManualConsentEntry,
+  shouldShowManualRevokeAction,
+  smsStatusLabel,
+  type SmsContactView,
+} from "./sms-consent-status";
 
 type SmsDialogProps = { open: boolean; onOpenChange: (open: boolean) => void; entityType: "carrier" | "broker"; entityId: number };
-type SmsContact = { key: string; name: string; phone: string; consent: "granted" | "revoked" | "none"; suppressed: boolean; primary?: boolean; isPrimary?: boolean; is_primary?: boolean };
+type SmsContact = SmsContactView;
 type SmsItem = { id: string; body: string; direction: string; status: string; contact_name: string | null; phone: string; actor_id: string | null; created_at: string };
 type SmsTemplate = { id: string; name: string; body: string; disabled?: boolean; reason?: string };
 type SmsPayout = { id: number; invoiceId: number; invoiceNumber: string };
@@ -108,11 +117,14 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     ? { ...template, disabled: true, reason: template.reason || "Unavailable for this restricted messaging use case." }
     : template);
   const currentTemplate = templates.find((template) => template.id === templateId);
-  const primaryContact = contacts.find((contact) => contact.primary || contact.isPrimary || contact.is_primary) ?? contacts[0];
+  const primaryContact = pickDefaultSmsContact(contacts);
   const completedPayouts = data?.completedPayouts ?? [];
   const draftSegments = useMemo(() => smsSegments(body), [body]);
   const canManageConsent = data?.canManageConsent === true;
   const liveDisabled = data ? !data.config.liveEnabled : true;
+  const selectedConsentStatus = resolveConsentStatus(selectedContact);
+  const showManualConsent = shouldShowManualConsentEntry(selectedContact, canManageConsent);
+  const showManualRevoke = shouldShowManualRevokeAction(selectedContact, canManageConsent);
   const historyItems = useMemo(() => mergeSmsHistory(historyPages), [historyPages]);
   const lastLoadedPage = Math.max(1, ...Object.keys(historyPages).map(Number));
   const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / (data?.pageSize || 15)));
@@ -266,7 +278,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
   const editBody = (value: string) => { setBody(value); setPrepared(null); setSendKey(""); setSentMessage(""); };
   const chooseContact = (key: string) => {
     setContactKey(key); setPrepared(null); setSendKey(""); setSentMessage("");
-    setReviewContact(key);
+    setReviewContact(key); setConsentOpen(false);
   };
   const chooseTemplate = (id: string) => {
     setTemplateId(id); setPrepared(null); setSendKey(""); setSentMessage("");
@@ -274,11 +286,16 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     if (template && !template.disabled) setBody(template.body);
     setPayoutId("");
   };
-  const contextualWarning = selectedContact && (selectedContact.consent !== "granted" || selectedContact.suppressed)
-    ? selectedContact.suppressed ? "This contact is suppressed. Do not send messages." : selectedContact.consent === "revoked" ? "Consent is revoked. Do not contact this person." : "No recorded SMS consent. Directory presence is not permission to message."
-    : !data?.config.liveEnabled ? data?.config.message || "Sending is unavailable; history and review remain available."
-      : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
-        : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
+  const contextualWarning = selectedContact && selectedConsentStatus === "opted_out"
+    ? "Opted Out: This recipient has opted out or been suppressed. Older consent records cannot override an opt-out."
+    : selectedContact && selectedConsentStatus === "consent_required"
+      ? selectedContact.key.startsWith("portal:")
+        ? "Consent Required: This representative has not opted into operational SMS in their customer portal."
+        : "Consent Required: No qualifying SMS consent is on file for this number. Directory membership is not permission to message."
+      : !data?.config.liveEnabled
+        ? `Delivery Unavailable: ${data?.config.message || "Live SMS sending is disabled until authorized. Qualifying consent and conversation history remain available."}`
+        : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
+          : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
   const readiness = data?.config.readiness;
   const loadOlder = () => {
     if (lastLoadedPage >= pageCount || isFetching) return;
@@ -305,21 +322,57 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
             <ShieldCheck className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">{reviewOpen ? "Close review" : "Inbound review"}</span>
           </Button>}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[10px]">
           <div className="flex items-center gap-1.5"><Label htmlFor="sms-contact" className="sr-only">Recipient contact</Label>
             <Select value={contactKey} onValueChange={chooseContact} disabled={disabledDraft}>
-              <SelectTrigger id="sms-contact" aria-label="Recipient contact" className="h-8 w-[min(100%,290px)] text-xs"><SelectValue placeholder="Select recipient" /></SelectTrigger>
-              <SelectContent>{contacts.map((contact) => <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone}</SelectItem>)}</SelectContent>
+              <SelectTrigger id="sms-contact" aria-label="Recipient contact" className="h-8 w-[min(100%,310px)] text-xs"><SelectValue placeholder="Select recipient" /></SelectTrigger>
+              <SelectContent>{contacts.map((contact) => {
+                const status = resolveConsentStatus(contact);
+                return <SelectItem key={contact.key} value={contact.key}>{contact.name} · {contact.phone} · {smsStatusLabel(status)}</SelectItem>;
+              })}</SelectContent>
             </Select>
           </div>
-          {selectedContact && <span className={selectedContact.consent === "granted" && !selectedContact.suppressed ? "text-[var(--ff-backoffice-success)]" : "text-[var(--ff-backoffice-warning)]"}>
-            Consent: {selectedContact.consent}{selectedContact.suppressed ? " · suppressed" : ""}
-          </span>}
-          <span className={liveDisabled ? "text-[var(--ff-backoffice-warning)]" : "text-[var(--ff-backoffice-success)]"}>Messaging: {data ? liveDisabled ? "Unavailable" : "Enabled by configuration" : "Checking"}</span>
-          {canManageConsent && <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => setConsentOpen((v) => !v)} aria-expanded={consentOpen}>
-            {consentOpen ? "Close consent controls" : "Consent controls"} {consentOpen ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />}
-          </Button>}
+          {selectedContact && (
+            <span
+              data-sms-consent-status={selectedConsentStatus}
+              className={
+                selectedConsentStatus === "consent_verified"
+                  ? "inline-flex items-center gap-1 rounded-full border border-[var(--ff-backoffice-success)]/40 bg-[color-mix(in_srgb,var(--ff-backoffice-success)_12%,transparent)] px-2 py-0.5 font-semibold text-[var(--ff-backoffice-success)]"
+                  : selectedConsentStatus === "opted_out"
+                    ? "inline-flex items-center gap-1 rounded-full border border-[var(--ff-backoffice-danger)]/40 bg-[color-mix(in_srgb,var(--ff-backoffice-danger)_12%,transparent)] px-2 py-0.5 font-semibold text-[var(--ff-backoffice-danger)]"
+                    : "inline-flex items-center gap-1 rounded-full border border-[var(--ff-backoffice-warning)]/40 bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,transparent)] px-2 py-0.5 font-semibold text-[var(--ff-backoffice-warning)]"
+              }
+            >
+              {smsStatusLabel(selectedConsentStatus)}
+            </span>
+          )}
+          {data && liveDisabled && (
+            <span
+              data-sms-delivery-status="delivery_unavailable"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--ff-backoffice-warning)]/40 bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,transparent)] px-2 py-0.5 font-semibold text-[var(--ff-backoffice-warning)]"
+            >
+              {smsStatusLabel("delivery_unavailable")}
+            </span>
+          )}
+          {showManualConsent && (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => { setConsentState("granted"); setConsentOpen((v) => !v); }} aria-expanded={consentOpen}>
+              {consentOpen ? "Close consent form" : "Record consent evidence"} {consentOpen ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />}
+            </Button>
+          )}
+          {showManualRevoke && (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-[10px]" onClick={() => { setConsentState("revoked"); setConsentOpen((v) => !v); }} aria-expanded={consentOpen}>
+              {consentOpen ? "Close opt-out form" : "Record opt-out"} {consentOpen ? <ChevronUp className="ml-1 h-3 w-3" /> : <ChevronDown className="ml-1 h-3 w-3" />}
+            </Button>
+          )}
         </div>
+        {selectedContact && selectedConsentStatus === "consent_verified" && (
+          <p className={`mt-1.5 text-[10px] ${muted}`} data-sms-consent-provenance>
+            {consentSourceLabel(selectedContact.consentSource, selectedContact.consentOrigin)}
+            {selectedContact.verifiedByRepresentative ? ` (${selectedContact.verifiedByRepresentative})` : ""}
+            {selectedContact.disclosureVersion ? ` · ${selectedContact.disclosureVersion}` : ""}
+            {selectedContact.consentedAt ? ` · ${dateTime(selectedContact.consentedAt)}` : ""}
+          </p>
+        )}
         {readiness && <details className="sms-readiness mt-2 text-[10px] text-[var(--ff-backoffice-muted)]" aria-label="Runtime readiness configuration">
           <summary className="cursor-pointer">Connection &amp; availability details</summary>
           <div className="mt-1 grid gap-1">
@@ -416,21 +469,22 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
       </section>
 
       {(consentOpen || reviewOpen) && <div className="max-h-[34dvh] shrink-0 space-y-3 overflow-y-auto border-t border-[var(--ff-backoffice-line)] px-4 py-3 sm:px-5">
-        {consentOpen && canManageConsent && <section className={`${panel} space-y-2 p-3`} aria-label="Consent evidence form">
-          <div><h3 className="text-xs font-semibold">Record consent evidence</h3><p className={`mt-1 text-[10px] ${muted}`}>Directory membership alone is not consent. Only authorized staff can record changes.</p></div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant={consentState === "granted" ? "default" : "outline"} size="sm" onClick={() => setConsentState("granted")}>Record consent</Button>
-            <Button variant={consentState === "revoked" ? "default" : "outline"} size="sm" onClick={() => setConsentState("revoked")}>Record revocation</Button>
+        {consentOpen && canManageConsent && (showManualConsent || showManualRevoke) && <section className={`${panel} space-y-2 p-3`} aria-label="Consent evidence form">
+          <div>
+            <h3 className="text-xs font-semibold">{consentState === "granted" ? "Record external consent evidence" : "Record SMS opt-out / revocation"}</h3>
+            <p className={`mt-1 text-[10px] ${muted}`}>
+              {consentState === "granted"
+                ? "Use only for contacts who explicitly consented through another documented channel (such as a signed form or recorded call). Portal opt-in syncs automatically."
+                : "Recording an opt-out immediately suppresses outbound SMS to this phone number."}
+            </p>
           </div>
-          {selectedContact?.key.startsWith("portal:") && consentState === "granted" ? <p className={`text-[10px] ${muted}`}>This representative manages consent in their customer portal.</p> : <>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="space-y-1"><Label htmlFor="sms-consent-source">Source of {consentState === "granted" ? "consent" : "revocation"}</Label><Input id="sms-consent-source" value={consentSource} onChange={(e) => setConsentSource(e.target.value)} placeholder="Signed form or recorded call" /></div>
-              <div className="space-y-1"><Label htmlFor="sms-disclosure-version">Disclosure version</Label><Input id="sms-disclosure-version" value={disclosureVersion} onChange={(e) => setDisclosureVersion(e.target.value)} placeholder="Version or date shown" /></div>
-            </div>
-            <div className="space-y-1"><Label htmlFor="sms-consent-evidence">Evidence details</Label><Textarea id="sms-consent-evidence" value={consentEvidence} onChange={(e) => setConsentEvidence(e.target.value)} rows={2} placeholder="What the contact explicitly agreed to or requested." /></div>
-            <label className="flex items-start gap-2 text-[10px]"><input type="checkbox" checked={affirmed} onChange={(e) => setAffirmed(e.target.checked)} className="mt-0.5 accent-[var(--ff-backoffice-cyan)]" />I confirm this evidence reflects explicit {consentState === "granted" ? "SMS consent" : "revocation"}.</label>
-            <Button size="sm" disabled={!contactKey || !consentSource.trim() || !consentEvidence.trim() || !disclosureVersion.trim() || !affirmed || consentMutation.isPending} onClick={() => consentMutation.mutate({ context, contactKey, state: consentState, source: consentSource.trim(), evidence: consentEvidence.trim(), disclosureVersion: disclosureVersion.trim() })}>{consentMutation.isPending ? "Saving…" : "Save evidence"}</Button>
-          </>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="sms-consent-source">Source of {consentState === "granted" ? "consent" : "opt-out"}</Label><Input id="sms-consent-source" value={consentSource} onChange={(e) => setConsentSource(e.target.value)} placeholder={consentState === "granted" ? "Signed form or recorded call" : "Customer request or phone call"} /></div>
+            <div className="space-y-1"><Label htmlFor="sms-disclosure-version">Disclosure version</Label><Input id="sms-disclosure-version" value={disclosureVersion} onChange={(e) => setDisclosureVersion(e.target.value)} placeholder="Version or date shown" /></div>
+          </div>
+          <div className="space-y-1"><Label htmlFor="sms-consent-evidence">Evidence details</Label><Textarea id="sms-consent-evidence" value={consentEvidence} onChange={(e) => setConsentEvidence(e.target.value)} rows={2} placeholder="What the contact explicitly agreed to or requested." /></div>
+          <label className="flex items-start gap-2 text-[10px]"><input type="checkbox" checked={affirmed} onChange={(e) => setAffirmed(e.target.checked)} className="mt-0.5 accent-[var(--ff-backoffice-cyan)]" />I confirm this evidence reflects explicit {consentState === "granted" ? "SMS consent" : "opt-out / revocation"}.</label>
+          <Button size="sm" disabled={!contactKey || !consentSource.trim() || !consentEvidence.trim() || !disclosureVersion.trim() || !affirmed || consentMutation.isPending} onClick={() => consentMutation.mutate({ context, contactKey, state: consentState, source: consentSource.trim(), evidence: consentEvidence.trim(), disclosureVersion: disclosureVersion.trim() })}>{consentMutation.isPending ? "Saving…" : consentState === "granted" ? "Save consent evidence" : "Save opt-out"}</Button>
         </section>}
         {reviewOpen && canManageConsent && <section className="space-y-2" aria-label="Restricted inbound SMS review">
           <div><h3 className="text-xs font-semibold">Inbound review</h3><p className={`text-[10px] ${muted}`}>Restricted to managers and administrators. Association does not create or change consent.</p></div>

@@ -75,11 +75,42 @@ async function suppressProviderOptOut(q: Q, config: SmsConfig, phone: string) {
   await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
 }
 async function allowed(q: Q, config: SmsConfig, type: SmsEntity, id: number, contact: { key: string; phone: string; name: string }) {
-  const result = await q.query(`SELECT 1 FROM sms_consents c WHERE environment=$1 AND entity_type=$2 AND entity_id=$3 AND contact_key=$4 AND phone=$5 AND state='granted'
-    AND contact_name=$6 AND consented_at IS NOT NULL AND user_id IS NOT NULL AND btrim(source)<>''
-    AND btrim(disclosure_version)<>'' AND (contact_key NOT LIKE 'portal:%' OR (user_role=entity_type AND user_id=split_part(contact_key,':',2)))
-    AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`, [config.environment, type, id, contact.key, contact.phone, contact.name]);
-  if (!result.rowCount) fail(409, "Documented SMS consent is required and the recipient must not be opted out");
+  const isPortal = contact.key.startsWith("portal:");
+  const portalTable = type === "carrier" ? "carrier_portal_users" : "broker_portal_users";
+  const portalCompanyCol = type === "carrier" ? "carrier_id" : "broker_id";
+  const portalActiveExpr = type === "carrier" ? "u.status='active'" : "NOT COALESCE(u.disabled,false) AND u.verified_at IS NOT NULL";
+  const direct = await q.query(
+    `SELECT 1 FROM sms_consents c
+     WHERE c.environment=$1 AND c.entity_type=$2 AND c.entity_id=$3 AND c.contact_key=$4 AND c.phone=$5
+       AND c.state='granted' AND c.consented_at IS NOT NULL
+       AND (c.withdrawn_at IS NULL OR c.consented_at > c.withdrawn_at)
+       AND c.user_id IS NOT NULL AND btrim(c.source)<>'' AND btrim(c.disclosure_version)<>''
+       AND (${isPortal
+         ? "c.user_role=c.entity_type AND c.user_id=split_part(c.contact_key,':',2)"
+         : "c.contact_name=$6"})
+       AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`,
+    isPortal ? [config.environment, type, id, contact.key, contact.phone] : [config.environment, type, id, contact.key, contact.phone, contact.name],
+  );
+  if (direct.rowCount) return;
+
+  if (!isPortal) {
+    const inherited = await q.query(
+      `SELECT 1 FROM sms_consents c
+       JOIN ${portalTable} u ON u.id::text=c.user_id AND u.${portalCompanyCol}=$3 AND ${portalActiveExpr}
+       WHERE c.environment=$1 AND c.entity_type=$2 AND c.entity_id=$3
+         AND c.contact_key=('portal:' || u.id::text) AND c.phone=$5
+         AND c.state='granted' AND c.consented_at IS NOT NULL
+         AND (c.withdrawn_at IS NULL OR c.consented_at > c.withdrawn_at)
+         AND c.user_role=c.entity_type AND c.source IN ('invitation_activation','customer_preferences')
+         AND btrim(c.disclosure_version)<>''
+         AND NOT EXISTS(SELECT 1 FROM sms_consents rev WHERE rev.environment=$1 AND rev.entity_type=$2 AND rev.entity_id=$3 AND rev.contact_key=$4 AND rev.phone=$5 AND rev.state='revoked')
+         AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`,
+      [config.environment, type, id, contact.key, contact.phone],
+    );
+    if (inherited.rowCount) return;
+  }
+
+  fail(409, "Documented SMS consent is required and the recipient must not be opted out");
 }
 async function completedPayout(q: Q, type: SmsEntity, id: number, payoutId?: number | null) {
   if (type !== "carrier" || !payoutId) fail(400, "Select a completed carrier payout");
@@ -92,15 +123,78 @@ async function completedPayout(q: Q, type: SmsEntity, id: number, payoutId?: num
 export async function listSms(type: SmsEntity, id: number, actor: SmsActor, page = 1, config = smsConfig()) {
   const row = await smsRecord(pool, type, id, actor);
   const contacts = await smsContacts(pool, type, id, row);
-  const consents = await pool.query("SELECT contact_key,phone,contact_name,state FROM sms_consents WHERE environment=$1 AND entity_type=$2 AND entity_id=$3", [config.environment, type, id]);
+  const consents = await pool.query(
+    `SELECT contact_key,phone,contact_name,state,source,disclosure_version,consented_at,withdrawn_at,user_id,user_role
+     FROM sms_consents WHERE environment=$1 AND entity_type=$2 AND entity_id=$3`,
+    [config.environment, type, id],
+  );
   const suppressions = await pool.query("SELECT phone FROM sms_suppressions WHERE environment=$1 AND state='suppressed' AND phone=ANY($2::text[])", [config.environment, contacts.map(c => c.phone)]);
   const messages = await pool.query("SELECT id,body,direction,status,contact_name,phone,actor_id,created_at FROM sms_messages WHERE environment=$1 AND entity_type=$2 AND entity_id=$3 ORDER BY created_at DESC,id DESC LIMIT 15 OFFSET $4", [config.environment, type, id, (page - 1) * 15]);
   const count = await pool.query("SELECT count(*)::int total FROM sms_messages WHERE environment=$1 AND entity_type=$2 AND entity_id=$3", [config.environment, type, id]);
   const payouts = type === "carrier" ? await pool.query(`SELECT p.id,p.invoice_id AS "invoiceId",i.invoice_number AS "invoiceNumber" FROM payouts p JOIN invoices i ON i.id=p.invoice_id
     WHERE p.client_id=$1 AND i.client_id=$1 AND p.advance_paid_at IS NOT NULL AND p.payment_status IN ('advance_paid','reserve_pending','reserve_released','complete')
     ORDER BY p.advance_paid_at DESC LIMIT 50`, [id]) : { rows: [] };
-  return { contacts: contacts.map(c => ({ ...c, primary: c.key === "primary", consent: consents.rows.find(r => r.contact_key === c.key && r.phone === c.phone && r.contact_name === c.name)?.state || "none", suppressed: suppressions.rows.some(r => r.phone === c.phone) })),
-    items: messages.rows, completedPayouts: payouts.rows, total: count.rows[0].total, page, pageSize: 15, canManageConsent: actor.privileged, config: { liveEnabled: config.liveEnabled, message: config.message, readiness: smsPublicReadiness(config) }, templates: smsTemplates };
+
+  const suppressedSet = new Set(suppressions.rows.map(r => String(r.phone)));
+  const isQualifyingGrant = (r: any, isPortal: boolean, key: string) => {
+    if (!r || r.state !== "granted" || !r.consented_at || !r.user_id) return false;
+    if (!String(r.source || "").trim() || !String(r.disclosure_version || "").trim()) return false;
+    if (r.withdrawn_at && +new Date(r.consented_at) <= +new Date(r.withdrawn_at)) return false;
+    if (isPortal) return r.user_role === type && String(r.user_id) === key.slice("portal:".length);
+    return true;
+  };
+
+  // Map active portal representatives' verified SMS opt-ins by normalized phone for same-company sync.
+  const portalConsentByPhone = new Map<string, { row: any; repName: string }>();
+  for (const c of contacts) {
+    if (!c.key.startsWith("portal:") || suppressedSet.has(c.phone)) continue;
+    const match = consents.rows.find(r => r.contact_key === c.key && r.phone === c.phone);
+    if (match && isQualifyingGrant(match, true, c.key) && ["invitation_activation", "customer_preferences"].includes(match.source)) {
+      if (!portalConsentByPhone.has(c.phone)) portalConsentByPhone.set(c.phone, { row: match, repName: c.name });
+    }
+  }
+
+  return {
+    contacts: contacts.map(c => {
+      const isPortal = c.key.startsWith("portal:");
+      const suppressed = suppressedSet.has(c.phone);
+      const direct = consents.rows.find(r => r.contact_key === c.key && r.phone === c.phone && (isPortal || r.contact_name === c.name));
+      const directGranted = !suppressed && isQualifyingGrant(direct, isPortal, c.key);
+      const directRevoked = direct?.state === "revoked";
+      const inherited = !suppressed && !directGranted && !directRevoked && !isPortal ? portalConsentByPhone.get(c.phone) : undefined;
+      const effective = directGranted ? direct : inherited?.row;
+      const consent: "granted" | "revoked" | "none" = effective ? "granted" : directRevoked ? "revoked" : "none";
+      const consentStatus: "consent_verified" | "consent_required" | "opted_out" =
+        suppressed || directRevoked ? "opted_out" : effective ? "consent_verified" : "consent_required";
+      const staffStatus: "consent_verified" | "consent_required" | "opted_out" | "delivery_unavailable" =
+        consentStatus === "opted_out" ? "opted_out"
+          : consentStatus === "consent_required" ? "consent_required"
+          : config.liveEnabled ? "consent_verified" : "delivery_unavailable";
+      return {
+        ...c,
+        primary: c.key === "primary",
+        consent,
+        suppressed,
+        consentStatus,
+        staffStatus,
+        consentOrigin: effective ? (["invitation_activation", "customer_preferences"].includes(effective.source) ? "portal" : "manual") : null,
+        consentSource: effective?.source ?? direct?.source ?? null,
+        disclosureVersion: effective?.disclosure_version ?? direct?.disclosure_version ?? null,
+        consentedAt: effective?.consented_at ?? null,
+        withdrawnAt: direct?.withdrawn_at ?? null,
+        consentScope: effective ? "TPF operational SMS" : null,
+        verifiedByRepresentative: inherited ? inherited.repName : null,
+      };
+    }),
+    items: messages.rows,
+    completedPayouts: payouts.rows,
+    total: count.rows[0].total,
+    page,
+    pageSize: 15,
+    canManageConsent: actor.privileged,
+    config: { liveEnabled: config.liveEnabled, message: config.message, readiness: smsPublicReadiness(config) },
+    templates: smsTemplates,
+  };
 }
 export const consentInput = z.object({
   contactKey: z.string().max(80), state: z.enum(["granted", "revoked"]),

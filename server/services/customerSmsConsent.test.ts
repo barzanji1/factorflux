@@ -194,3 +194,82 @@ dbTest("Legacy carrier preferences do not require weakening modern carrier verif
   await pool.query("UPDATE carrier_portal_users SET auth_version=auth_version+1 WHERE id=$1", [second.id]);
   assert.equal((await fetch(origin + "/api/portal/sms-preferences", { headers })).status, 401);
 });
+
+dbTest("Portal SMS opt-in syncs automatically to staff conversations, respects phone changes, STOP, and company isolation", async () => {
+  const sharedPhone = "+13035550129";
+  const otherBrokerId = (await pool.query(
+    "INSERT INTO brokers(name,contact_person,email,phone,status) VALUES('Other Isolation Broker','Other Contact','other-iso@example.invalid',$1,'active') RETURNING id",
+    [sharedPhone],
+  )).rows[0].id;
+
+  // Before portal opt-in, broker primary directory phone has no consent
+  const beforeList = await listSms("broker", brokerId, admin, 1, cfg);
+  const beforePrimary = beforeList.contacts.find(c => c.key === "primary")!;
+  assert.equal(beforePrimary.consentStatus, "consent_required");
+  assert.equal(beforePrimary.staffStatus, "consent_required");
+
+  // Representative activates broker portal with explicit SMS opt-in on the company's phone
+  const syncedRep = (await activate("broker", brokerId, "broker-sync-rep", { phone: sharedPhone, consent: true, disclosureVersion: SMS_DISCLOSURE_VERSION })).identity;
+
+  // Staff SMS conversation immediately recognizes verified portal consent on both portal rep and matching company phone
+  const afterList = await listSms("broker", brokerId, admin, 1, cfg);
+  const portalContact = afterList.contacts.find(c => c.key === `portal:${syncedRep.id}`)!;
+  const syncedPrimary = afterList.contacts.find(c => c.key === "primary")!;
+  assert.equal(portalContact.consentStatus, "consent_verified");
+  assert.equal(portalContact.staffStatus, "consent_verified");
+  assert.equal(portalContact.consentOrigin, "portal");
+  assert.equal(portalContact.consentSource, "invitation_activation");
+  assert.equal(portalContact.disclosureVersion, SMS_DISCLOSURE_VERSION);
+  assert.ok(portalContact.consentedAt);
+
+  assert.equal(syncedPrimary.consentStatus, "consent_verified");
+  assert.equal(syncedPrimary.consentOrigin, "portal");
+  assert.equal(syncedPrimary.verifiedByRepresentative, "Fictional Representative");
+
+  // Both contacts can prepare operational SMS without manual Record Consent
+  await prepareSms("broker", brokerId, admin, { contactKey: `portal:${syncedRep.id}`, template: "general", body: "TPF: Portal synced update. Reply STOP to opt out." }, cfg);
+  await prepareSms("broker", brokerId, admin, { contactKey: "primary", template: "general", body: "TPF: Primary synced update. Reply STOP to opt out." }, cfg);
+
+  // Delivery availability remains independently enforced when live SMS is disabled
+  const liveOffCfg = { ...cfg, liveEnabled: false, message: "Live SMS is disabled." };
+  const liveOffList = await listSms("broker", brokerId, admin, 1, liveOffCfg);
+  const liveOffPortal = liveOffList.contacts.find(c => c.key === `portal:${syncedRep.id}`)!;
+  assert.equal(liveOffPortal.consentStatus, "consent_verified");
+  assert.equal(liveOffPortal.staffStatus, "delivery_unavailable");
+  await assert.rejects(
+    prepareSms("broker", brokerId, admin, { contactKey: `portal:${syncedRep.id}`, template: "general", body: "TPF: Should block live off. Reply STOP to opt out." }, liveOffCfg),
+    (err: any) => err?.status === 503,
+  );
+
+  // Cross-company isolation: another broker with the same phone never inherits consent
+  const otherList = await listSms("broker", otherBrokerId, admin, 1, cfg);
+  const otherPrimary = otherList.contacts.find(c => c.key === "primary")!;
+  assert.equal(otherPrimary.consentStatus, "consent_required");
+  await assert.rejects(
+    prepareSms("broker", otherBrokerId, admin, { contactKey: "primary", template: "general", body: "TPF: Cross company must fail. Reply STOP to opt out." }, cfg),
+    (err: any) => err?.status === 409,
+  );
+
+  // Phone-number change without new opt-in revokes old number and requires fresh consent for new number
+  const newPhone = "+13035550131";
+  await updateCustomerSmsConsent(syncedRep, { phone: newPhone, consent: false });
+  const changedList = await listSms("broker", brokerId, admin, 1, cfg);
+  assert.equal(changedList.contacts.find(c => c.key === `portal:${syncedRep.id}`)!.consentStatus, "consent_required");
+  assert.equal(changedList.contacts.find(c => c.key === "primary")!.consentStatus, "opted_out");
+  await assert.rejects(
+    prepareSms("broker", brokerId, admin, { contactKey: `portal:${syncedRep.id}`, template: "general", body: "TPF: Unconsented new phone. Reply STOP to opt out." }, cfg),
+    (err: any) => err?.status === 409,
+  );
+
+  // Fresh opt-in on new phone verifies new number; Twilio STOP immediately overrides it
+  await updateCustomerSmsConsent(syncedRep, { phone: newPhone, consent: true, disclosureVersion: SMS_DISCLOSURE_VERSION });
+  assert.equal((await listSms("broker", brokerId, admin, 1, cfg)).contacts.find(c => c.key === `portal:${syncedRep.id}`)!.consentStatus, "consent_verified");
+  await inboundSms({ MessageSid: messageSid(), From: newPhone, To: cfg.from, Body: "STOP" }, cfg);
+  const stoppedContact = (await listSms("broker", brokerId, admin, 1, cfg)).contacts.find(c => c.key === `portal:${syncedRep.id}`)!;
+  assert.equal(stoppedContact.consentStatus, "opted_out");
+  assert.equal(stoppedContact.staffStatus, "opted_out");
+  await assert.rejects(
+    prepareSms("broker", brokerId, admin, { contactKey: `portal:${syncedRep.id}`, template: "general", body: "TPF: Blocked after STOP. Reply STOP to opt out." }, cfg),
+    (err: any) => err?.status === 409,
+  );
+});
