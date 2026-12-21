@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import session from "express-session";
 import { pool } from "../db";
-import { createExternalAccess, deactivateExternal, tokenHash, credentialRealms } from "./externalAccess";
+import { createExternalAccess, deactivateExternal, reactivateExternal, tokenHash, credentialRealms, invitationSelect, safeInvitation } from "./externalAccess";
+import { registerExternalAccessRoutes } from "../routes/externalAccess";
 import { registerUnifiedAuth } from "../routes/unifiedAuth";
 import { requireClientJwt, createClientAuth } from "./clientApiAuth";
 import { brokerIdentity } from "./brokerPortalAuth";
@@ -367,5 +368,96 @@ test("invitation-only external access: real PostgreSQL isolation, lifecycle and 
     );
     const afterBadToken = (await pool.query("SELECT verified_at FROM broker_portal_users WHERE lower(btrim(email))=$1", [unverifiedEmail])).rows[0];
     assert.equal(afterBadToken.verified_at, null);
+  });
+
+  await t.test("authoritative invitation lifecycle visibility, reactivation, and staff route permissions", async () => {
+    const carrierVis = await activate("carrier", carrier, "vis-carrier");
+    const brokerVis = await activate("broker", broker, "vis-broker");
+
+    const fetchInvite = async (id: number) =>
+      safeInvitation((await pool.query(`${invitationSelect} WHERE i.id=$1`, [id])).rows[0]);
+
+    // Immediately after activation, lifecycleStatus is accepted_active with linked accountId
+    const activeCarrierInv = await fetchInvite(carrierVis.invitation.id);
+    assert.equal(activeCarrierInv.status, "redeemed");
+    assert.equal(activeCarrierInv.lifecycleStatus, "accepted_active");
+    assert.equal(activeCarrierInv.accountEnabled, true);
+    assert.equal(activeCarrierInv.accountId, carrierVis.id);
+
+    const activeBrokerInv = await fetchInvite(brokerVis.invitation.id);
+    assert.equal(activeBrokerInv.lifecycleStatus, "accepted_active");
+    assert.equal(activeBrokerInv.accountEnabled, true);
+    assert.equal(activeBrokerInv.accountId, brokerVis.id);
+
+    // Deactivating transitions the authoritative invitation status to access_disabled
+    await deactivateExternal("carrier", carrierVis.id, admin, async () => {});
+    await deactivateExternal("broker", brokerVis.id, admin, async () => {});
+    assert.equal((await fetchInvite(carrierVis.invitation.id)).lifecycleStatus, "access_disabled");
+    assert.equal((await fetchInvite(brokerVis.invitation.id)).lifecycleStatus, "access_disabled");
+
+    // Re-inviting a deactivated representative returns canReactivate metadata instead of creating a duplicate
+    await assert.rejects(
+      () => access.issue("carrier", carrier, `  ${carrierVis.invitation.email.toUpperCase()} `, admin),
+      (err: any) => err?.status === 409 && err?.details?.code === "INACTIVE_COMPANY_ACCOUNT" && err?.details?.canReactivate === true && err?.details?.accountId === carrierVis.id,
+    );
+
+    // Unauthorized reactivation fails closed
+    await assert.rejects(
+      () => reactivateExternal("carrier", carrierVis.id, admin, async () => { throw new Error("denied"); }),
+      /denied/,
+    );
+
+    // HTTP route tests: staff permissions, summaries, and carrier/broker isolation
+    const processorId = `${name}-proc`;
+    await pool.query("INSERT INTO users(id,email,role,status) VALUES($1,$2,'employee','active')", [processorId, `${processorId}@example.invalid`]);
+    await pool.query("UPDATE clients SET assigned_processor=$1 WHERE id=$2", [processorId, carrier]);
+
+    const app = express();
+    app.use(express.json());
+    let currentStaff: { id: string; role: string } = { id: admin, role: "admin" };
+    const staffAuth: RequestHandler = (req: any, _res, next) => { req.user = currentStaff; next(); };
+    registerExternalAccessRoutes(app, staffAuth);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise<void>(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${(server.address() as any).port}`;
+    const api = (path: string, method = "GET") => fetch(`${base}${path}`, {
+      method,
+      headers: method === "POST" ? { "Content-Type": "application/json", Origin: base } : {},
+    });
+    try {
+      // Processor assigned to `carrier` cannot access `otherCarrier` (404) or reactivate `broker` without brokers permission (403)
+      currentStaff = { id: processorId, role: "employee" };
+      assert.equal((await api(`/api/access/invitations?role=carrier&companyId=${otherCarrier}`)).status, 404);
+      assert.equal((await api(`/api/access/accounts/broker/${brokerVis.id}/reactivate`, "POST")).status, 403);
+
+      // Admin can inspect summaries and reactivate both carrier and broker accounts
+      currentStaff = { id: admin, role: "admin" };
+      const invBefore = await (await api(`/api/access/invitations?role=carrier&companyId=${carrier}`)).json();
+      assert.ok(invBefore.summary.disabled >= 1);
+      const acctBefore = await (await api(`/api/access/accounts?role=carrier&companyId=${carrier}`)).json();
+      const disabledRow = acctBefore.items.find((r: any) => r.id === carrierVis.id);
+      assert.equal(disabledRow.accessStatus, "access_disabled");
+      assert.equal(disabledRow.canReactivate, true);
+
+      assert.equal((await api(`/api/access/accounts/carrier/${carrierVis.id}/reactivate`, "POST")).status, 200);
+      assert.equal((await api(`/api/access/accounts/broker/${brokerVis.id}/reactivate`, "POST")).status, 200);
+
+      assert.equal((await fetchInvite(carrierVis.invitation.id)).lifecycleStatus, "accepted_active");
+      assert.equal((await fetchInvite(brokerVis.invitation.id)).lifecycleStatus, "accepted_active");
+
+      const acctAfter = await (await api(`/api/access/accounts?role=broker&companyId=${broker}`)).json();
+      const brokerRow = acctAfter.items.find((r: any) => r.id === brokerVis.id);
+      assert.equal(brokerRow.enabled, true);
+      assert.equal(brokerRow.accessStatus, "accepted_active");
+      assert.equal(brokerRow.canReactivate, false);
+
+      // Reactivating an already active account fails closed with 409
+      assert.equal((await api(`/api/access/accounts/broker/${brokerVis.id}/reactivate`, "POST")).status, 409);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM external_access_audit WHERE account_id=$1 AND event='account_reactivated'", [carrierVis.id])).rows[0].n, 1);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await pool.query("UPDATE clients SET assigned_processor=NULL WHERE id=$1", [carrier]);
+      await pool.query("DELETE FROM users WHERE id=$1", [processorId]);
+    }
   });
 });

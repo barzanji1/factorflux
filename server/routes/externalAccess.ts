@@ -6,7 +6,7 @@ import { pool } from "../db";
 import { storage } from "../storage";
 import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
 import { accessOrigin, accessCors, retireBrowserIdentity } from "../services/accessSession";
-import { AccessError, accessRole, accessEmail, accessToken, externalAccess, invitationSelect, safeInvitation, companyFor, deactivateExternal, type AccessRole } from "../services/externalAccess";
+import { AccessError, accessRole, accessEmail, accessToken, externalAccess, invitationSelect, safeInvitation, companyFor, deactivateExternal, reactivateExternal, type AccessRole } from "../services/externalAccess";
 
 const idValue = z.coerce.number().int().positive().max(2147483647);
 const pageValue = z.coerce.number().int().min(1).max(100000).default(1);
@@ -91,9 +91,36 @@ export function registerExternalAccessRoutes(app: Express, authenticate: Request
   staff.get("/invitations", wrap(async (req, res) => {
     const role = accessRole.parse(req.query.role), companyId = idValue.parse(req.query.companyId), page = pageValue.parse(req.query.page);
     await authorize(req, role, companyId);
-    const result = await pool.query(`${invitationSelect} WHERE i.role=$1 AND coalesce(i.carrier_id,i.broker_id)=$2 ORDER BY i.id DESC LIMIT 15 OFFSET $3`, [role, companyId, (page - 1) * 15]);
-    const total = await pool.query("SELECT count(*)::int AS n FROM external_access_invitations WHERE role=$1 AND coalesce(carrier_id,broker_id)=$2", [role, companyId]);
-    res.json({ items: result.rows.map(safeInvitation), total: total.rows[0].n, page, pageSize: 15 });
+    const [result, summaryResult] = await Promise.all([
+      pool.query(`${invitationSelect} WHERE i.role=$1 AND coalesce(i.carrier_id,i.broker_id)=$2 ORDER BY i.id DESC LIMIT 15 OFFSET $3`, [role, companyId, (page - 1) * 15]),
+      pool.query(
+        `SELECT count(*)::int AS total,
+          count(*) FILTER (WHERE i.revoked_at IS NULL AND i.redeemed_at IS NULL AND i.expires_at>now())::int AS pending,
+          count(*) FILTER (WHERE i.revoked_at IS NULL AND i.redeemed_at IS NULL AND i.expires_at<=now())::int AS expired,
+          count(*) FILTER (WHERE i.revoked_at IS NOT NULL)::int AS revoked,
+          count(*) FILTER (WHERE i.revoked_at IS NULL AND i.redeemed_at IS NOT NULL AND CASE
+            WHEN i.role='carrier' THEN (cu.status='active' AND cu.client_email_verified_at IS NOT NULL)
+            WHEN i.role='broker' THEN (NOT COALESCE(bu.disabled,false) AND bu.verified_at IS NOT NULL)
+            ELSE true END)::int AS active,
+          count(*) FILTER (WHERE i.revoked_at IS NULL AND i.redeemed_at IS NOT NULL AND CASE
+            WHEN i.role='carrier' AND cu.id IS NOT NULL THEN NOT (cu.status='active' AND cu.client_email_verified_at IS NOT NULL)
+            WHEN i.role='broker' AND bu.id IS NOT NULL THEN NOT (NOT COALESCE(bu.disabled,false) AND bu.verified_at IS NOT NULL)
+            ELSE false END)::int AS disabled
+         FROM external_access_invitations i
+         LEFT JOIN carrier_portal_users cu ON cu.id=i.carrier_user_id AND i.role='carrier'
+         LEFT JOIN broker_portal_users bu ON bu.id=i.broker_user_id AND i.role='broker'
+         WHERE i.role=$1 AND coalesce(i.carrier_id,i.broker_id)=$2`,
+        [role, companyId],
+      ),
+    ]);
+    const counts = summaryResult.rows[0] ?? { total: 0, pending: 0, expired: 0, revoked: 0, active: 0, disabled: 0 };
+    res.json({
+      items: result.rows.map(safeInvitation),
+      total: counts.total,
+      summary: { pending: counts.pending, active: counts.active, disabled: counts.disabled, expired: counts.expired, revoked: counts.revoked },
+      page,
+      pageSize: 15,
+    });
   }));
   staff.post("/invitations", accessOrigin, wrap(async (req, res) => {
     const value = z.object({ role: accessRole, companyId: idValue, email: accessEmail }).strict().parse(req.body);
@@ -106,14 +133,42 @@ export function registerExternalAccessRoutes(app: Express, authenticate: Request
     const role = accessRole.parse(req.query.role), companyId = idValue.parse(req.query.companyId), page = pageValue.parse(req.query.page);
     await authorize(req, role, companyId);
     const carrier = role === "carrier";
-    const result = await pool.query(`SELECT id,email,${carrier ? "client_contact_name" : "contact_name"} AS "displayName",
-      company_name AS "companyName",${carrier ? "status='active' AND client_email_verified_at IS NOT NULL" : "NOT disabled AND verified_at IS NOT NULL"} AS enabled,count(*) OVER()::int AS total
-      FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1
-      ORDER BY id DESC LIMIT 15 OFFSET $2`, [companyId, (page - 1) * 15]);
-    res.json({ items: result.rows.map(({ total, ...row }) => ({ ...row, role })), total: result.rows[0]?.total ?? 0, page, pageSize: 15 });
+    const enabledExpr = carrier ? "status='active' AND client_email_verified_at IS NOT NULL" : "NOT COALESCE(disabled,false) AND verified_at IS NOT NULL";
+    const reactivatableExpr = carrier ? "status='suspended' AND client_email_verified_at IS NOT NULL" : "COALESCE(disabled,false) AND verified_at IS NOT NULL";
+    const [result, summaryResult] = await Promise.all([
+      pool.query(`SELECT id,email,${carrier ? "client_contact_name" : "contact_name"} AS "displayName",
+        company_name AS "companyName",
+        (${enabledExpr}) AS enabled,
+        (${reactivatableExpr}) AS "canReactivate",
+        ${carrier ? "client_email_verified_at" : "verified_at"} AS "activatedAt",
+        access_invited_at AS "invitedAt",
+        count(*) OVER()::int AS total
+        FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1
+        ORDER BY (${enabledExpr}) DESC, id DESC LIMIT 15 OFFSET $2`, [companyId, (page - 1) * 15]),
+      pool.query(`SELECT count(*)::int AS total,
+        count(*) FILTER (WHERE ${enabledExpr})::int AS active,
+        count(*) FILTER (WHERE ${reactivatableExpr})::int AS disabled
+        FROM ${carrier ? "carrier_portal_users" : "broker_portal_users"} WHERE ${carrier ? "carrier_id" : "broker_id"}=$1`, [companyId]),
+    ]);
+    const counts = summaryResult.rows[0] ?? { total: 0, active: 0, disabled: 0 };
+    res.json({
+      items: result.rows.map(({ total, ...row }) => ({
+        ...row,
+        role,
+        accessStatus: row.enabled ? "accepted_active" : row.canReactivate ? "access_disabled" : "pending",
+      })),
+      total: counts.total,
+      summary: { active: counts.active, disabled: counts.disabled },
+      page,
+      pageSize: 15,
+    });
   }));
   staff.post("/accounts/:role/:id/deactivate", accessOrigin, wrap(async (req, res) => {
     await deactivateExternal(accessRole.parse(req.params.role), idValue.parse(req.params.id), req.user.id, (role, id) => authorize(req, role, id).then(() => undefined));
+    res.json({ success: true });
+  }));
+  staff.post("/accounts/:role/:id/reactivate", accessOrigin, wrap(async (req, res) => {
+    await reactivateExternal(accessRole.parse(req.params.role), idValue.parse(req.params.id), req.user.id, (role, id) => authorize(req, role, id).then(() => undefined));
     res.json({ success: true });
   }));
   staff.use((_req, res) => { res.status(404).json({ message: "Access management endpoint not found." }); });

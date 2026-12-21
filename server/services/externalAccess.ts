@@ -26,6 +26,8 @@ export type AccessErrorDetails = {
     | "pending_invitation_other_company";
   invitationId?: number;
   canResend?: boolean;
+  accountId?: number;
+  canReactivate?: boolean;
 };
 
 export class AccessError extends Error {
@@ -148,8 +150,13 @@ function assertNoBlockingIdentity(rows: IdentityRow[], role: AccessRole, company
   if (existing.disabled || (existing.realm === "carrier" && existing.status !== "active")) {
     throw new AccessError(
       409,
-      `A deactivated ${role} account for this company already uses this email. Contact an administrator to review access or invite another representative email.`,
-      { code: "INACTIVE_COMPANY_ACCOUNT", conflictType: "existing_same_company_inactive" },
+      `A deactivated ${role} account for this company already uses this email. Reactivate the existing representative below or invite another representative email.`,
+      {
+        code: "INACTIVE_COMPANY_ACCOUNT",
+        conflictType: "existing_same_company_inactive",
+        accountId: Number(existing.id),
+        canReactivate: existing.verified,
+      },
     );
   }
   throw new AccessError(
@@ -199,13 +206,48 @@ function invitationCompany(row: any): number {
     throw new AccessError(410, "This invitation is unavailable.");
   return id;
 }
+export type InvitationLifecycleStatus = "pending" | "accepted_active" | "expired" | "revoked" | "access_disabled";
+
 function safeInvitation(row: any) {
-  return { id: row.id, role: row.role, email: row.email, companyId: row.carrier_id ?? row.broker_id,
-    companyName: row.company_name, expiresAt: row.expires_at, deliveryStatus: row.delivery_status,
-    status: row.revoked_at ? "revoked" : row.redeemed_at ? "redeemed" : +new Date(row.expires_at) <= Date.now() ? "expired" : "pending" };
+  const status = row.revoked_at ? "revoked" : row.redeemed_at ? "redeemed" : +new Date(row.expires_at) <= Date.now() ? "expired" : "pending";
+  const accountEnabled = typeof row.account_enabled === "boolean" ? row.account_enabled : null;
+  const lifecycleStatus: InvitationLifecycleStatus =
+    status === "revoked" ? "revoked"
+      : status === "redeemed" ? (accountEnabled === false ? "access_disabled" : "accepted_active")
+      : status === "expired" ? "expired"
+      : "pending";
+  return {
+    id: row.id,
+    role: row.role,
+    email: row.email,
+    companyId: row.carrier_id ?? row.broker_id,
+    companyName: row.company_name,
+    createdAt: row.created_at ?? null,
+    expiresAt: row.expires_at,
+    redeemedAt: row.redeemed_at ?? null,
+    revokedAt: row.revoked_at ?? null,
+    deliveryStatus: row.delivery_status,
+    status,
+    lifecycleStatus,
+    accountId: row.linked_account_id ?? row.carrier_user_id ?? row.broker_user_id ?? null,
+    accountEnabled,
+    displayName: row.linked_display_name ?? null,
+  };
 }
-const invitationSelect = `SELECT i.*,coalesce(c.name,b.name) AS company_name FROM external_access_invitations i
-  LEFT JOIN clients c ON c.id=i.carrier_id LEFT JOIN brokers b ON b.id=i.broker_id`;
+const invitationSelect = `SELECT i.*,
+  coalesce(c.name,b.name) AS company_name,
+  CASE
+    WHEN i.role='carrier' AND cu.id IS NOT NULL THEN (cu.status='active' AND cu.client_email_verified_at IS NOT NULL)
+    WHEN i.role='broker' AND bu.id IS NOT NULL THEN (NOT COALESCE(bu.disabled,false) AND bu.verified_at IS NOT NULL)
+    ELSE NULL
+  END AS account_enabled,
+  coalesce(cu.id,bu.id) AS linked_account_id,
+  coalesce(cu.client_contact_name,bu.contact_name) AS linked_display_name
+  FROM external_access_invitations i
+  LEFT JOIN clients c ON c.id=i.carrier_id
+  LEFT JOIN brokers b ON b.id=i.broker_id
+  LEFT JOIN carrier_portal_users cu ON cu.id=i.carrier_user_id AND i.role='carrier'
+  LEFT JOIN broker_portal_users bu ON bu.id=i.broker_user_id AND i.role='broker'`;
 
 export function createExternalAccess(send: AccessSender = sendAccessEmail) {
   async function deliver(row: any, token: string) {
@@ -411,6 +453,31 @@ export async function deactivateExternal(role: AccessRole, id: number, staffId: 
     await revokeAccountSessions(tx, role, id);
     await tx.query("UPDATE external_password_resets SET consumed_at=now() WHERE role=$1 AND account_id=$2", [role, id]);
     await audit(tx, "account_deactivated", role, companyId, staffId, null, id);
+  });
+}
+export async function reactivateExternal(role: AccessRole, id: number, staffId: string, authorize: (role: AccessRole, companyId: number) => Promise<void>) {
+  await clientTransaction(async tx => {
+    const row = (await tx.query(`SELECT * FROM ${accountTable(role)} WHERE id=$1 FOR UPDATE`, [id])).rows[0];
+    if (!row) throw new AccessError(404, "Account not found.");
+    const companyId = row.carrier_id ?? row.broker_id;
+    await authorize(role, companyId);
+    await companyFor(role, companyId, tx);
+    const normalizedEmail = String(row.email || "").trim().toLowerCase();
+    await lockEmail(tx, normalizedEmail);
+    const realms = await credentialRealms(normalizedEmail, tx);
+    if (realms.length > 1) {
+      throw new AccessError(409, "This email has conflicting identities across account types. Resolve the duplicate identity before reactivating access.", {
+        code: "CONFLICTING_IDENTITY",
+        conflictType: "conflicting_identities",
+      });
+    }
+    const verified = role === "carrier" ? Boolean(row.client_email_verified_at) : Boolean(row.verified_at);
+    const isDisabled = role === "carrier" ? row.status === "suspended" : Boolean(row.disabled);
+    if (!verified || !isDisabled) {
+      throw new AccessError(409, "Only verified deactivated customer accounts can be reactivated.");
+    }
+    await tx.query(`UPDATE ${accountTable(role)} SET ${role === "carrier" ? "status='active'" : "disabled=false"},auth_version=COALESCE(auth_version,0)+1 WHERE id=$1`, [id]);
+    await audit(tx, "account_reactivated", role, companyId, staffId, null, id);
   });
 }
 export const externalAccess = createExternalAccess();
