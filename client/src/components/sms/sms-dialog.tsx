@@ -27,7 +27,8 @@ type SmsItem = { id: string; body: string; direction: string; status: string; co
 type SmsTemplate = { id: string; name: string; body: string; disabled?: boolean; reason?: string };
 type SmsPayout = { id: number; invoiceId: number; invoiceNumber: string };
 type ReadinessItem = { state?: string; label?: string };
-type SmsPage = { contacts: SmsContact[]; items: SmsItem[]; total: number; page: number; pageSize: number; config: { liveEnabled: boolean; message: string; readiness?: { connection?: ReadinessItem; sender?: ReadinessItem; approval?: ReadinessItem; webhooksEnabled?: boolean } }; templates?: SmsTemplate[]; completedPayouts?: SmsPayout[]; canManageConsent?: boolean };
+type SmsReadiness = { connection?: ReadinessItem; sender?: ReadinessItem; approval?: ReadinessItem; webhooksEnabled?: boolean; deliveryState?: string; deliveryLabel?: string; blockers?: string[] };
+type SmsPage = { contacts: SmsContact[]; items: SmsItem[]; total: number; page: number; pageSize: number; config: { liveEnabled: boolean; message: string; readiness?: SmsReadiness }; templates?: SmsTemplate[]; completedPayouts?: SmsPayout[]; canManageConsent?: boolean };
 type PreparedMessage = { confirmationToken: string; recipient: { name: string; phone: string }; body: string; segments: { encoding: string; segments: number; units: number }; expiresAt: string };
 type ReviewPage = { items: Array<{ id: string; body: string; phone: string; from?: string; received_at?: string; created_at?: string }>; total: number; page: number; pageSize: number };
 type SendSmsResponse = { message?: { id?: string; status?: string } };
@@ -286,6 +287,8 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     if (template && !template.disabled) setBody(template.body);
     setPayoutId("");
   };
+  const readiness = data?.config.readiness;
+  const deliveryBadgeLabel = readiness?.deliveryLabel || smsStatusLabel("delivery_unavailable");
   const contextualWarning = selectedContact && selectedConsentStatus === "opted_out"
     ? "Opted Out: This recipient has opted out or been suppressed. Older consent records cannot override an opt-out."
     : selectedContact && selectedConsentStatus === "consent_required"
@@ -293,10 +296,9 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
         ? "Consent Required: This representative has not opted into operational SMS in their customer portal."
         : "Consent Required: No qualifying SMS consent is on file for this number. Directory membership is not permission to message."
       : !data?.config.liveEnabled
-        ? `Delivery Unavailable: ${data?.config.message || "Live SMS sending is disabled until authorized. Qualifying consent and conversation history remain available."}`
+        ? `${deliveryBadgeLabel}: ${data?.config.message || "Live SMS sending is disabled until authorized. Qualifying consent and conversation history remain available."}`
         : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
           : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
-  const readiness = data?.config.readiness;
   const loadOlder = () => {
     if (lastLoadedPage >= pageCount || isFetching) return;
     if (scrollRef.current) pendingScrollHeight.current = scrollRef.current.scrollHeight;
@@ -348,10 +350,10 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
           )}
           {data && liveDisabled && (
             <span
-              data-sms-delivery-status="delivery_unavailable"
+              data-sms-delivery-status={readiness?.deliveryState || "delivery_unavailable"}
               className="inline-flex items-center gap-1 rounded-full border border-[var(--ff-backoffice-warning)]/40 bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,transparent)] px-2 py-0.5 font-semibold text-[var(--ff-backoffice-warning)]"
             >
-              {smsStatusLabel("delivery_unavailable")}
+              {deliveryBadgeLabel}
             </span>
           )}
           {showManualConsent && (
@@ -380,6 +382,9 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
           <span>Sender: {readinessLabel(readiness.sender)}</span>
           <span>Approval: {readinessLabel(readiness.approval)}</span>
           <span>Webhook configuration: {typeof readiness.webhooksEnabled === "boolean" ? readiness.webhooksEnabled ? "Enabled" : "Disabled" : "Unknown / unverified"}</span>
+          {Array.isArray(readiness.blockers) && readiness.blockers.length > 0 && (
+            <span>Remaining blocker{readiness.blockers.length === 1 ? "" : "s"}: {readiness.blockers.join(" ")}</span>
+          )}
           <span>Configuration is not a live provider check. No connectivity or campaign approval is implied.</span>
           </div>
         </details>}

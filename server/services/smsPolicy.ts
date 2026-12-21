@@ -27,13 +27,68 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
     !/^MG[a-fA-F0-9]{32}$/.test(messagingServiceSid) && "MESSAGING_SERVICE_SID",
     !validBase && "CALLBACK_BASE",
   ].filter((name): name is string => !!name).map(name => prefix + name);
+  const webhooksEnabled = configured && get("ADVANCED_OPTOUT_CONFIRMED") === "true" && get("WEBHOOKS_ENABLED") === "true";
+
+  const missingCompliance = [
+    get("A2P_APPROVED") !== "true" && "A2P 10DLC approval",
+    get("USE_CASE_APPROVED") !== "true" && "financial use-case clearance",
+    get("ADVANCED_OPTOUT_CONFIRMED") !== "true" && "Advanced Opt-Out confirmation",
+  ].filter((item): item is string => !!item);
+
+  const missingConfigLabels = [
+    (!/^AC[a-fA-F0-9]{32}$/.test(accountSid) || !authToken) && "Twilio credentials",
+    !/^\+[1-9]\d{7,14}$/.test(from) && "approved sender number",
+    !/^MG[a-fA-F0-9]{32}$/.test(messagingServiceSid) && "Messaging Service SID",
+    !validBase && "HTTPS webhook callback base",
+    overlapsOtherRealm && "non-overlapping environment sender configuration",
+  ].filter((item): item is string => !!item);
+
+  type SmsDeliveryState = "live_enabled" | "intentionally_disabled" | "compliance_not_confirmed" | "missing_configuration" | "non_production_environment";
+  let deliveryState: SmsDeliveryState;
+  let deliveryLabel: string;
+  let blockers: string[];
+  let message: string;
+
+  if (liveEnabled) {
+    deliveryState = "live_enabled";
+    deliveryLabel = "Live SMS Enabled";
+    blockers = [];
+    message = "Live SMS enabled. Each message requires explicit confirmation.";
+  } else if (environment !== "production") {
+    deliveryState = "non_production_environment";
+    deliveryLabel = "Disabled in Development";
+    blockers = ["Live SMS delivery is restricted to production environments."];
+    message = "Live SMS delivery is disabled outside production. Production credentials are never used in development or test environments. Nothing will be sent.";
+  } else if (!configured) {
+    deliveryState = "missing_configuration";
+    deliveryLabel = "Configuration Incomplete";
+    blockers = missingConfigLabels.map(item => `Missing or invalid ${item}.`);
+    message = `Live SMS is unavailable because required server configuration is incomplete: ${missingConfigLabels.join(", ")}. Nothing will be sent.`;
+  } else if (!complianceApproved) {
+    deliveryState = "compliance_not_confirmed";
+    deliveryLabel = "Compliance Pending";
+    blockers = missingCompliance.map(item => `Pending ${item}.`);
+    message = `Provider configuration is present, but live SMS is blocked pending compliance confirmation: ${missingCompliance.join(", ")}. Nothing will be sent.`;
+  } else {
+    deliveryState = "intentionally_disabled";
+    deliveryLabel = "Live Delivery Off";
+    blockers = [
+      "Production live SMS activation flag is intentionally off (SMS_PRODUCTION_LIVE_ENABLED=false).",
+      ...(!webhooksEnabled ? ["Signed Twilio webhook processing is also off (SMS_PRODUCTION_WEBHOOKS_ENABLED=false)."] : []),
+    ];
+    message = webhooksEnabled
+      ? "Provider credentials, approved sender, and compliance clearances are configured. Live SMS delivery is intentionally disabled pending explicit activation. Nothing will be sent."
+      : "Provider credentials, approved sender, and compliance clearances are configured. Live SMS delivery and signed webhooks are intentionally disabled pending controlled activation. Nothing will be sent.";
+  }
+
   return {
     environment, accountSid, authToken, from, messagingServiceSid,
     missingConfiguration, overlapsOtherRealm, complianceApproved,
     callbackBase: callbackBase.replace(/\/$/, ""), configured, liveEnabled,
-    webhooksEnabled: configured && get("ADVANCED_OPTOUT_CONFIRMED") === "true" && get("WEBHOOKS_ENABLED") === "true",
+    webhooksEnabled,
+    deliveryState, deliveryLabel, blockers,
     dailySegments: Math.max(1, Math.min(10000, Number(get("DAILY_SEGMENT_LIMIT")) || 100)),
-    message: liveEnabled ? "Live SMS enabled. Each message requires explicit confirmation." : "Live SMS is disabled. Provider credentials, approved sender, use-case clearance and explicit activation are required. Nothing will be sent.",
+    message,
   };
 }
 export type SmsConfig = ReturnType<typeof smsConfig>;
@@ -56,6 +111,9 @@ export function smsPublicReadiness(config: SmsConfig) {
       label: config.complianceApproved ? "Compliance clearance recorded by staff" : "Messaging approval not confirmed",
     },
     webhooksEnabled: config.webhooksEnabled,
+    deliveryState: config.deliveryState,
+    deliveryLabel: config.deliveryLabel,
+    blockers: config.blockers,
   };
 }
 export function validTwilioSignature(token: string, url: string, fields: Record<string, unknown>, signature: string) {

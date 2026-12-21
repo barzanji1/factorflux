@@ -30,3 +30,54 @@ test("Development availability does not borrow production credentials or claim c
   assert.match(smsPublicReadiness(config).approval.label, /recorded by staff/);
   assert.equal(config.liveEnabled, false);
 });
+
+test("SMS readiness distinguishes intentionally disabled live delivery from missing configuration or compliance", () => {
+  const baseProd = {
+    NODE_ENV: "production",
+    SMS_PRODUCTION_ACCOUNT_SID: `AC${"1".repeat(32)}`,
+    SMS_PRODUCTION_AUTH_TOKEN: "fictional-secret-do-not-expose",
+    SMS_PRODUCTION_FROM: "+13855503921",
+    SMS_PRODUCTION_MESSAGING_SERVICE_SID: `MG${"2".repeat(32)}`,
+    SMS_PRODUCTION_CALLBACK_BASE: "https://factorflux.co",
+  };
+
+  const missingCfg = smsConfig({ NODE_ENV: "production" });
+  assert.equal(missingCfg.deliveryState, "missing_configuration");
+  assert.equal(missingCfg.deliveryLabel, "Configuration Incomplete");
+  assert.match(missingCfg.message, /server configuration is incomplete/i);
+
+  const pendingCompliance = smsConfig(baseProd);
+  assert.equal(pendingCompliance.deliveryState, "compliance_not_confirmed");
+  assert.equal(pendingCompliance.deliveryLabel, "Compliance Pending");
+  assert.match(pendingCompliance.message, /A2P 10DLC approval/);
+
+  const intentionallyOff = smsConfig({
+    ...baseProd,
+    SMS_PRODUCTION_A2P_APPROVED: "true",
+    SMS_PRODUCTION_USE_CASE_APPROVED: "true",
+    SMS_PRODUCTION_ADVANCED_OPTOUT_CONFIRMED: "true",
+    SMS_PRODUCTION_LIVE_ENABLED: "false",
+    SMS_PRODUCTION_WEBHOOKS_ENABLED: "false",
+  });
+  assert.equal(intentionallyOff.deliveryState, "intentionally_disabled");
+  assert.equal(intentionallyOff.deliveryLabel, "Live Delivery Off");
+  assert.match(intentionallyOff.message, /intentionally disabled/i);
+  assert.equal(intentionallyOff.blockers.length, 2);
+  assert(!JSON.stringify(smsPublicReadiness(intentionallyOff)).includes(baseProd.SMS_PRODUCTION_AUTH_TOKEN));
+
+  const devEnv = smsConfig({ ...baseProd, NODE_ENV: "development" });
+  assert.equal(devEnv.deliveryState, "non_production_environment");
+  assert.equal(devEnv.deliveryLabel, "Disabled in Development");
+
+  const enabled = smsConfig({
+    ...baseProd,
+    SMS_PRODUCTION_A2P_APPROVED: "true",
+    SMS_PRODUCTION_USE_CASE_APPROVED: "true",
+    SMS_PRODUCTION_ADVANCED_OPTOUT_CONFIRMED: "true",
+    SMS_PRODUCTION_LIVE_ENABLED: "true",
+    SMS_PRODUCTION_WEBHOOKS_ENABLED: "true",
+  });
+  assert.equal(enabled.deliveryState, "live_enabled");
+  assert.equal(enabled.liveEnabled, true);
+  assert.equal(enabled.blockers.length, 0);
+});
