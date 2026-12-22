@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { smsConfig, smsPublicReadiness } from "./smsPolicy";
+import { isSmsPhoneAllowlisted, smsConfig, smsPublicReadiness, twilioCreate } from "./smsPolicy";
 
 test("SMS availability metadata distinguishes configuration from verified provider status without secrets", () => {
   const env = {
@@ -80,4 +80,32 @@ test("SMS readiness distinguishes intentionally disabled live delivery from miss
   assert.equal(enabled.deliveryState, "live_enabled");
   assert.equal(enabled.liveEnabled, true);
   assert.equal(enabled.blockers.length, 0);
+});
+
+test("SMS_TEST_ALLOWLIST restricts outbound sends to listed E.164 numbers and allows all when empty", async () => {
+  const base = {
+    NODE_ENV: "production",
+    SMS_PRODUCTION_ACCOUNT_SID: `AC${"1".repeat(32)}`,
+    SMS_PRODUCTION_AUTH_TOKEN: "fictional-secret-do-not-expose",
+    SMS_PRODUCTION_FROM: "+13855503921",
+    SMS_PRODUCTION_MESSAGING_SERVICE_SID: `MG${"2".repeat(32)}`,
+    SMS_PRODUCTION_CALLBACK_BASE: "https://factorflux.co",
+    SMS_PRODUCTION_A2P_APPROVED: "true",
+    SMS_PRODUCTION_USE_CASE_APPROVED: "true",
+    SMS_PRODUCTION_ADVANCED_OPTOUT_CONFIRMED: "true",
+    SMS_PRODUCTION_LIVE_ENABLED: "true",
+  };
+  const openCfg = smsConfig(base);
+  assert.deepEqual(openCfg.testAllowlist, []);
+  assert.equal(isSmsPhoneAllowlisted(openCfg, "+18015551234"), true);
+
+  const restrictedCfg = smsConfig({ ...base, SMS_TEST_ALLOWLIST: " +18015551234 , +13855503921, invalid " });
+  assert.deepEqual(restrictedCfg.testAllowlist, ["+18015551234", "+13855503921"]);
+  assert.equal(isSmsPhoneAllowlisted(restrictedCfg, "+18015551234"), true);
+  assert.equal(isSmsPhoneAllowlisted(restrictedCfg, "+18015559999"), false);
+
+  await assert.rejects(
+    twilioCreate(restrictedCfg, { id: "msg-1", phone: "+18015559999", body: "TPF: Test. Reply STOP to opt out." }),
+    (err: any) => err?.message === "TEST_ALLOWLIST_BLOCKED" && err?.definitelyNotAccepted === true && err?.retryable === false,
+  );
 });

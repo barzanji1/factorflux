@@ -75,6 +75,6 @@ export function registerSmsRoutes(app: Express, requireAuth: RequestHandler) {
   }));
   app.post("/api/sms/webhooks/status/:messageId", signed, wrap(async (req, res) => {
     await statusSms(z.string().uuid().parse(req.params.messageId), req.body);
-    res.status(204).end();
+    res.status(200).end();
   }));
 }

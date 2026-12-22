@@ -4,7 +4,7 @@ import { z } from "zod";
 import { pool, workerPool } from "../db";
 import { resolveStaffPermissions } from "./staff-permissions";
 import { mergeSmsStatus, normalizeSmsPhone, smsDraft, smsKeyword, smsSegments, smsTemplates, type SmsEntity } from "../../shared/sms";
-import { smsConfig, smsPublicReadiness, twilioCreate, type SmsConfig } from "./smsPolicy";
+import { isSmsPhoneAllowlisted, smsConfig, smsPublicReadiness, twilioCreate, type SmsConfig } from "./smsPolicy";
 
 type Q = Pick<PoolClient, "query">;
 export type SmsActor = { id: string; role: string; privileged: boolean };
@@ -241,6 +241,10 @@ export async function prepareSms(type: SmsEntity, id: number, actor: SmsActor, r
     const contact = (await smsContacts(q, type, id, row)).find(c => c.key === input.contactKey) || fail(400, "Select an active registered contact");
     await phoneLock(q, config, contact.phone);
     await allowed(q, config, type, id, contact);
+    if (!isSmsPhoneAllowlisted(config, contact.phone)) {
+      console.warn("[sms] TEST_ALLOWLIST_BLOCKED", { stage: "prepare", entityType: type, entityId: id, contactKey: contact.key });
+      fail(409, "TEST_ALLOWLIST_BLOCKED: Recipient is not in SMS_TEST_ALLOWLIST");
+    }
     const payout = input.template === "funding_completed" ? await completedPayout(q, type, id, input.payoutId) : null;
     const token = randomUUID();
     const body = payout ? input.body.replaceAll("{{invoiceNumber}}", payout.invoice_number) : input.body;
@@ -264,6 +268,11 @@ export async function queueSms(type: SmsEntity, id: number, actor: SmsActor, tok
     const contact = (await smsContacts(q, type, id, row)).find(c => c.key === m.contact_key && c.phone === m.phone && c.name === m.contact_name) || fail(409, "Contact changed. Prepare a new message");
     await phoneLock(q, config, contact.phone);
     await allowed(q, config, type, id, contact);
+    if (!isSmsPhoneAllowlisted(config, contact.phone)) {
+      await audit(q, config, actor.id, "TEST_ALLOWLIST_BLOCKED", token, { entityType: type, entityId: id, contactKey: contact.key });
+      console.warn("[sms] TEST_ALLOWLIST_BLOCKED", { stage: "queue", messageId: token, entityType: type, entityId: id });
+      fail(409, "TEST_ALLOWLIST_BLOCKED: Recipient is not in SMS_TEST_ALLOWLIST");
+    }
     if (m.template === "funding_completed") await completedPayout(q, type, id, m.payout_id);
     const duplicate = await q.query("SELECT id,fingerprint FROM sms_messages WHERE environment=$1 AND actor_id=$2 AND idempotency_key=$3", [config.environment, actor.id, key]);
     if (duplicate.rowCount && duplicate.rows[0].id !== token) fail(409, "Idempotency key was already used for different content");
@@ -408,6 +417,10 @@ export async function dispatchSms(config = smsConfig(), transport = twilioCreate
       const c = (await smsContacts(q, m.entity_type, m.entity_id, row)).find(c => c.key === m.contact_key && c.phone === m.phone && c.name === m.contact_name) || fail(409, "Contact changed");
       await phoneLock(q, config, m.phone);
       await allowed(q, config, m.entity_type, m.entity_id, c);
+      if (!isSmsPhoneAllowlisted(config, m.phone)) {
+        console.warn("[sms] TEST_ALLOWLIST_BLOCKED", { stage: "dispatch", messageId: m.id, entityType: m.entity_type, entityId: m.entity_id });
+        fail(409, "TEST_ALLOWLIST_BLOCKED");
+      }
       if (m.template === "funding_completed") await completedPayout(q, m.entity_type, m.entity_id, m.payout_id);
       if (m.sender !== config.from || m.fingerprint !== hash([actor.id, m.entity_type, m.entity_id, c.key, c.phone, m.body, m.payout_id || null])) fail(409, "Message binding changed");
       const usage = await q.query("SELECT body FROM sms_messages WHERE environment=$1 AND direction='outbound' AND created_at>=date_trunc('day',now()) AND status NOT IN ('prepared','queued','cancelled')", [config.environment]);

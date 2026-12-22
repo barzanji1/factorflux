@@ -81,17 +81,26 @@ export function smsConfig(env: NodeJS.ProcessEnv = process.env) {
       : "Provider credentials, approved sender, and compliance clearances are configured. Live SMS delivery and signed webhooks are intentionally disabled pending controlled activation. Nothing will be sent.";
   }
 
+  const testAllowlist = (env.SMS_TEST_ALLOWLIST || "")
+    .split(",")
+    .map(v => v.trim())
+    .filter(v => /^\+[1-9]\d{7,14}$/.test(v));
+
   return {
     environment, accountSid, authToken, from, messagingServiceSid,
     missingConfiguration, overlapsOtherRealm, complianceApproved,
     callbackBase: callbackBase.replace(/\/$/, ""), configured, liveEnabled,
     webhooksEnabled,
     deliveryState, deliveryLabel, blockers,
+    testAllowlist,
     dailySegments: Math.max(1, Math.min(10000, Number(get("DAILY_SEGMENT_LIMIT")) || 100)),
     message,
   };
 }
 export type SmsConfig = ReturnType<typeof smsConfig>;
+export function isSmsPhoneAllowlisted(config: Pick<SmsConfig, "testAllowlist">, phone: string) {
+  return !config.testAllowlist?.length || config.testAllowlist.includes(phone);
+}
 /** Presentation metadata only: never turn configuration into a provider-health claim. */
 export function smsPublicReadiness(config: SmsConfig) {
   const credentialsPresent = /^AC[a-fA-F0-9]{32}$/.test(config.accountSid) && !!config.authToken;
@@ -125,6 +134,10 @@ export function validTwilioSignature(token: string, url: string, fields: Record<
 }
 export async function twilioCreate(config: SmsConfig, message: { id: string; phone: string; body: string }) {
   if (!config.liveEnabled) throw Object.assign(new Error("Live SMS disabled"), { definitelyNotAccepted: true });
+  if (!isSmsPhoneAllowlisted(config, message.phone)) {
+    console.warn("[sms] TEST_ALLOWLIST_BLOCKED", { messageId: message.id });
+    throw Object.assign(new Error("TEST_ALLOWLIST_BLOCKED"), { definitelyNotAccepted: true, retryable: false });
+  }
   // A transport timeout has unknown acceptance. Never automatically retry it.
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${config.accountSid}/Messages.json`, {
     method: "POST", signal: AbortSignal.timeout(15000),
