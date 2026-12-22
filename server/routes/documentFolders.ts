@@ -30,6 +30,7 @@ export function registerDocumentFolderRoutes(
   app.get("/api/document-folders", authenticate, wrap(req => service.list(req.user, req.query)));
   app.post("/api/document-folders", authenticate, wrap(req => service.create(req.user, req.body), 201));
   app.patch("/api/document-folders/:id", authenticate, wrap(req => service.rename(req.user, id(req), req.body)));
+  app.delete("/api/document-folders/:id", authenticate, wrap(req => service.delete(req.user, id(req))));
   app.post("/api/document-folders/:id/move", authenticate, wrap(req => service.moveFolder(req.user, id(req), req.body)));
   app.post("/api/document-folders/move", authenticate, wrap(req => service.move(req.user, req.body)));
 }

@@ -636,6 +636,8 @@ export const documents = pgTable("documents", {
   contentHtml: text("content_html"),
   updatedBy: varchar("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: timestamp("updated_at"),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by").references(() => users.id, { onDelete: "set null" }),
   documentType: varchar("document_type", {
     enum: [
       "invoice",
@@ -704,12 +706,14 @@ export const documents = pgTable("documents", {
 export const documentFolders = pgTable("document_folders", {
   id: serial("id").primaryKey(),
   parentId: integer("parent_id").references((): AnyPgColumn => documentFolders.id, { onDelete: "restrict" }),
+  clientId: integer("client_id").references(() => clients.id, { onDelete: "set null" }),
   name: varchar("name", { length: 100 }).notNull(),
   createdBy: varchar("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by").references(() => users.id, { onDelete: "set null" }),
 }, table => [
-  uniqueIndex("document_folders_owner_name_key").on(table.createdBy, sql`lower(btrim(${table.name}))`),
   index("document_folders_parent_idx").on(table.parentId, table.id),
 ]);
 

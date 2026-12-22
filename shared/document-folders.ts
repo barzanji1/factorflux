@@ -9,10 +9,13 @@ export type DocumentFolderTotals = { fileCount: number; sizeBytes: number; subfo
 export type DocumentFolder = DocumentFolderTotals & {
   id: number;
   parentId?: number | null;
+  clientId?: number | null;
+  clientName?: string | null;
   name: string;
   createdAt: string;
   updatedAt: string;
   canRename: boolean;
+  canDelete?: boolean;
 };
 export type DocumentFoldersResponse = {
   folders: DocumentFolder[];
@@ -20,5 +23,11 @@ export type DocumentFoldersResponse = {
   page: number;
   pageSize: number;
   breadcrumbs?: { id: number; name: string }[];
-  summary: { all: DocumentFolderTotals; unfiled: DocumentFolderTotals };
+  summary: {
+    all: DocumentFolderTotals;
+    unfiled: DocumentFolderTotals;
+    filed?: DocumentFolderTotals;
+    pendingReview?: number;
+    folderCount?: number;
+  };
 };

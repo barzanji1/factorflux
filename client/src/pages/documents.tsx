@@ -1,96 +1,72 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
-import { Link, useLocation, useSearch } from "wouter";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { DEFAULT_PAGE_SIZE } from "@shared/pagination";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
-  ChevronDown,
+  ArrowDown,
+  ArrowUp,
   ChevronRight,
+  Clock,
   Download,
   Eye,
-  FilePlus2,
-  FileQuestion,
+  File,
+  FileCheck2,
+  FileImage,
+  FileSpreadsheet,
   FileText,
-  Loader2,
+  Folder as FolderIcon,
   FolderInput,
+  FolderPlus,
+  Grid2X2,
+  Link2,
+  List,
+  Loader2,
   Pencil,
   RefreshCw,
   Search,
-  Sparkles,
-  UserCheck,
-  BookOpen,
+  Trash2,
+  Upload,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { SectionLoading } from "@/components/loading/SectionLoading";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useToast } from "@/hooks/use-toast";
-import { useServerArrayPage } from "@/hooks/use-server-array-page";
-import { apiRequest } from "@/lib/queryClient";
 import Sidebar from "@/components/layout/sidebar";
 import TopNav from "@/components/layout/top-nav";
-import type { Document } from "@shared/schema";
-import type { DocumentFolderSelection } from "@shared/document-folders";
-import { CompressionInfo } from "@/components/documents/compression-info";
-import { DocumentsOverview } from "@/components/documents/documents-overview";
-import { FolderBrowser } from "@/components/documents/folder-browser";
-import { TextDocumentEditor, type EditableTextDocument } from "@/components/documents/text-document-editor";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentPreviewDrawer } from "@/components/documents/document-preview-drawer";
-import EntityNotes from "@/components/shared/EntityNotes";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import type { Document } from "@shared/schema";
+import type { DocumentFolder, DocumentFoldersResponse } from "@shared/document-folders";
 import { documentClassification, documentClassificationLabel } from "@shared/document-display";
-import {
-  NeuBadge,
-  NeuButton,
-  NeuCard,
-  NeuInput,
-  NeuPageShell,
-  NeuSelect,
-  NeuTable,
-  NeuTableBody,
-  NeuTableCell,
-  NeuTableHead,
-  NeuTableHeader,
-  NeuTableRow,
-} from "@/styles/neu/components";
 
-interface AIDocument extends Omit<Document, "aiClassifiedAt" | "updatedAt" | "docKind" | "contentHtml"> {
-  ocrJob?: { id: number; status: string; errorMessage: string | null; parserName: string | null } | null;
+type TabMode = "root" | "unfiled" | "all";
+type SortField = "date" | "name" | "size" | "type";
+type SortDir = "asc" | "desc";
+type ViewMode = "grid" | "list";
+
+interface WorkspaceDocument extends Omit<Document, "aiClassifiedAt" | "updatedAt" | "docKind" | "contentHtml"> {
   aiDocumentType: string | null;
-  aiClassificationConfidence: string | null;
-  aiClassificationSignals: string[] | null;
-  allClassificationScores: Record<string, number> | null;
   classificationSource: "rules" | "ai" | "agent" | null;
-  aiClassifiedAt: string | null;
-  aiClassificationModel: string | null;
   invoiceNumber?: string | null;
   carrierName?: string | null;
   carrierId?: number | null;
-  ocrConfidence: number | null;
   processingState?: "pending" | "processing" | "processed" | "failed";
   docKind?: string | null;
   contentHtml?: string | null;
-  createdByName?: string | null;
-  updatedByName?: string | null;
   updatedAt?: string | Date | null;
 }
 
-interface ExtractionSummary {
-  textPreview: string;
-  confidence: number | null;
-  fields: Array<{ name: string; value: string; confidence: number | null }>;
+interface CarrierOption {
+  id: number;
+  name: string;
 }
 
-const PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const DOC_PAGE_SIZE = 24;
+const FOLDER_PAGE_SIZE = 48;
+
 const TYPE_OPTIONS = [
-  ["all", "All classifications"],
+  ["all", "All types"],
   ["rate_confirmation", "Rate Confirmation"],
   ["invoice", "Freight Invoice"],
-  ["freight_invoice", "Freight Invoice (legacy)"],
-  ["commercial_invoice", "Commercial Invoice"],
   ["bill_of_lading", "Bill of Lading"],
-  ["bol", "Bill of Lading (legacy)"],
   ["proof_of_delivery", "Proof of Delivery"],
-  ["pod", "Proof of Delivery (legacy)"],
   ["lumper_receipt", "Lumper Receipt"],
   ["receipt", "Receipt"],
   ["driver_id", "Driver ID"],
@@ -100,944 +76,1368 @@ const TYPE_OPTIONS = [
   ["other", "Other"],
 ] as const;
 
-async function fetchAllDocuments(params: Record<string, string> = {}) {
-  const all: AIDocument[] = [];
-  let total = 0;
-  let pages = 1;
-  for (let page = 1; page <= pages; page += 1) {
-    const url = new URL("/api/documents", window.location.origin);
-    Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("limit", String(PAGE_SIZE));
-    const response = await fetch(url.toString(), { credentials: "include" });
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({}));
-      throw new Error(result.message || `Could not load documents (HTTP ${response.status}).`);
-    }
-    const result: unknown = await response.json();
-    if (!Array.isArray(result)) throw new Error("The documents endpoint returned an unexpected response.");
-    all.push(...result as AIDocument[]);
-    const countHeader = response.headers.get("X-Total-Count");
-    const headerTotal = countHeader === null ? Number.NaN : Number(countHeader);
-    total = Number.isFinite(headerTotal) && headerTotal >= 0 ? headerTotal : all.length;
-    pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  }
-  return all;
+const STATUS_OPTIONS = [
+  ["all", "All statuses"],
+  ["pending", "Pending"],
+  ["processing", "Processing"],
+  ["processed", "Processed"],
+  ["failed", "Failed"],
+] as const;
+
+const SORT_OPTIONS: Array<[SortField, string]> = [
+  ["date", "Date"],
+  ["name", "Name"],
+  ["size", "Size"],
+  ["type", "Type"],
+];
+
+function formatBytes(bytes: number | null | undefined) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function typeLabel(type: string | null | undefined) {
-  return type ? documentClassificationLabel(type) : "Unclassified";
+function formatDate(value: string | Date | null | undefined) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function dateValue(value: unknown) {
-  if (!value) return "";
-  const date = new Date(String(value));
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
-}
-
-function parseConfidence(value: string | number | null | undefined): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const number = typeof value === "number" ? value : Number.parseFloat(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function documentConfidence(doc: AIDocument) {
-  return doc.ocrConfidence !== undefined
-    ? parseConfidence(doc.ocrConfidence)
-    : parseConfidence(doc.classificationConfidence);
-}
-
-function ConfidenceBar({ score }: { score: number }) {
-  const percent = Math.max(0, Math.min(100, Math.round(score * 100)));
-  const color = score >= 0.8 ? "bg-[#347d69]" : score >= 0.6 ? "bg-[#b27a2b]" : "bg-[#ad5c50]";
+function FolderGlyph({ className = "h-12 w-14" }: { className?: string }) {
   return (
-    <div className="flex min-w-[110px] items-center gap-2" aria-label={`Confidence ${percent}%`}>
-      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#c8c8c8]">
-        <div className={cn("h-full rounded-full", color)} style={{ width: `${percent}%` }} />
-      </div>
-      <span className="w-9 text-right font-mono text-xs font-semibold text-[#526164]">{percent}%</span>
-    </div>
+    <svg className={className} viewBox="0 0 64 48" aria-hidden="true" fill="none">
+      <path d="M4 11.5c0-2.2 1.8-4 4-4h17l6 6h25c2.2 0 4 1.8 4 4v23c0 2.2-1.8 4-4 4H8c-2.2 0-4-1.8-4-4v-29Z" fill="#C7691A" />
+      <path d="M4 17c0-2.2 1.8-4 4-4h48c2.2 0 4 1.8 4 4v23c0 2.2-1.8 4-4 4H8c-2.2 0-4-1.8-4-4V17Z" fill="#F59E2D" />
+      <path d="M8 19.5c0-1.1.9-2 2-2h44c1.1 0 2 .9 2 2v18c0 1.1-.9 2-2 2H10c-1.1 0-2-.9-2-2v-18Z" fill="#EA8A1E" />
+      <path d="M9 18h44c1.1 0 2 .9 2 2v3H9v-5Z" fill="#FFC266" />
+      <path d="M9 41.5h45" stroke="#B85610" strokeWidth="1.5" strokeLinecap="round" opacity=".7" />
+    </svg>
   );
 }
 
-function SourceBadge({ source, model }: { source: string | null; model?: string | null }) {
-  const tone = source === "agent" ? "success" : source === "ai" ? "accent" : "neutral";
-  const Icon = source === "agent" ? UserCheck : source === "ai" ? Sparkles : BookOpen;
-  const label = source === "agent" ? "Agent" : source === "ai" ? "AI" : "Rules";
+function FileTypeIcon({ mimeType }: { mimeType?: string | null }) {
+  const m = (mimeType || "").toLowerCase();
+  if (m.startsWith("image/")) return <FileImage className="h-5 w-5 text-teal-300" />;
+  if (m.includes("spreadsheet") || m.includes("excel") || m.includes("csv")) return <FileSpreadsheet className="h-5 w-5 text-emerald-300" />;
+  if (m.includes("pdf") || m.includes("text") || m.includes("word")) return <FileText className="h-5 w-5 text-sky-300" />;
+  return <File className="h-5 w-5 text-slate-300" />;
+}
+
+function StatusPill({ status }: { status?: string | null }) {
+  const s = (status || "pending").toLowerCase();
+  const styles: Record<string, string> = {
+    processed: "border-emerald-400/30 bg-emerald-500/15 text-emerald-200",
+    processing: "border-amber-400/30 bg-amber-500/15 text-amber-200",
+    pending: "border-slate-400/30 bg-slate-500/15 text-slate-200",
+    failed: "border-rose-400/30 bg-rose-500/15 text-rose-200",
+  };
   return (
-    <span title={source === "ai" ? model ?? "AI classification" : undefined}>
-      <NeuBadge tone={tone} className="gap-1 whitespace-nowrap"><Icon className="h-3 w-3" />{label}</NeuBadge>
+    <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize", styles[s] || styles.pending)}>
+      {s}
     </span>
   );
 }
 
-function Scores({ scores }: { scores: Record<string, number> }) {
-  const entries = Object.entries(scores).sort(([, a], [, b]) => b - a);
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {entries.map(([name, score]) => (
-        <div key={name} className="grid grid-cols-[minmax(100px,1fr)_2fr_42px] items-center gap-2 text-xs">
-          <span className="truncate text-[var(--ff-backoffice-copy)]">{typeLabel(name)}</span>
-          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--ff-backoffice-panel-hover)]">
-            <div className="h-full rounded-full bg-[var(--ff-backoffice-cyan)]" style={{ width: `${Math.max(0, Math.min(100, score * 100))}%` }} />
-          </div>
-          <span className="text-right font-mono text-[var(--ff-backoffice-copy)]">{Math.round(score * 100)}%</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ExtractionDetails({ doc }: { doc: AIDocument }) {
-  const { data, isLoading, isError, refetch } = useQuery<ExtractionSummary>({
-    queryKey: ["/api/documents", doc.id, "extraction-summary"],
-    enabled: true,
-    queryFn: async () => {
-      const response = await fetch(`/api/documents/${doc.id}/extraction-summary`, { credentials: "include" });
-      if (!response.ok) throw new Error("Extraction summary could not be loaded");
-      return response.json();
-    },
-  });
-  const fields = useMemo(() => {
-    const recognized: Array<{ label: string; aliases: string[] }> = [
-      { label: "Invoice number", aliases: ["invoicenumber"] },
-      { label: "Load number", aliases: ["loadnumber", "loadid"] },
-      { label: "Amount", aliases: ["amount", "invoiceamount", "total"] },
-      { label: "Broker", aliases: ["brokername"] },
-    ];
-    const normalized = (data?.fields ?? []).map(field => ({
-      field,
-      key: field.name.replace(/[^a-z0-9]/gi, "").toLowerCase(),
-    }));
-    const mapped = recognized.flatMap(({ label, aliases }) => {
-      const found = normalized.find(item => aliases.includes(item.key));
-      return found ? [{ label, field: found.field, key: found.key }] : [];
-    });
-    const mappedKeys = new Set(mapped.map(item => item.key));
-    const generic = normalized
-      .filter(item => !mappedKeys.has(item.key))
-      .map(({ field, key }) => ({
-        label: field.name.replace(/[_-]+/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()),
-        field,
-        key,
-      }));
-    return [...mapped, ...generic];
-  }, [data?.fields]);
-  const confidence = data?.confidence ?? null;
-  const tone = confidence === null ? "neutral" : confidence >= 0.8 ? "success" : confidence >= 0.6 ? "warning" : "neutral";
-  const confidenceLabel = confidence === null
-    ? "Unavailable"
-    : `${confidence >= 0.8 ? "High" : confidence >= 0.6 ? "Medium" : "Low"} · ${Math.round(confidence * 100)}%`;
-
-  return (
-    <NeuCard className="my-3 whitespace-normal p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ff-backoffice-muted)]">Document extraction</p>
-          <h3 className="mt-1 break-all text-sm font-semibold text-[var(--ff-backoffice-ink)]">{doc.originalName}</h3>
-        </div>
-        <NeuBadge tone={tone}>OCR confidence: {confidenceLabel}</NeuBadge>
-      </div>
-      {isLoading ? (
-        <SectionLoading label="Loading extraction summary" />
-      ) : isError ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3">
-          <p className="text-sm text-[var(--ff-backoffice-danger)]">Extraction details could not be loaded.</p>
-          <NeuButton onClick={() => refetch()} className="min-h-10 px-3 text-xs"><RefreshCw className="h-3.5 w-3.5" />Retry details</NeuButton>
-        </div>
-      ) : (
-        <>
-          <div className="mt-4 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-            <section>
-              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">OCR preview</h4>
-              <p className="min-h-16 whitespace-pre-wrap break-words rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3 text-xs leading-5 text-[var(--ff-backoffice-copy)]">
-                {data?.textPreview || "No OCR text was returned."}
-              </p>
-            </section>
-            <section>
-              <h4 className="mb-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">Recognized fields</h4>
-              <dl className="grid grid-cols-2 gap-2">
-                {fields.map(({ label, field }) => (
-                  <div key={label} className="min-w-0 rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3">
-                    <dt className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ff-backoffice-muted)]">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-medium text-[var(--ff-backoffice-ink)]">{field?.value || "Unavailable"}</dd>
-                    <dd className="mt-2">
-                      <NeuBadge
-                        tone={field?.confidence == null ? "neutral" : field.confidence >= .8 ? "success" : field.confidence >= .6 ? "warning" : "neutral"}
-                        className={cn("text-[10px]", field?.confidence != null && field.confidence < .6 && "border-[var(--ff-backoffice-danger)] text-[var(--ff-backoffice-danger)]")}
-                      >
-                        {field?.confidence == null ? "Confidence unavailable" : `${field.confidence >= .8 ? "High" : field.confidence >= .6 ? "Medium" : "Low"} · ${Math.round(field.confidence * 100)}%`}
-                      </NeuBadge>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          </div>
-          {doc.invoiceId && (
-            <Link href={`/invoices/${doc.invoiceId}`} className="mt-3 inline-flex text-xs font-semibold text-[var(--ff-backoffice-cyan)] underline underline-offset-2">
-              Open linked invoice {doc.invoiceNumber ? `#${doc.invoiceNumber}` : `#${doc.invoiceId}`}
-            </Link>
-          )}
-        </>
-      )}
-      {(doc.allClassificationScores || doc.aiClassificationSignals?.length || doc.aiClassificationModel) && (
-        <div className="mt-5 border-t border-[var(--ff-backoffice-line)] pt-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--ff-backoffice-muted)]">Classification evidence</h4>
-            {doc.aiClassificationModel && <span className="text-xs text-[var(--ff-backoffice-muted)]">Model: {doc.aiClassificationModel}</span>}
-          </div>
-          {doc.allClassificationScores && <Scores scores={doc.allClassificationScores} />}
-          {!!doc.aiClassificationSignals?.length && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {doc.aiClassificationSignals.map((signal, index) => <NeuBadge key={`${signal}-${index}`}>{signal}</NeuBadge>)}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="mt-4 border-t border-[var(--ff-backoffice-line)] pt-3">
-        <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
-      </div>
-    </NeuCard>
-  );
-}
-
-function DocumentRow({ doc, focusTargetId, onView, onEditText, onRename, onDownload, onMove }: {
-  doc: AIDocument;
-  focusTargetId: number | null;
-  onView: (doc: AIDocument) => void;
-  onEditText: (doc: AIDocument) => void;
-  onRename: (doc: AIDocument) => void;
-  onDownload: (id: number) => void;
-  onMove: (id: number) => void;
-}) {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-  const [expanded, setExpanded] = useState(false);
-  const isTextDoc = doc.docKind === "text" || doc.mimeType === "text/html";
-  const displayType = documentClassification(doc);
-  const confidence = documentConfidence(doc);
-  const source = doc.classificationSource ?? "rules";
-  const processingState = doc.processingState ?? doc.status;
-  const retryMutation = useMutation({
-    mutationFn: () => apiRequest("POST", `/api/load-documents/${doc.id}/retry-extraction`, {}),
-    onSuccess: () => {
-      toast({ title: "OCR retry queued", description: doc.originalName });
-      qc.invalidateQueries({ queryKey: ["/api/documents"] });
-      qc.invalidateQueries({ queryKey: ["/api/invoices"] });
-    },
-    onError: (error: Error) => toast({ title: "OCR retry failed", description: error.message, variant: "destructive" }),
-  });
-  const reclassifyMutation = useMutation({
-    mutationFn: () => apiRequest("POST", `/api/load-documents/${doc.id}/ai-classify`, {}),
-    onSuccess: () => {
-      toast({ title: "Re-classified", description: `${doc.originalName} re-classified successfully.` });
-      qc.invalidateQueries({ queryKey: ["/api/documents"] });
-    },
-    onError: () => toast({ title: "Error", description: "Re-classification failed.", variant: "destructive" }),
-  });
-  const statusTone = processingState === "processed" ? "success" : processingState === "failed" ? "warning" : "neutral";
-  const invoiceHref = doc.invoiceId ? `/invoices/${doc.invoiceId}` : null;
-  const carrierHref = doc.carrierId ? `/carriers/${doc.carrierId}` : null;
-
-  return (
-    <>
-      <NeuTableRow
-        id={`document-row-${doc.id}`}
-        data-testid={`document-row-${doc.id}`}
-        tabIndex={-1}
-        className={cn("focus:outline focus:outline-2 focus:outline-[#168d98]", focusTargetId === doc.id && "bg-[#cfe4e3] outline outline-2 outline-[#168d98]")}
-      >
-        <NeuTableCell className="max-w-[300px]">
-          <div className="flex min-w-0 items-start gap-2">
-            <NeuButton
-              onClick={() => setExpanded(value => !value)}
-              aria-label={`${expanded ? "Collapse" : "Expand"} extraction details for ${doc.originalName}`}
-              aria-expanded={expanded}
-              className="h-9 min-h-9 w-9 shrink-0 rounded-lg p-0"
-            >
-              {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-            </NeuButton>
-            <FileText className="mt-2 h-4 w-4 shrink-0 text-[#718083]" />
-            <div className="min-w-0 flex-1">
-              <p className="whitespace-normal break-all text-sm font-semibold text-[#354548]" title={doc.originalName}>{doc.originalName}</p>
-              <p className="mt-1 text-[11px] text-[#7c898a]">
-                {doc.size ? `${(doc.size / 1024).toFixed(1)} KB` : "0 KB"}
-                {doc.createdByName ? ` · By ${doc.createdByName}` : ""}
-              </p>
-              <CompressionInfo originalSize={doc.originalSize} compressedSize={doc.compressedSize} />
-            </div>
-          </div>
-        </NeuTableCell>
-        <NeuTableCell>
-          <div className="flex flex-col items-start gap-1.5">
-              {isTextDoc ? (
-                <NeuBadge tone="accent">Text Document</NeuBadge>
-              ) : (
-                <NeuBadge className={cn(
-                  displayType === "rate_confirmation" && "bg-blue-100 text-blue-800",
-                  ["invoice", "freight_invoice", "carrier_invoice", "commercial_invoice"].includes(displayType) && "bg-violet-100 text-violet-800",
-                  ["bol", "bol_pod", "bill_of_lading", "pod", "proof_of_delivery"].includes(displayType) && "bg-emerald-100 text-emerald-800",
-                  displayType === "noa" && "bg-amber-100 text-amber-800",
-                )}>{typeLabel(displayType)}</NeuBadge>
-              )}
-            <SourceBadge source={source} model={doc.aiClassificationModel} />
-          </div>
-        </NeuTableCell>
-        <NeuTableCell>{confidence === null ? <span className="text-xs text-[#899394]">Unavailable</span> : <ConfidenceBar score={confidence} />}</NeuTableCell>
-        <NeuTableCell>
-          <div className="flex min-w-[120px] flex-col gap-1 text-xs">
-            {invoiceHref ? <Link href={invoiceHref} className="font-semibold text-[#168d98] underline underline-offset-2">{doc.invoiceNumber ? `Invoice ${doc.invoiceNumber}` : `Invoice #${doc.invoiceId}`}</Link> : <span className="text-[#879294]">No linked invoice</span>}
-            {carrierHref ? <Link href={carrierHref} className="text-[#536467] underline decoration-[#aab5b5] underline-offset-2">{doc.carrierName || `Carrier #${doc.carrierId}`}</Link> : doc.carrierName ? <span className="text-[#536467]">{doc.carrierName}</span> : null}
-          </div>
-        </NeuTableCell>
-        <NeuTableCell>
-          <div className="flex min-w-[145px] flex-col items-start gap-2">
-            <NeuBadge tone={processingState === "processing" ? "warning" : statusTone} className={cn(processingState === "failed" && "bg-red-100 text-red-700")}>{processingState}</NeuBadge>
-            {processingState === "failed" && (
-              <div data-testid={`ocr-failed-${doc.id}`} className="max-w-[260px]">
-                <p className="text-xs leading-4 text-[#9d5149]" role="status">OCR failed: {doc.ocrJob?.errorMessage ?? "Extraction failed"}</p>
-                <NeuButton
-                  className="mt-2 min-h-9 rounded-lg px-3 text-xs"
-                  disabled={retryMutation.isPending || doc.status !== "failed"}
-                  onClick={() => retryMutation.mutate()}
-                  data-testid={`ocr-retry-${doc.id}`}
-                >
-                  <RefreshCw className={cn("h-3.5 w-3.5", retryMutation.isPending && "animate-spin")} />
-                  {retryMutation.isPending ? "Retrying" : "Retry OCR"}
-                </NeuButton>
-              </div>
-            )}
-          </div>
-        </NeuTableCell>
-        <NeuTableCell className="whitespace-nowrap text-xs text-[#667679]">{dateValue(doc.createdAt) || "Unavailable"}</NeuTableCell>
-        <NeuTableCell>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <NeuButton
-              onClick={() => onView(doc)}
-              data-testid={`document-view-${doc.id}`}
-              aria-label={`View ${doc.originalName}`}
-              className="h-10 min-h-10 rounded-lg px-3 text-xs"
-            ><Eye className="h-4 w-4" /><span className="sr-only sm:not-sr-only">View</span></NeuButton>
-            {isTextDoc && (
-              <NeuButton
-                onClick={() => onEditText(doc)}
-                data-testid={`document-edit-${doc.id}`}
-                aria-label={`Edit ${doc.originalName}`}
-                className="h-10 min-h-10 rounded-lg px-3 text-xs"
-              ><Pencil className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Edit</span></NeuButton>
-            )}
-            <NeuButton
-              onClick={() => onRename(doc)}
-              data-testid={`document-rename-${doc.id}`}
-              aria-label={`Rename ${doc.originalName}`}
-              className="h-10 min-h-10 rounded-lg px-3 text-xs"
-            ><Pencil className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Rename</span></NeuButton>
-            <NeuButton
-              onClick={() => onDownload(doc.id)}
-              data-testid={`document-download-${doc.id}`}
-              aria-label={`Download ${doc.originalName}`}
-              className="h-10 min-h-10 rounded-lg px-3 text-xs"
-            ><Download className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Download</span></NeuButton>
-            <NeuButton
-              onClick={() => onMove(doc.id)}
-              data-testid={`document-move-${doc.id}`}
-              aria-label={`Move ${doc.originalName} to a folder`}
-              className="h-10 min-h-10 rounded-lg px-3 text-xs"
-            ><FolderInput className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Move</span></NeuButton>
-            <NeuButton
-              onClick={() => reclassifyMutation.mutate()}
-              disabled={reclassifyMutation.isPending}
-              aria-label={`Reclassify ${doc.originalName}`}
-              className="h-10 min-h-10 rounded-lg px-3 text-xs"
-            >
-              {reclassifyMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-              <span className="sr-only sm:not-sr-only">Reclassify</span>
-            </NeuButton>
-          </div>
-        </NeuTableCell>
-      </NeuTableRow>
-      {expanded && (
-        <tr className="bg-[#d9d9d9]">
-          <td colSpan={7} className="px-3 sm:px-5">
-            <ExtractionDetails doc={doc} />
-            <EntityNotes key={`document:${doc.id}`} entityType="document" entityId={doc.id} />
-          </td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function parseSelectionFromSearch(queryString: string, requestedDocumentId: number | null): DocumentFolderSelection {
-  if (requestedDocumentId !== null) return { kind: "all" };
-  const params = new URLSearchParams(queryString);
-  const folderIdParam = params.get("folderId");
-  if (folderIdParam && /^\d+$/.test(folderIdParam)) {
-    const id = Number(folderIdParam);
-    const name = params.get("folderName") || `Folder #${id}`;
-    return { kind: "folder", id, name };
+function parseErrorMessage(error: unknown, fallback: string) {
+  if (!(error instanceof Error)) return fallback;
+  try {
+    const parsed = JSON.parse(error.message) as { message?: string };
+    if (parsed.message) return parsed.message;
+  } catch {
+    // Plain error message
   }
-  const view = params.get("view");
-  if (view === "unfiled") return { kind: "unfiled" };
-  if (view === "all") return { kind: "all" };
-  return { kind: "root" };
+  return error.message || fallback;
 }
 
-function buildDocumentsUrl(next: DocumentFolderSelection): string {
-  if (next.kind === "folder") {
-    const params = new URLSearchParams({ folderId: String(next.id), folderName: next.name });
-    return `/documents?${params.toString()}`;
-  }
-  if (next.kind === "unfiled") return "/documents?view=unfiled";
-  if (next.kind === "all") return "/documents?view=all";
-  return "/documents";
-}
-
-export default function Documents() {
-  const [, navigate] = useLocation();
-  const queryString = useSearch();
-  const requestedValue = new URLSearchParams(queryString).get("documentId");
-  const requestedDocumentId = requestedValue && /^\d+$/.test(requestedValue) ? Number(requestedValue) : null;
-  const folderSelection = useMemo<DocumentFolderSelection>(
-    () => parseSelectionFromSearch(queryString, requestedDocumentId),
-    [queryString, requestedDocumentId],
-  );
-  const [moveDocumentId, setMoveDocumentId] = useState<number | null>(null);
-  const [previewDoc, setPreviewDoc] = useState<AIDocument | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingDoc, setEditingDoc] = useState<EditableTextDocument | null>(null);
-  const [renameDocTarget, setRenameDocTarget] = useState<AIDocument | null>(null);
-  const [renameDocValue, setRenameDocValue] = useState("");
-  const [renameDocError, setRenameDocError] = useState("");
-  const [uploadProgress, setUploadProgress] = useState<{ active: boolean; currentName?: string; completed: number; total: number; errors: string[] }>({
-    active: false,
-    completed: 0,
-    total: 0,
-    errors: [],
-  });
-  const handledFocusId = useRef<number | null>(null);
-  const pendingFocusId = useRef<number | null>(null);
+export default function DocumentsPage() {
+  const queryClient = useQueryClient();
   const { toast } = useToast();
-  const qc = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Navigation & filter state
+  const [tab, setTab] = useState<TabMode>("root");
+  const [currentFolder, setCurrentFolder] = useState<{ id: number; name: string } | null>(null);
   const [search, setSearch] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [srcFilter, setSrcFilter] = useState("all");
-  const [confFilter, setConfFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const [resolvedFocusId, setResolvedFocusId] = useState<number | null>(null);
-  const [exportLoading, setExportLoading] = useState(false);
-  const [exportError, setExportError] = useState("");
-  const filterParams = useMemo<Record<string, string>>(() => {
-    const params: Record<string, string> = {};
-    if (search.trim()) params.q = search.trim();
-    if (typeFilter !== "all") {
-      const matchingTypes: Record<string, string[]> = {
-        invoice: ["invoice", "freight_invoice"],
-        freight_invoice: ["invoice", "freight_invoice"],
-        bill_of_lading: ["bill_of_lading", "bol"],
-        bol: ["bill_of_lading", "bol"],
-        proof_of_delivery: ["proof_of_delivery", "pod"],
-        pod: ["proof_of_delivery", "pod"],
-      };
-      params.type = (matchingTypes[typeFilter] ?? [typeFilter]).join(",");
-    }
-    if (srcFilter !== "all") params.source = srcFilter;
-    if (statusFilter !== "all") params.status = statusFilter;
-    if (confFilter !== "all") params.confidence = confFilter;
-    if (fromDate) {
-      const date = new Date(`${fromDate}T00:00:00`);
-      if (!Number.isNaN(date.getTime())) params.from = date.toISOString();
-    }
-    if (toDate) {
-      const date = new Date(`${toDate}T23:59:59.999`);
-      if (!Number.isNaN(date.getTime())) params.to = date.toISOString();
-    }
-    return params;
-  }, [search, typeFilter, srcFilter, statusFilter, confFilter, fromDate, toDate]);
-  const scopedFilterParams = useMemo(() => {
-    if (folderSelection.kind === "folder") return { ...filterParams, folderId: String(folderSelection.id) };
-    if (folderSelection.kind === "unfiled") return { ...filterParams, folderId: "unfiled" };
-    return filterParams;
-  }, [filterParams, folderSelection]);
-  const queryParams = useMemo(() => (
-    requestedDocumentId !== null && resolvedFocusId !== requestedDocumentId
-      ? { ...scopedFilterParams, focusId: String(requestedDocumentId) }
-      : scopedFilterParams
-  ), [scopedFilterParams, requestedDocumentId, resolvedFocusId]);
-  const {
-    items: documents,
-    total: totalDocuments,
-    page: currentPage,
-    pageCount: totalPages,
-    pageSize,
-    resolvedPage,
-    isLoading,
-    isFetching,
-    isError,
-    refetch,
-    setPage,
-  } = useServerArrayPage<AIDocument>("/api/documents", {
-    params: queryParams,
-    enabled: true,
-    resetKey: JSON.stringify([scopedFilterParams, folderSelection.kind]),
-    refetchInterval: false,
+  const [sortField, setSortField] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
+  const [clientId, setClientId] = useState<string>("all");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [docPage, setDocPage] = useState(1);
+  const [isDragging, setIsDragging] = useState(false);
+
+  // Modal & drawer state
+  const [folderDialog, setFolderDialog] = useState<{ mode: "create" | "rename"; folder?: DocumentFolder } | null>(null);
+  const [folderNameInput, setFolderNameInput] = useState("");
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<DocumentFolder | null>(null);
+  const [moveFolderTarget, setMoveFolderTarget] = useState<DocumentFolder | null>(null);
+
+  const [previewDoc, setPreviewDoc] = useState<WorkspaceDocument | null>(null);
+  const [renameDocTarget, setRenameDocTarget] = useState<WorkspaceDocument | null>(null);
+  const [docNameInput, setDocNameInput] = useState("");
+  const [moveDocTarget, setMoveDocTarget] = useState<WorkspaceDocument | null>(null);
+  const [deleteDocTarget, setDeleteDocTarget] = useState<WorkspaceDocument | null>(null);
+  const [attachModalOpen, setAttachModalOpen] = useState(false);
+  const [attachSearch, setAttachSearch] = useState("");
+  const [selectedAttachIds, setSelectedAttachIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    setDocPage(1);
+  }, [tab, currentFolder?.id, search, sortField, sortDir, clientId, typeFilter, statusFilter]);
+
+  // Reset folder drill-down if carrier filter changes so we don't sit in another carrier's folder
+  useEffect(() => {
+    setCurrentFolder(null);
+  }, [clientId]);
+
+  const activeClientId = clientId !== "all" ? Number(clientId) : null;
+
+  // Carriers list for "All clients" dropdown
+  const clientsQuery = useQuery<CarrierOption[]>({
+    queryKey: ["/api/clients", "documents-filter"],
+    queryFn: async ({ signal }) => {
+      const res = await fetch("/api/clients?page=1&limit=200", { credentials: "include", signal });
+      if (!res.ok) return [];
+      const body = await res.json();
+      const rows = Array.isArray(body) ? body : (body.data || body.clients || []);
+      return rows.map((c: any) => ({ id: Number(c.id), name: String(c.name || `Carrier #${c.id}`) }));
+    },
+    staleTime: 60_000,
   });
 
-  const activeFolderId = folderSelection.kind === "folder" ? folderSelection.id : null;
-  const activeFolderName = folderSelection.kind === "folder" ? folderSelection.name : null;
-
-  const handleUploadFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList);
-    if (!files.length) return;
-    setUploadProgress({ active: true, currentName: files[0].name, completed: 0, total: files.length, errors: [] });
-    const errors: string[] = [];
-    let uploadedCount = 0;
-
-    for (let i = 0; i < files.length; i += 1) {
-      const file = files[i];
-      setUploadProgress({ active: true, currentName: file.name, completed: i, total: files.length, errors: [...errors] });
-      if (file.size > 25 * 1024 * 1024) {
-        errors.push(`${file.name}: exceeds 25 MB limit.`);
-        continue;
+  // Folders query (also provides top-level summary stats)
+  const foldersQuery = useQuery<DocumentFoldersResponse>({
+    queryKey: ["/api/document-folders", currentFolder?.id ?? null, activeClientId, search.trim(), sortField, sortDir],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        page: "1",
+        limit: String(FOLDER_PAGE_SIZE),
+        sort: sortField,
+        dir: sortDir,
+      });
+      if (currentFolder) params.set("parentId", String(currentFolder.id));
+      if (activeClientId) params.set("clientId", String(activeClientId));
+      if (search.trim()) params.set("q", search.trim());
+      const res = await fetch(`/api/document-folders?${params}`, { credentials: "include", signal });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Could not load folders (HTTP ${res.status})`);
       }
-      const formData = new FormData();
-      formData.append("file", file);
-      if (activeFolderId !== null) formData.append("folderId", String(activeFolderId));
-      try {
-        const response = await fetch("/api/documents/upload", {
+      return res.json();
+    },
+    staleTime: 15_000,
+  });
+
+  // All folders list for Move Folder / Move Document dialogs
+  const allFoldersQuery = useQuery<DocumentFoldersResponse>({
+    queryKey: ["/api/document-folders", "all-targets", activeClientId],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ page: "1", limit: "100", sort: "name", dir: "asc", all: "true" });
+      if (activeClientId) params.set("clientId", String(activeClientId));
+      const res = await fetch(`/api/document-folders?${params}`, { credentials: "include", signal });
+      if (!res.ok) throw new Error("Could not load destination folders");
+      return res.json();
+    },
+    enabled: Boolean(moveFolderTarget || moveDocTarget),
+  });
+
+  // Documents list query (shown inside a folder, in Unfiled, or in All documents)
+  const showDocumentsList = currentFolder !== null || tab === "unfiled" || tab === "all";
+  const documentsQuery = useQuery<{ items: WorkspaceDocument[]; total: number }>({
+    queryKey: [
+      "/api/documents",
+      "workspace",
+      currentFolder?.id ?? null,
+      tab,
+      activeClientId,
+      search.trim(),
+      typeFilter,
+      statusFilter,
+      sortField,
+      sortDir,
+      docPage,
+    ],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({
+        page: String(docPage),
+        limit: String(DOC_PAGE_SIZE),
+        sort: sortField,
+        dir: sortDir,
+      });
+      if (currentFolder) params.set("folderId", String(currentFolder.id));
+      else if (tab === "unfiled") params.set("folderId", "unfiled");
+      if (activeClientId) params.set("clientId", String(activeClientId));
+      if (search.trim()) params.set("q", search.trim());
+      if (typeFilter !== "all") params.set("type", typeFilter);
+      if (statusFilter !== "all") params.set("status", statusFilter);
+      const res = await fetch(`/api/documents?${params}`, { credentials: "include", signal });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Could not load documents (HTTP ${res.status})`);
+      }
+      const items = (await res.json()) as WorkspaceDocument[];
+      const total = Number(res.headers.get("X-Total-Count") || items.length);
+      return { items, total };
+    },
+    enabled: showDocumentsList,
+    staleTime: 15_000,
+  });
+
+  // Attach-existing modal candidates (unfiled documents)
+  const attachCandidatesQuery = useQuery<WorkspaceDocument[]>({
+    queryKey: ["/api/documents", "attach-candidates", activeClientId, attachSearch.trim()],
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams({ page: "1", limit: "50", folderId: "unfiled" });
+      if (activeClientId) params.set("clientId", String(activeClientId));
+      if (attachSearch.trim()) params.set("q", attachSearch.trim());
+      const res = await fetch(`/api/documents?${params}`, { credentials: "include", signal });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: attachModalOpen,
+  });
+
+  const invalidateAll = () => {
+    void queryClient.invalidateQueries({ queryKey: ["/api/document-folders"] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/documents"] });
+  };
+
+  // Folder mutations
+  const saveFolderMutation = useMutation({
+    mutationFn: async () => {
+      const name = folderNameInput.trim();
+      if (!name) throw new Error("Folder name is required.");
+      if (folderDialog?.mode === "rename" && folderDialog.folder) {
+        const res = await apiRequest("PATCH", `/api/document-folders/${folderDialog.folder.id}`, { name });
+        return res.json();
+      }
+      const payload: Record<string, unknown> = {
+        name,
+        parentId: currentFolder?.id ?? null,
+      };
+      if (activeClientId) payload.clientId = activeClientId;
+      const res = await apiRequest("POST", "/api/document-folders", payload);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: folderDialog?.mode === "rename" ? "Folder renamed" : "Folder created" });
+      setFolderDialog(null);
+      setFolderNameInput("");
+      invalidateAll();
+    },
+    onError: (err) => toast({ title: "Folder action failed", description: parseErrorMessage(err, "Please try again."), variant: "destructive" }),
+  });
+
+  const deleteFolderMutation = useMutation({
+    mutationFn: async (folder: DocumentFolder) => {
+      const res = await apiRequest("DELETE", `/api/document-folders/${folder.id}`);
+      return res.json();
+    },
+    onSuccess: (_data, folder) => {
+      toast({ title: "Folder deleted", description: `"${folder.name}" and its contents were soft-deleted.` });
+      if (currentFolder?.id === folder.id) setCurrentFolder(null);
+      setDeleteFolderTarget(null);
+      invalidateAll();
+    },
+    onError: (err) => toast({ title: "Could not delete folder", description: parseErrorMessage(err, "Please try again."), variant: "destructive" }),
+  });
+
+  const moveFolderMutation = useMutation({
+    mutationFn: async ({ folderId, parentId }: { folderId: number; parentId: number | null }) => {
+      const res = await apiRequest("POST", `/api/document-folders/${folderId}/move`, { parentId });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Folder moved" });
+      setMoveFolderTarget(null);
+      invalidateAll();
+    },
+    onError: (err) => toast({ title: "Could not move folder", description: parseErrorMessage(err, "Please try again."), variant: "destructive" }),
+  });
+
+  // Document mutations
+  const uploadMutation = useMutation({
+    mutationFn: async (files: FileList | File[]) => {
+      const list = Array.from(files);
+      if (!list.length) return 0;
+      let uploaded = 0;
+      for (const file of list) {
+        const form = new FormData();
+        form.append("file", file);
+        if (currentFolder) form.append("folderId", String(currentFolder.id));
+        if (activeClientId) form.append("clientId", String(activeClientId));
+        if (typeFilter !== "all") form.append("documentType", typeFilter);
+        const res = await fetch("/api/documents/upload", {
           method: "POST",
-          body: formData,
+          body: form,
           credentials: "include",
         });
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          errors.push(`${file.name}: ${body.message || `Upload failed (HTTP ${response.status}).`}`);
-          continue;
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.message || `Upload failed for ${file.name} (HTTP ${res.status})`);
         }
-        uploadedCount += 1;
-      } catch (err) {
-        errors.push(`${file.name}: ${err instanceof Error ? err.message : "Network error during upload."}`);
+        uploaded += 1;
       }
-    }
-
-    setUploadProgress({ active: false, completed: files.length, total: files.length, errors });
-    if (uploadedCount > 0) {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["/api/documents"] }),
-        qc.invalidateQueries({ queryKey: ["/api/documents", "stats"] }),
-        qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
-      ]);
-      toast({
-        title: uploadedCount === 1 ? "File uploaded" : `${uploadedCount} files uploaded`,
-        description: activeFolderName ? `Saved in ${activeFolderName}.` : "Saved to Documents.",
-      });
-    }
-    if (errors.length > 0 && uploadedCount === 0) {
-      toast({ title: "Upload issue", description: errors[0], variant: "destructive" });
-    }
-  };
+      return uploaded;
+    },
+    onSuccess: (count) => {
+      toast({ title: "Upload complete", description: `${count} document${count === 1 ? "" : "s"} uploaded.` });
+      invalidateAll();
+    },
+    onError: (err) => toast({ title: "Upload failed", description: parseErrorMessage(err, "Could not upload file."), variant: "destructive" }),
+  });
 
   const renameDocMutation = useMutation({
     mutationFn: async () => {
-      if (!renameDocTarget) throw new Error("No document selected.");
-      const name = renameDocValue.trim();
+      if (!renameDocTarget) return;
+      const name = docNameInput.trim();
       if (!name) throw new Error("Document name is required.");
       const res = await apiRequest("PATCH", `/api/documents/${renameDocTarget.id}/rename`, { name });
       return res.json();
     },
-    onSuccess: async (updated) => {
+    onSuccess: () => {
+      toast({ title: "Document renamed" });
       setRenameDocTarget(null);
-      setRenameDocValue("");
-      setRenameDocError("");
-      if (previewDoc && previewDoc.id === updated.id) {
-        setPreviewDoc({ ...previewDoc, originalName: updated.originalName });
-      }
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["/api/documents"] }),
-        qc.invalidateQueries({ queryKey: ["/api/documents", "stats"] }),
-        qc.invalidateQueries({ queryKey: ["/api/document-folders"] }),
-      ]);
-      toast({ title: "Document renamed", description: updated.originalName });
+      setDocNameInput("");
+      invalidateAll();
     },
-    onError: (err: Error) => setRenameDocError(err.message || "Could not rename document."),
+    onError: (err) => toast({ title: "Rename failed", description: parseErrorMessage(err, "Could not rename document."), variant: "destructive" }),
   });
 
-  const batchMutation = useMutation({
-    mutationFn: async () => {
-      const allDocuments = await fetchAllDocuments(scopedFilterParams);
-      const pending = allDocuments.filter(doc => !doc.aiClassificationModel && doc.status === "processed");
-      await Promise.allSettled(pending.map(doc => apiRequest("POST", `/api/load-documents/${doc.id}/ai-classify`, {})));
-      return pending.length;
+  const moveDocMutation = useMutation({
+    mutationFn: async ({ documentIds, folderId }: { documentIds: number[]; folderId: number | null }) => {
+      const res = await apiRequest("POST", "/api/document-folders/move", { documentIds, folderId });
+      return res.json();
     },
-    onSuccess: (count) => {
-      toast({ title: "Batch complete", description: count ? `${count} eligible document(s) queued for re-classification.` : "No eligible documents required re-classification." });
-      qc.invalidateQueries({ queryKey: ["/api/documents"] });
+    onSuccess: () => {
+      toast({ title: "Document filed" });
+      setMoveDocTarget(null);
+      setAttachModalOpen(false);
+      setSelectedAttachIds([]);
+      invalidateAll();
     },
+    onError: (err) => toast({ title: "Move failed", description: parseErrorMessage(err, "Could not move document."), variant: "destructive" }),
   });
 
-  const handleView = (doc: AIDocument) => {
-    setPreviewDoc(doc);
-  };
+  const deleteDocMutation = useMutation({
+    mutationFn: async (doc: WorkspaceDocument) => {
+      const res = await apiRequest("DELETE", `/api/documents/${doc.id}`);
+      return res.json();
+    },
+    onSuccess: (_data, doc) => {
+      toast({ title: "Document removed", description: `"${doc.originalName}" was soft-deleted (retained in S3).` });
+      setDeleteDocTarget(null);
+      if (previewDoc?.id === doc.id) setPreviewDoc(null);
+      invalidateAll();
+    },
+    onError: (err) => toast({ title: "Delete failed", description: parseErrorMessage(err, "Could not delete document."), variant: "destructive" }),
+  });
 
-  const handleOpenNewDocument = () => {
-    setEditingDoc(null);
-    setEditorOpen(true);
-  };
+  const summary = foldersQuery.data?.summary;
+  const totalDocs = summary?.all.fileCount ?? 0;
+  const pendingReview = summary?.pendingReview ?? 0;
+  const filedDocs = summary?.filed?.fileCount ?? Math.max(0, totalDocs - (summary?.unfiled.fileCount ?? 0));
+  const totalFolders = summary?.folderCount ?? foldersQuery.data?.total ?? 0;
+  const folders = foldersQuery.data?.folders ?? [];
+  const breadcrumbs = foldersQuery.data?.breadcrumbs ?? [];
+  const documents = documentsQuery.data?.items ?? [];
+  const totalDocPages = Math.max(1, Math.ceil((documentsQuery.data?.total ?? 0) / DOC_PAGE_SIZE));
 
-  const handleOpenEditText = (doc: AIDocument) => {
-    setPreviewDoc(null);
-    setEditingDoc({
-      id: doc.id,
-      originalName: doc.originalName,
-      contentHtml: doc.contentHtml,
-      createdByName: doc.createdByName,
-      updatedByName: doc.updatedByName,
-      createdAt: doc.createdAt,
-      updatedAt: doc.updatedAt,
-    });
-    setEditorOpen(true);
-  };
+  const showFoldersSection = tab === "root" || currentFolder !== null;
+  const moveFolderOptions = useMemo(() => {
+    const all = allFoldersQuery.data?.folders ?? [];
+    if (!moveFolderTarget) return all;
+    return all.filter(f => f.id !== moveFolderTarget.id);
+  }, [allFoldersQuery.data, moveFolderTarget]);
 
-  const handleOpenRename = (doc: AIDocument) => {
-    setRenameDocTarget(doc);
-    setRenameDocValue(doc.originalName);
-    setRenameDocError("");
-  };
-
-  const handleDownload = (id: number) => {
-    const anchor = Object.assign(document.createElement("a"), {
-      href: `/api/documents/${id}/download`,
-      rel: "noopener noreferrer",
-    });
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-  };
-
-  const pageDocuments = documents;
-
-  useEffect(() => {
-    handledFocusId.current = null;
-    pendingFocusId.current = null;
-    setResolvedFocusId(null);
-  }, [requestedDocumentId]);
-
-  useEffect(() => {
-    // Only the initial deep-link lookup may override navigation. A previous
-    // page's metadata must never cancel a user's Next/Previous click.
-    if (requestedDocumentId !== null && resolvedFocusId !== requestedDocumentId && !isFetching &&
-      resolvedPage !== null && resolvedPage !== currentPage) setPage(resolvedPage);
-  }, [requestedDocumentId, resolvedFocusId, isFetching, resolvedPage, currentPage, setPage]);
-
-  useEffect(() => {
-    if (requestedDocumentId === null || isLoading || handledFocusId.current === requestedDocumentId) return;
-    if (resolvedPage !== null && resolvedPage !== currentPage) return;
-    const target = documents.find(doc => doc.id === requestedDocumentId);
-    if (!target) {
-      if (resolvedPage !== null && resolvedPage === currentPage) setResolvedFocusId(requestedDocumentId);
-      return;
+  const handleDropFiles = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    if (e.dataTransfer.files?.length) {
+      uploadMutation.mutate(e.dataTransfer.files);
     }
-    handledFocusId.current = requestedDocumentId;
-    pendingFocusId.current = requestedDocumentId;
-    setResolvedFocusId(requestedDocumentId);
-    setSearch("");
-    setTypeFilter("all");
-    setSrcFilter("all");
-    setConfFilter("all");
-    setStatusFilter("all");
-    setFromDate("");
-    setToDate("");
-    setPage(resolvedPage ?? currentPage);
-  }, [requestedDocumentId, documents, isLoading, resolvedPage, currentPage, setPage]);
-
-  useEffect(() => {
-    const id = pendingFocusId.current;
-    if (id === null || isLoading || !pageDocuments.some(doc => doc.id === id)) return;
-    const row = document.getElementById(`document-row-${id}`);
-    if (!row) return;
-    row.scrollIntoView({ block: "center", behavior: "smooth" });
-    row.focus({ preventScroll: true });
-    pendingFocusId.current = null;
-  }, [pageDocuments, isLoading]);
-
-  const clearDocumentFocus = (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    setSearch("");
-    setTypeFilter("all");
-    setSrcFilter("all");
-    setConfFilter("all");
-    setStatusFilter("all");
-    setFromDate("");
-    setToDate("");
-    setPage(1);
-    navigate("/documents?view=all");
-  };
-
-  const exportCsv = async () => {
-    if (exportLoading) return;
-    setExportLoading(true);
-    setExportError("");
-    try {
-      const exportDocuments = await fetchAllDocuments(scopedFilterParams);
-      const headers = ["Filename", "Classification", "Invoice number", "Carrier", "Confidence", "Processing state", "Uploaded"];
-      const cell = (value: unknown) => {
-        let text = String(value ?? "");
-        if (/^[\u0000-\u0020]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = `'${text}`;
-        return `"${text.replace(/"/g, '""')}"`;
-      };
-      const rows = exportDocuments.map(doc => [
-        doc.originalName,
-        typeLabel(documentClassification(doc)),
-        doc.invoiceNumber ?? (doc.invoiceId ? String(doc.invoiceId) : ""),
-        doc.carrierName ?? "",
-        documentConfidence(doc) === null ? "" : `${Math.round(documentConfidence(doc)! * 100)}%`,
-        doc.processingState ?? doc.status,
-        doc.createdAt ?? "",
-      ]);
-      const csv = [headers, ...rows].map(row => row.map(cell).join(",")).join("\r\n");
-      const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-      const anchor = Object.assign(document.createElement("a"), { href: url, download: "factorflux-documents.csv" });
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : "Could not export documents.");
-    } finally {
-      setExportLoading(false);
-    }
-  };
-
-  const clearFilters = () => {
-    setSearch("");
-    setTypeFilter("all");
-    setSrcFilter("all");
-    setConfFilter("all");
-    setStatusFilter("all");
-    setFromDate("");
-    setToDate("");
-  };
-
-  const handleFolderSelect = (next: DocumentFolderSelection) => {
-    if (next.kind === folderSelection.kind && (next.kind !== "folder" || (folderSelection.kind === "folder" && next.id === folderSelection.id))) return;
-    clearFilters();
-    setPage(1);
-    navigate(buildDocumentsUrl(next));
   };
 
   return (
-    <div className="flex h-full min-h-0 bg-[var(--neu-bg)]">
+    <div className="flex min-h-screen bg-[#07111d] text-slate-100">
       <Sidebar />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <TopNav title="Document Work Queue" subtitle="Paperwork integrity · OCR exceptions · classification review" group="Workspace" neu />
-        <NeuPageShell className="custom-scrollbar !min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1680px] space-y-5 p-4 md:p-7 xl:p-9">
-            {requestedDocumentId !== null && (
-              <NeuCard data-testid="document-focus-notice" className="flex flex-wrap items-center justify-between gap-3 p-3">
-                <span className="text-xs text-[#526164]">Focused document #{requestedDocumentId}. OCR exceptions and retry controls are available in its row.</span>
-                <a href="/documents" onClick={clearDocumentFocus} data-testid="documents-show-all" className="text-xs font-semibold text-[#168d98] underline underline-offset-2">Show all documents</a>
-              </NeuCard>
-            )}
-            <FolderBrowser
-              selection={folderSelection}
-              onSelect={handleFolderSelect}
-              moveDocumentId={moveDocumentId}
-              onMoveDialogChange={setMoveDocumentId}
-              onNewDocument={handleOpenNewDocument}
-              onUploadFiles={handleUploadFiles}
-              uploadProgress={uploadProgress}
-              onClearUploadErrors={() => setUploadProgress(prev => ({ ...prev, errors: [] }))}
-            />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopNav title="Documents" />
+        <main
+          className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8"
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDragging) setIsDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target) setIsDragging(false);
+          }}
+          onDrop={handleDropFiles}
+        >
+          {/* Hidden shared file input */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) {
+                uploadMutation.mutate(e.target.files);
+                e.target.value = "";
+              }
+            }}
+          />
 
-            <DocumentsOverview />
-            <NeuCard className="p-4 sm:p-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#758587]">Document register</p>
-                  <h2 className="mt-1 text-lg font-semibold text-[#354548]">
-                    {folderSelection.kind === "folder" ? folderSelection.name : folderSelection.kind === "unfiled" ? "Unfiled documents" : "All documents"}
-                  </h2>
+          {/* Header & Breadcrumbs */}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-400/90">
+                <button
+                  type="button"
+                  onClick={() => { setCurrentFolder(null); setTab("root"); }}
+                  className="hover:text-teal-300"
+                >
+                  BACKOFFICE
+                </button>
+                <span className="text-slate-500">/</span>
+                <button
+                  type="button"
+                  onClick={() => { setCurrentFolder(null); setTab("root"); }}
+                  className="hover:text-teal-300"
+                >
+                  RECORDS
+                </button>
+                {breadcrumbs.map((crumb) => (
+                  <span key={crumb.id} className="inline-flex items-center gap-1.5">
+                    <span className="text-slate-500">/</span>
+                    <button
+                      type="button"
+                      onClick={() => { setCurrentFolder({ id: crumb.id, name: crumb.name }); setTab("root"); }}
+                      className="max-w-[200px] truncate hover:text-teal-300"
+                    >
+                      {crumb.name}
+                    </button>
+                  </span>
+                ))}
+              </nav>
+              <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                {currentFolder ? currentFolder.name : "Documents"}
+              </h1>
+              <p className="mt-1 text-sm text-slate-400">
+                Carrier, unit, and driver evidence in one place.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {currentFolder && (
+                <button
+                  type="button"
+                  onClick={() => { setSelectedAttachIds([]); setAttachSearch(""); setAttachModalOpen(true); }}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-[#0d1c2e] px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-teal-400/50 hover:bg-[#11243a]"
+                >
+                  <Link2 className="h-3.5 w-3.5 text-teal-400" />
+                  Attach existing
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={uploadMutation.isPending}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-xl border border-teal-400/40 bg-teal-500/20 px-4 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/30 disabled:opacity-50"
+              >
+                {uploadMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                {uploadMutation.isPending ? "Uploading..." : "Upload"}
+              </button>
+            </div>
+          </div>
+
+          {/* Top-level 4 Stat Cards */}
+          <section aria-label="Document summary statistics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Total documents", value: totalDocs, icon: FileText },
+              { label: "Pending review", value: pendingReview, icon: Clock },
+              { label: "Filed documents", value: filedDocs, icon: FileCheck2 },
+              { label: "Folders", value: totalFolders, icon: FolderIcon },
+            ].map(({ label, value, icon: Icon }) => (
+              <div
+                key={label}
+                className="flex items-center gap-4 rounded-2xl border border-[#1a3147] bg-[#0c1a2a]/90 px-4 py-4 shadow-[0_8px_24px_rgba(0,0,0,0.28)]"
+              >
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-teal-400/25 bg-teal-500/10 text-teal-300">
+                  <Icon className="h-5 w-5" />
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <NeuButton onClick={() => void exportCsv()} disabled={totalDocuments === 0 || exportLoading} className="min-h-10 px-3 text-xs">
-                    {exportLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    {exportLoading ? "Preparing CSV" : "Export CSV"}
-                  </NeuButton>
-                  <NeuButton
-                    onClick={() => batchMutation.mutate()}
-                    disabled={batchMutation.isPending || totalDocuments === 0}
-                    variant="accent"
-                    className="min-h-10 px-3 text-xs"
-                  >
-                    {batchMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    Reclassify eligible
-                  </NeuButton>
+                <div className="min-w-0">
+                  <p className="text-2xl font-bold tabular-nums tracking-tight text-white">
+                    {value.toLocaleString()}
+                  </p>
+                  <p className="text-xs font-medium text-slate-400">{label}</p>
                 </div>
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <label className="relative sm:col-span-2">
-                  <span className="sr-only">Search filename, invoice number, or carrier</span>
-                  <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#788b8d]" />
-                  <NeuInput placeholder="Filename, invoice number, or carrier…" value={search} onChange={event => setSearch(event.target.value)} className="pl-11" data-testid="input-search-documents" />
-                </label>
-                <label>
-                  <span className="sr-only">Classification type</span>
-                  <NeuSelect value={typeFilter} onChange={event => setTypeFilter(event.target.value)} aria-label="Classification type">
-                    {TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </NeuSelect>
-                </label>
-                <label>
-                  <span className="sr-only">Classification source</span>
-                  <NeuSelect value={srcFilter} onChange={event => setSrcFilter(event.target.value)} aria-label="Classification source">
-                    <option value="all">All sources</option><option value="ai">AI only</option><option value="rules">Rules only</option><option value="agent">Agent only</option>
-                  </NeuSelect>
-                </label>
-                <label>
-                  <span className="sr-only">Processing status</span>
-                  <NeuSelect value={statusFilter} onChange={event => setStatusFilter(event.target.value)} aria-label="Processing status">
-                    <option value="all">All processing states</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="processed">Processed</option><option value="failed">Failed OCR</option>
-                  </NeuSelect>
-                </label>
-                <label>
-                  <span className="sr-only">OCR confidence</span>
-                  <NeuSelect value={confFilter} onChange={event => setConfFilter(event.target.value)} aria-label="OCR confidence">
-                    <option value="all">All confidence</option><option value="high">High · 80% and above</option><option value="medium">Medium · 60–79%</option><option value="low">Low · below 60%</option>
-                  </NeuSelect>
-                </label>
-                <label className="flex items-center gap-2 rounded-xl border border-[var(--neu-divider)] bg-[var(--neu-bg)] px-3">
-                  <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#788b8d]">From</span>
-                  <NeuInput type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} aria-label="Uploaded from date" className="min-h-10 px-1 shadow-none" />
-                </label>
-                <label className="flex items-center gap-2 rounded-xl border border-[var(--neu-divider)] bg-[var(--neu-bg)] px-3">
-                  <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#788b8d]">To</span>
-                  <NeuInput type="date" value={toDate} onChange={event => setToDate(event.target.value)} aria-label="Uploaded to date" className="min-h-10 px-1 shadow-none" />
-                </label>
-                <div className="flex flex-wrap items-center gap-2 xl:col-span-4">
-                  <span className="text-xs text-[#758587]">{totalDocuments.toLocaleString()} matching documents</span>
-                  <NeuButton onClick={clearFilters} className="min-h-9 rounded-lg px-3 text-xs">Clear filters</NeuButton>
-                </div>
-              </div>
-              {exportError && <p role="alert" className="mt-3 text-xs text-[#ad5c50]">{exportError}</p>}
-            </NeuCard>
+            ))}
+          </section>
 
-            <NeuCard className="min-h-0 overflow-hidden p-3 sm:p-5">
-              {isLoading ? (
-                <SectionLoading label="Loading documents" />
-              ) : isError ? (
-                <div className="flex flex-col items-center py-14 text-center">
-                  <AlertTriangle className="mb-3 h-8 w-8 text-[#ad5c50]" />
-                  <p className="font-semibold text-[#354548]">Documents did not load</p>
-                  <p className="mt-1 text-sm text-[#758587]">The queue could not be refreshed. Try again.</p>
-                  <NeuButton onClick={() => refetch()} className="mt-4 min-h-10 px-4 text-xs"><RefreshCw className="h-4 w-4" />Retry loading</NeuButton>
-                </div>
-              ) : documents.length === 0 ? (
-                <div className="flex flex-col items-center py-12 text-center">
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#d9d9d9]"><FileQuestion className="h-6 w-6 text-[#788b8d]" /></div>
-                  <p className="font-semibold text-[#354548]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? (folderSelection.kind === "folder" ? `No documents in ${folderSelection.name} yet` : "No documents in the queue") : "No documents match these filters"}</p>
-                  <p className="mt-1 max-w-md text-sm text-[#758587]">{totalDocuments === 0 && Object.keys(filterParams).length === 0 ? "Create a written document or upload files above to populate this folder." : "Adjust search, date, status, or confidence filters to widen the queue."}</p>
-                  {Object.keys(filterParams).length > 0 ? (
-                    <NeuButton onClick={clearFilters} className="mt-4 min-h-10 px-4 text-xs">Clear filters</NeuButton>
-                  ) : (
-                    <div className="mt-4 flex flex-wrap justify-center gap-2">
-                      <NeuButton onClick={handleOpenNewDocument} variant="accent" className="min-h-10 px-4 text-xs"><FilePlus2 className="h-4 w-4" />New Document</NeuButton>
-                    </div>
+          {/* Tabs + Toolbar Container */}
+          <section className="space-y-3 rounded-2xl border border-[#1a3147] bg-[#0b1726]/90 p-3.5 shadow-[0_8px_24px_rgba(0,0,0,0.22)]">
+            {/* Navigation Tabs */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl border border-[#1b334a] bg-[#081320] p-1">
+                {([
+                  ["root", "Root"],
+                  ["unfiled", "Unfiled"],
+                  ["all", "All documents"],
+                ] as const).map(([key, label]) => {
+                  const active = tab === key && (key !== "root" || currentFolder === null);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setTab(key);
+                        setCurrentFolder(null);
+                      }}
+                      className={cn(
+                        "rounded-lg px-3 py-1.5 text-xs font-semibold transition",
+                        active
+                          ? "border border-teal-400/45 bg-teal-500/15 text-teal-200"
+                          : "border border-transparent text-slate-400 hover:text-slate-200",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {currentFolder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parentCrumb = breadcrumbs.length >= 2 ? breadcrumbs[breadcrumbs.length - 2] : null;
+                    setCurrentFolder(parentCrumb ? { id: parentCrumb.id, name: parentCrumb.name } : null);
+                  }}
+                  className="text-xs font-medium text-teal-300 hover:text-teal-200"
+                >
+                  ← Up one level
+                </button>
+              )}
+            </div>
+
+            {/* Toolbar Row */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Search */}
+              <div className="relative min-w-[190px] flex-1 sm:max-w-[240px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search this carrier..."
+                  aria-label="Search documents and folders"
+                  className="h-9 w-full rounded-xl border border-[#1d364f] bg-[#081320] pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-teal-400/60 focus:outline-none"
+                />
+              </div>
+
+              {/* Sort dropdown + direction toggle */}
+              <div className="inline-flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-400">Sort</span>
+                <select
+                  aria-label="Sort by"
+                  value={sortField}
+                  onChange={(e) => setSortField(e.target.value as SortField)}
+                  className="h-9 rounded-xl border border-[#1d364f] bg-[#081320] px-2.5 text-xs text-slate-100 focus:border-teal-400/60 focus:outline-none"
+                >
+                  {SORT_OPTIONS.map(([val, label]) => (
+                    <option key={val} value={val}>{label}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  title={sortDir === "desc" ? "Descending" : "Ascending"}
+                  aria-label="Toggle sort direction"
+                  onClick={() => setSortDir((d) => (d === "desc" ? "asc" : "desc"))}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1d364f] bg-[#081320] text-slate-300 transition hover:border-teal-400/50 hover:text-teal-200"
+                >
+                  {sortDir === "desc" ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUp className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+
+              {/* Refresh */}
+              <button
+                type="button"
+                title="Refresh"
+                aria-label="Refresh documents"
+                onClick={invalidateAll}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1d364f] bg-[#081320] text-slate-300 transition hover:border-teal-400/50 hover:text-teal-200"
+              >
+                <RefreshCw className={cn("h-3.5 w-3.5", (foldersQuery.isFetching || documentsQuery.isFetching) && "animate-spin")} />
+              </button>
+
+              {/* Grid / List toggle */}
+              <div className="inline-flex items-center rounded-xl border border-[#1d364f] bg-[#081320] p-0.5">
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  onClick={() => setViewMode("grid")}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-lg transition",
+                    viewMode === "grid" ? "bg-teal-500/20 text-teal-200" : "text-slate-400 hover:text-slate-200",
                   )}
+                >
+                  <Grid2X2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  onClick={() => setViewMode("list")}
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-lg transition",
+                    viewMode === "list" ? "bg-teal-500/20 text-teal-200" : "text-slate-400 hover:text-slate-200",
+                  )}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              {/* Filter dropdowns: All clients, All types, All statuses */}
+              <select
+                aria-label="Filter by carrier"
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                className="h-9 min-w-[145px] max-w-[200px] rounded-xl border border-[#1d364f] bg-[#081320] px-2.5 text-xs text-slate-100 focus:border-teal-400/60 focus:outline-none"
+              >
+                <option value="all">All clients</option>
+                {(clientsQuery.data ?? []).map((c) => (
+                  <option key={c.id} value={String(c.id)}>{c.name}</option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by document type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                className="h-9 min-w-[130px] rounded-xl border border-[#1d364f] bg-[#081320] px-2.5 text-xs text-slate-100 focus:border-teal-400/60 focus:outline-none"
+              >
+                {TYPE_OPTIONS.map(([val, label]) => (
+                  <option key={val} value={val}>{label}</option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="h-9 min-w-[125px] rounded-xl border border-[#1d364f] bg-[#081320] px-2.5 text-xs text-slate-100 focus:border-teal-400/60 focus:outline-none"
+              >
+                {STATUS_OPTIONS.map(([val, label]) => (
+                  <option key={val} value={val}>{label}</option>
+                ))}
+              </select>
+
+              {/* New folder button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderNameInput("");
+                  setFolderDialog({ mode: "create" });
+                }}
+                className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#24425e] bg-[#0f2236] px-3.5 text-xs font-semibold text-white transition hover:border-teal-400/60 hover:bg-[#142c44]"
+              >
+                <FolderPlus className="h-3.5 w-3.5 text-teal-300" />
+                New folder
+              </button>
+            </div>
+          </section>
+
+          {/* Drag-and-drop overlay notice */}
+          {isDragging && (
+            <div className="rounded-2xl border-2 border-dashed border-teal-400/70 bg-teal-500/10 px-6 py-8 text-center text-sm font-medium text-teal-200">
+              Drop files anywhere to upload into {currentFolder ? `"${currentFolder.name}"` : "Unfiled documents"}
+            </div>
+          )}
+
+          {/* Folders Section */}
+          {showFoldersSection && (
+            <section aria-label="Folders" className="space-y-3">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                  {currentFolder ? "SUBFOLDERS" : "FOLDERS"}
+                </h2>
+                <span className="inline-flex items-center rounded-full border border-[#1e3750] bg-[#0c1b2c] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+                  {folders.length}
+                </span>
+              </div>
+
+              {foldersQuery.isError ? (
+                <div className="rounded-2xl border border-rose-500/30 bg-rose-950/30 p-5 text-sm text-rose-200">
+                  {parseErrorMessage(foldersQuery.error, "Unable to load folders.")}
+                </div>
+              ) : foldersQuery.isLoading ? (
+                <div className="flex items-center gap-2 rounded-2xl border border-[#1a3147] bg-[#0c1a2a]/60 px-4 py-8 text-xs text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-teal-400" /> Loading folders...
+                </div>
+              ) : folders.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#1e3750] bg-[#0a1624]/70 px-6 py-10 text-center">
+                  <p className="text-sm font-medium text-slate-300">
+                    {currentFolder ? "No subfolders inside this folder yet." : "No folders found for this view."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => { setFolderNameInput(""); setFolderDialog({ mode: "create" }); }}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-teal-400/40 bg-teal-500/15 px-3.5 py-1.5 text-xs font-semibold text-teal-200 hover:bg-teal-500/25"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" /> Create folder
+                  </button>
+                </div>
+              ) : viewMode === "grid" ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {folders.map((folder) => (
+                    <div
+                      key={folder.id}
+                      onClick={() => setCurrentFolder({ id: folder.id, name: folder.name })}
+                      className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-[#1b334a] bg-[#0c1a2b]/95 p-4 transition hover:border-teal-400/55 hover:bg-[#0f2136] shadow-[0_6px_20px_rgba(0,0,0,0.25)]"
+                    >
+                      <div className="flex flex-col items-center pt-1 text-center">
+                        <FolderGlyph className="h-12 w-14 transition-transform group-hover:scale-105" />
+                        <p className="mt-3 line-clamp-2 text-sm font-bold uppercase tracking-wide text-white">
+                          {folder.name}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                          FOLDER{folder.subfolderCount ? ` · ${folder.subfolderCount} SUB` : ""}
+                        </p>
+                        {!activeClientId && folder.clientName && (
+                          <p className="mt-1 max-w-full truncate rounded-full border border-teal-400/20 bg-teal-500/10 px-2 py-0.5 text-[10px] text-teal-200">
+                            {folder.clientName}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="mt-4 border-t border-[#172c41] pt-3">
+                        <div className="flex items-center justify-between text-[11px] tabular-nums text-slate-400">
+                          <span>{folder.fileCount} {folder.fileCount === 1 ? "file" : "files"}</span>
+                          <span>{formatBytes(folder.sizeBytes)}</span>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {folder.canRename && (
+                            <>
+                              <button
+                                type="button"
+                                title="Rename folder"
+                                aria-label={`Rename ${folder.name}`}
+                                onClick={() => {
+                                  setFolderNameInput(folder.name);
+                                  setFolderDialog({ mode: "rename", folder });
+                                }}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 transition hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Move folder"
+                                aria-label={`Move ${folder.name}`}
+                                onClick={() => setMoveFolderTarget(folder)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 transition hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <FolderInput className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete folder"
+                                aria-label={`Delete ${folder.name}`}
+                                onClick={() => setDeleteFolderTarget(folder)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 transition hover:border-rose-400/60 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <>
-                  <NeuTable className="min-w-[1100px]">
-                    <NeuTableHeader>
-                      <tr>
-                        {["Filename", "Classification", "Confidence", "Linked invoice / carrier", "Processing state", "Uploaded", "Actions"].map(title => <NeuTableHead key={title}>{title}</NeuTableHead>)}
-                      </tr>
-                    </NeuTableHeader>
-                    <NeuTableBody>
-                      {pageDocuments.map(doc => (
-                        <DocumentRow
-                          key={doc.id}
-                          doc={doc}
-                          focusTargetId={requestedDocumentId}
-                          onView={handleView}
-                          onEditText={handleOpenEditText}
-                          onRename={handleOpenRename}
-                          onDownload={handleDownload}
-                          onMove={setMoveDocumentId}
-                        />
-                      ))}
-                    </NeuTableBody>
-                  </NeuTable>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#c5c5c5] px-1 pt-3">
-                    <span className="text-xs text-[#758587]">
-                      Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalDocuments)} of {totalDocuments.toLocaleString()} matching documents
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <NeuButton onClick={() => setPage(value => Math.max(1, value - 1))} disabled={currentPage <= 1 || isFetching} className="min-h-10 px-3 text-xs">Previous</NeuButton>
-                      <span className="px-2 text-xs text-[#758587]">Page {currentPage} of {totalPages}</span>
-                      <NeuButton onClick={() => setPage(value => Math.min(totalPages, value + 1))} disabled={currentPage >= totalPages || isFetching} className="min-h-10 px-3 text-xs">Next</NeuButton>
-                    </div>
+                <div className="overflow-hidden rounded-2xl border border-[#1b334a] bg-[#0c1a2b]/95">
+                  <div className="divide-y divide-[#172c41]">
+                    {folders.map((folder) => (
+                      <div
+                        key={folder.id}
+                        onClick={() => setCurrentFolder({ id: folder.id, name: folder.name })}
+                        className="flex cursor-pointer items-center justify-between gap-4 px-4 py-3 transition hover:bg-[#10243a]"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <FolderGlyph className="h-7 w-8 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold uppercase tracking-wide text-white">{folder.name}</p>
+                            <p className="text-[11px] text-slate-400">
+                              {folder.fileCount} {folder.fileCount === 1 ? "file" : "files"} · {formatBytes(folder.sizeBytes)}
+                              {folder.subfolderCount ? ` · ${folder.subfolderCount} subfolder(s)` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {folder.canRename && (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={`Rename ${folder.name}`}
+                                onClick={() => { setFolderNameInput(folder.name); setFolderDialog({ mode: "rename", folder }); }}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Move ${folder.name}`}
+                                onClick={() => setMoveFolderTarget(folder)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <FolderInput className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Delete ${folder.name}`}
+                                onClick={() => setDeleteFolderTarget(folder)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-rose-400/60 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                          <ChevronRight className="h-4 w-4 text-slate-500" />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </>
+                </div>
               )}
-            </NeuCard>
-          </div>
-        </NeuPageShell>
+            </section>
+          )}
+
+          {/* Documents Section (inside a folder, Unfiled, or All documents) */}
+          {showDocumentsList && (
+            <section aria-label="Documents list" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">
+                    {currentFolder ? `FILES IN ${currentFolder.name}` : tab === "unfiled" ? "UNFILED DOCUMENTS" : "ALL DOCUMENTS"}
+                  </h2>
+                  <span className="inline-flex items-center rounded-full border border-[#1e3750] bg-[#0c1b2c] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+                    {documentsQuery.data?.total ?? 0}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-300 hover:text-teal-200"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Upload file here
+                </button>
+              </div>
+
+              {documentsQuery.isError ? (
+                <div className="rounded-2xl border border-rose-500/30 bg-rose-950/30 p-5 text-sm text-rose-200">
+                  {parseErrorMessage(documentsQuery.error, "Unable to load documents.")}
+                </div>
+              ) : documentsQuery.isLoading ? (
+                <div className="flex items-center gap-2 rounded-2xl border border-[#1a3147] bg-[#0c1a2a]/60 px-4 py-8 text-xs text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-teal-400" /> Loading documents...
+                </div>
+              ) : documents.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#1e3750] bg-[#0a1624]/70 px-6 py-10 text-center">
+                  <p className="text-sm font-medium text-slate-300">No documents in this view.</p>
+                  <p className="mt-1 text-xs text-slate-500">Drag and drop files here or click Upload to add documents.</p>
+                </div>
+              ) : viewMode === "grid" ? (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {documents.map((doc) => {
+                    const cls = documentClassificationLabel(documentClassification(doc));
+                    return (
+                      <div
+                        key={doc.id}
+                        className="flex flex-col justify-between rounded-2xl border border-[#1b334a] bg-[#0c1a2b]/95 p-4 transition hover:border-teal-400/50 shadow-[0_6px_20px_rgba(0,0,0,0.22)]"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#1f3b55] bg-[#081422]">
+                            <FileTypeIcon mimeType={doc.mimeType} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              title={doc.originalName}
+                              onClick={() => setPreviewDoc(doc)}
+                              className="w-full text-left text-sm font-semibold text-white hover:text-teal-200 whitespace-normal break-all line-clamp-2"
+                            >
+                              {doc.originalName}
+                            </button>
+                            <p className="mt-1 text-[11px] text-slate-400">{cls}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 space-y-2.5 border-t border-[#172c41] pt-3">
+                          <div className="flex items-center justify-between text-[11px] text-slate-400">
+                            <span className="tabular-nums">{formatBytes(doc.compressedSize ?? doc.size)}</span>
+                            <span>{formatDate(doc.createdAt)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusPill status={doc.processingState || doc.status} />
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                title="Preview"
+                                aria-label={`Preview ${doc.originalName}`}
+                                onClick={() => setPreviewDoc(doc)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </button>
+                              <a
+                                href={`/api/documents/${doc.id}/download`}
+                                title="Download"
+                                aria-label={`Download ${doc.originalName}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </a>
+                              <button
+                                type="button"
+                                title="Rename"
+                                aria-label={`Rename ${doc.originalName}`}
+                                onClick={() => { setRenameDocTarget(doc); setDocNameInput(doc.originalName); }}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Move"
+                                aria-label={`Move ${doc.originalName}`}
+                                onClick={() => setMoveDocTarget(doc)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                              >
+                                <FolderInput className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Delete"
+                                aria-label={`Delete ${doc.originalName}`}
+                                onClick={() => setDeleteDocTarget(doc)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-rose-400/60 hover:text-rose-300"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-[#1b334a] bg-[#0c1a2b]/95">
+                  <table className="w-full min-w-[680px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#182e44] text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+                        <th className="px-4 py-3">File name</th>
+                        <th className="px-3 py-3">Type</th>
+                        <th className="px-3 py-3">Size</th>
+                        <th className="px-3 py-3">Uploaded</th>
+                        <th className="px-3 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#15293d]">
+                      {documents.map((doc) => {
+                        const cls = documentClassificationLabel(documentClassification(doc));
+                        return (
+                          <tr key={doc.id} className="transition hover:bg-[#10243a]">
+                            <td className="max-w-[320px] px-4 py-3">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <FileTypeIcon mimeType={doc.mimeType} />
+                                <div className="min-w-0 flex-1">
+                                  <button
+                                    type="button"
+                                    title={doc.originalName}
+                                    onClick={() => setPreviewDoc(doc)}
+                                    className="whitespace-normal break-all text-left font-semibold text-white hover:text-teal-200"
+                                  >
+                                    {doc.originalName}
+                                  </button>
+                                  {doc.carrierName && (
+                                    <p className="truncate text-[11px] text-slate-400">{doc.carrierName}</p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3 text-slate-300">{cls}</td>
+                            <td className="px-3 py-3 tabular-nums text-slate-300">{formatBytes(doc.compressedSize ?? doc.size)}</td>
+                            <td className="px-3 py-3 text-slate-300">{formatDate(doc.createdAt)}</td>
+                            <td className="px-3 py-3"><StatusPill status={doc.processingState || doc.status} /></td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  title="Preview"
+                                  onClick={() => setPreviewDoc(doc)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                </button>
+                                <a
+                                  href={`/api/documents/${doc.id}/download`}
+                                  title="Download"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                                >
+                                  <Download className="h-3.5 w-3.5" />
+                                </a>
+                                <button
+                                  type="button"
+                                  title="Rename"
+                                  onClick={() => { setRenameDocTarget(doc); setDocNameInput(doc.originalName); }}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Move"
+                                  onClick={() => setMoveDocTarget(doc)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-teal-400/60 hover:text-teal-200"
+                                >
+                                  <FolderInput className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Delete"
+                                  onClick={() => setDeleteDocTarget(doc)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#223d58] bg-[#0a1626] text-slate-300 hover:border-rose-400/60 hover:text-rose-300"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Pagination */}
+              {totalDocPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-slate-400">
+                  <span>Page {docPage} of {totalDocPages}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={docPage <= 1}
+                      onClick={() => setDocPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-[#1d364f] bg-[#081320] px-3 py-1.5 text-slate-200 disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={docPage >= totalDocPages}
+                      onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
+                      className="rounded-lg border border-[#1d364f] bg-[#081320] px-3 py-1.5 text-slate-200 disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </main>
       </div>
 
-      <TextDocumentEditor
-        open={editorOpen}
-        onOpenChange={(next) => {
-          setEditorOpen(next);
-          if (!next) setEditingDoc(null);
-        }}
-        folderId={activeFolderId}
-        folderName={activeFolderName}
-        document={editingDoc}
-      />
+      {/* Create / Rename Folder Modal */}
+      <Dialog open={Boolean(folderDialog)} onOpenChange={(open) => !open && setFolderDialog(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>{folderDialog?.mode === "rename" ? "Rename folder" : "New folder"}</DialogTitle>
+            <DialogDescription className="text-slate-400">
+              {folderDialog?.mode === "rename"
+                ? "Update the display name of this folder."
+                : currentFolder
+                  ? `Create a subfolder inside "${currentFolder.name}".`
+                  : "Create a top-level folder."}
+            </DialogDescription>
+          </DialogHeader>
+          <input
+            type="text"
+            autoFocus
+            value={folderNameInput}
+            onChange={(e) => setFolderNameInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") saveFolderMutation.mutate(); }}
+            placeholder="Folder name"
+            className="h-10 w-full rounded-xl border border-[#24425e] bg-[#081320] px-3 text-sm text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none"
+          />
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setFolderDialog(null)}
+              className="rounded-xl border border-[#24425e] px-4 py-2 text-xs font-semibold text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saveFolderMutation.isPending || !folderNameInput.trim()}
+              onClick={() => saveFolderMutation.mutate()}
+              className="rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+            >
+              {saveFolderMutation.isPending ? "Saving..." : folderDialog?.mode === "rename" ? "Save name" : "Create folder"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
+      {/* Delete Folder Confirmation Modal */}
+      <Dialog open={Boolean(deleteFolderTarget)} onOpenChange={(open) => !open && setDeleteFolderTarget(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Delete folder "{deleteFolderTarget?.name}"?</DialogTitle>
+            <DialogDescription className="text-slate-400">
+              This will soft-delete the folder, any subfolders, and all documents inside it from the workspace. Files remain preserved in S3 storage.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setDeleteFolderTarget(null)}
+              className="rounded-xl border border-[#24425e] px-4 py-2 text-xs font-semibold text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteFolderMutation.isPending}
+              onClick={() => deleteFolderTarget && deleteFolderMutation.mutate(deleteFolderTarget)}
+              className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+            >
+              {deleteFolderMutation.isPending ? "Deleting..." : "Delete folder"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Move Folder Modal */}
+      <Dialog open={Boolean(moveFolderTarget)} onOpenChange={(open) => !open && setMoveFolderTarget(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Move folder "{moveFolderTarget?.name}"</DialogTitle>
+            <DialogDescription className="text-slate-400">Choose a destination folder or move back to Root.</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-64 space-y-1.5 overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => moveFolderTarget && moveFolderMutation.mutate({ folderId: moveFolderTarget.id, parentId: null })}
+              className="flex w-full items-center justify-between rounded-xl border border-[#1d364f] bg-[#081320] px-3 py-2 text-left text-xs font-semibold text-teal-200 hover:border-teal-400/60"
+            >
+              <span>Root (top level)</span>
+            </button>
+            {moveFolderOptions.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => moveFolderTarget && moveFolderMutation.mutate({ folderId: moveFolderTarget.id, parentId: f.id })}
+                className="flex w-full items-center justify-between rounded-xl border border-[#1d364f] bg-[#081320] px-3 py-2 text-left text-xs text-slate-200 hover:border-teal-400/60"
+              >
+                <span className="truncate font-medium">{f.name}</span>
+                <span className="text-[11px] text-slate-400">{f.fileCount} files</span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Rename Document Modal */}
+      <Dialog open={Boolean(renameDocTarget)} onOpenChange={(open) => !open && setRenameDocTarget(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Rename document</DialogTitle>
+            <DialogDescription className="text-slate-400">Updates the display name only; the S3 key stays unchanged.</DialogDescription>
+          </DialogHeader>
+          <input
+            type="text"
+            autoFocus
+            value={docNameInput}
+            onChange={(e) => setDocNameInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") renameDocMutation.mutate(); }}
+            className="h-10 w-full rounded-xl border border-[#24425e] bg-[#081320] px-3 text-sm text-white focus:border-teal-400 focus:outline-none"
+          />
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setRenameDocTarget(null)}
+              className="rounded-xl border border-[#24425e] px-4 py-2 text-xs font-semibold text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={renameDocMutation.isPending || !docNameInput.trim()}
+              onClick={() => renameDocMutation.mutate()}
+              className="rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+            >
+              {renameDocMutation.isPending ? "Saving..." : "Save name"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Move Document Modal */}
+      <Dialog open={Boolean(moveDocTarget)} onOpenChange={(open) => !open && setMoveDocTarget(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Move "{moveDocTarget?.originalName}"</DialogTitle>
+            <DialogDescription className="text-slate-400">Select a destination folder or move to Unfiled.</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-64 space-y-1.5 overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => moveDocTarget && moveDocMutation.mutate({ documentIds: [moveDocTarget.id], folderId: null })}
+              className="flex w-full items-center justify-between rounded-xl border border-[#1d364f] bg-[#081320] px-3 py-2 text-left text-xs font-semibold text-slate-300 hover:border-teal-400/60"
+            >
+              <span>Unfiled</span>
+            </button>
+            {(allFoldersQuery.data?.folders ?? []).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => moveDocTarget && moveDocMutation.mutate({ documentIds: [moveDocTarget.id], folderId: f.id })}
+                className="flex w-full items-center justify-between rounded-xl border border-[#1d364f] bg-[#081320] px-3 py-2 text-left text-xs text-slate-200 hover:border-teal-400/60"
+              >
+                <span className="truncate font-medium">{f.name}</span>
+                <span className="text-[11px] text-slate-400">{f.fileCount} files</span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Document Confirmation Modal */}
+      <Dialog open={Boolean(deleteDocTarget)} onOpenChange={(open) => !open && setDeleteDocTarget(null)}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Delete "{deleteDocTarget?.originalName}"?</DialogTitle>
+            <DialogDescription className="text-slate-400">
+              This will soft-delete the document from folder views and mark it deleted in Postgres. The file will not be deleted from S3.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setDeleteDocTarget(null)}
+              className="rounded-xl border border-[#24425e] px-4 py-2 text-xs font-semibold text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleteDocMutation.isPending}
+              onClick={() => deleteDocTarget && deleteDocMutation.mutate(deleteDocTarget)}
+              className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-400 disabled:opacity-50"
+            >
+              {deleteDocMutation.isPending ? "Deleting..." : "Delete document"}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Attach Existing Documents Modal */}
+      <Dialog open={attachModalOpen} onOpenChange={setAttachModalOpen}>
+        <DialogContent className="border-[#1e3750] bg-[#0c1a2b] text-slate-100">
+          <DialogHeader>
+            <DialogTitle>Attach existing documents to "{currentFolder?.name}"</DialogTitle>
+            <DialogDescription className="text-slate-400">Select unfiled documents to file into this folder.</DialogDescription>
+          </DialogHeader>
+          <input
+            type="text"
+            value={attachSearch}
+            onChange={(e) => setAttachSearch(e.target.value)}
+            placeholder="Search unfiled documents..."
+            className="h-9 w-full rounded-xl border border-[#24425e] bg-[#081320] px-3 text-xs text-white placeholder:text-slate-500 focus:border-teal-400 focus:outline-none"
+          />
+          <div className="max-h-60 space-y-1 overflow-y-auto">
+            {(attachCandidatesQuery.data ?? []).length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">No unfiled documents available.</p>
+            ) : (attachCandidatesQuery.data ?? []).map((doc) => {
+              const checked = selectedAttachIds.includes(doc.id);
+              return (
+                <label
+                  key={doc.id}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs",
+                    checked ? "border-teal-400/60 bg-teal-500/15 text-white" : "border-[#1d364f] bg-[#081320] text-slate-200",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedAttachIds((prev) =>
+                          e.target.checked ? [...prev, doc.id] : prev.filter((id) => id !== doc.id),
+                        )
+                      }
+                    />
+                    <span className="truncate">{doc.originalName}</span>
+                  </span>
+                  <span className="shrink-0 text-[11px] text-slate-400">{formatBytes(doc.size)}</span>
+                </label>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <button
+              type="button"
+              onClick={() => setAttachModalOpen(false)}
+              className="rounded-xl border border-[#24425e] px-4 py-2 text-xs font-semibold text-slate-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!currentFolder || selectedAttachIds.length === 0 || moveDocMutation.isPending}
+              onClick={() =>
+                currentFolder && moveDocMutation.mutate({ documentIds: selectedAttachIds, folderId: currentFolder.id })
+              }
+              className="rounded-xl bg-teal-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50"
+            >
+              Attach ({selectedAttachIds.length})
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Inline Document Preview Drawer */}
       <DocumentPreviewDrawer
         document={previewDoc}
         onClose={() => setPreviewDoc(null)}
-        onEditText={(d) => handleOpenEditText(d as AIDocument)}
-        onRename={(d) => handleOpenRename(d as AIDocument)}
+        onDownload={(id) => {
+          window.open(`/api/documents/${id}/download`, "_blank", "noopener,noreferrer");
+        }}
+        onRename={(doc) => {
+          setPreviewDoc(null);
+          const found = documents.find((d) => d.id === doc.id) ?? previewDoc;
+          if (found) {
+            setRenameDocTarget(found);
+            setDocNameInput(found.originalName);
+          }
+        }}
         onMove={(id) => {
           setPreviewDoc(null);
-          setMoveDocumentId(id);
+          const found = documents.find((d) => d.id === id) ?? previewDoc;
+          if (found) setMoveDocTarget(found);
         }}
-        onDownload={handleDownload}
       />
-
-      <Dialog open={renameDocTarget !== null} onOpenChange={(open) => { if (!open && !renameDocMutation.isPending) setRenameDocTarget(null); }}>
-        <DialogContent className="border border-[#344b61] !bg-[#12263a] text-[#e7eef5] sm:rounded-xl">
-          <DialogHeader>
-            <DialogTitle>Rename document</DialogTitle>
-            <DialogDescription className="!text-[#a9bac9]">Update the display name without altering its folder, S3 file, or invoice links.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={(e) => { e.preventDefault(); if (!renameDocMutation.isPending) renameDocMutation.mutate(); }} className="space-y-3">
-            <label className="block text-xs font-semibold text-[#bdcbd7]">
-              Document name
-              <NeuInput
-                autoFocus
-                maxLength={200}
-                value={renameDocValue}
-                onChange={(e) => { setRenameDocValue(e.target.value); setRenameDocError(""); }}
-                data-testid="input-rename-document"
-                className="mt-1 !border !border-[#344b61] !bg-[#0d1d2e] !text-[#e7eef5]"
-              />
-            </label>
-            {renameDocError && <p role="alert" className="text-sm text-[#ffb38b]">{renameDocError}</p>}
-            <DialogFooter>
-              <NeuButton type="button" onClick={() => setRenameDocTarget(null)} disabled={renameDocMutation.isPending} className="min-h-10 px-4 text-xs">Cancel</NeuButton>
-              <NeuButton type="submit" disabled={!renameDocValue.trim() || renameDocMutation.isPending} data-testid="btn-confirm-rename-document" className="min-h-10 px-4 text-xs">
-                {renameDocMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {renameDocMutation.isPending ? "Saving…" : "Save name"}
-              </NeuButton>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

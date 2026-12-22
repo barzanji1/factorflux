@@ -21,6 +21,9 @@ const documentPageFilters = z.object({
   confidence: z.enum(["all", "high", "medium", "low"]).optional(),
   from: z.string().datetime().optional(), to: z.string().datetime().optional(),
   focusId: z.coerce.number().int().positive().optional(),
+  clientId: z.coerce.number().int().positive().optional(),
+  sort: z.enum(["date", "name", "size", "type"]).default("date"),
+  dir: z.enum(["asc", "desc"]).optional(),
   folderId: z.union([z.literal("unfiled"), z.coerce.number().int().positive()]).optional(),
 });
 
@@ -28,6 +31,7 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
   const f = documentPageFilters.parse(input);
   const where = [sql`true`];
   if (user.role === "employee") where.push(sql`(submitted_by = ${user.id} OR (invoice_id IS NULL AND uploaded_by = ${user.id}))`);
+  if (f.clientId !== undefined) where.push(sql`effective_client_id = ${f.clientId}`);
   if (f.folderId === "unfiled") where.push(sql`folder_id IS NULL`);
   else if (f.folderId !== undefined) where.push(sql`folder_id = ${f.folderId}`);
   if (f.q) {
@@ -47,9 +51,20 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
   if (f.confidence === "low") where.push(sql`confidence < 0.6`);
   if (f.from) where.push(sql`created_at >= ${f.from}::timestamptz AT TIME ZONE 'UTC'`);
   if (f.to) where.push(sql`created_at <= ${f.to}::timestamptz AT TIME ZONE 'UTC'`);
+  const effectiveDir = f.dir ?? (f.sort === "date" || f.sort === "size" ? "desc" : "asc");
+  const orderBy = (() => {
+    if (f.sort === "name") return effectiveDir === "desc" ? sql`lower(original_name) DESC, id DESC` : sql`lower(original_name) ASC, id ASC`;
+    if (f.sort === "size") return effectiveDir === "asc" ? sql`effective_size ASC, id ASC` : sql`effective_size DESC, id DESC`;
+    if (f.sort === "type") return effectiveDir === "desc" ? sql`lower(classification) DESC, id DESC` : sql`lower(classification) ASC, id ASC`;
+    return effectiveDir === "asc" ? sql`created_at ASC, id ASC` : sql`created_at DESC, id DESC`;
+  })();
   const query = await db.execute(sql`
     WITH source AS (
-      SELECT d.id, d.original_name, d.invoice_id, d.uploaded_by, d.created_at, i.invoice_number, i.submitted_by, c.name AS carrier_name, filing.folder_id,
+      SELECT d.id, d.original_name, d.invoice_id, d.uploaded_by, d.created_at,
+        greatest(coalesce(d.compressed_size, d.size, 0), 0)::bigint AS effective_size,
+        coalesce(d.client_id, i.client_id) AS effective_client_id,
+        i.invoice_number, i.submitted_by, c.name AS carrier_name,
+        CASE WHEN df.id IS NOT NULL THEN filing.folder_id ELSE NULL END AS folder_id,
         CASE WHEN d.classification_source = 'agent' THEN coalesce(nullif(d.final_document_type,''), nullif(d.document_type,''), 'other')
           ELSE coalesce(nullif(d.ai_document_type,''), nullif(d.candidate_document_type,''), nullif(d.final_document_type,''), nullif(d.document_type,''), 'other') END AS classification,
         coalesce(d.classification_source,'rules') AS source,
@@ -61,9 +76,12 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
           ELSE NULL END AS confidence
       FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
       LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
-      LEFT JOIN document_folder_items filing ON filing.document_id=d.id ${jobLookup} ${resultLookup}
+      LEFT JOIN document_folder_items filing ON filing.document_id=d.id
+      LEFT JOIN document_folders df ON df.id = filing.folder_id AND df.deleted_at IS NULL
+      ${jobLookup} ${resultLookup}
+      WHERE d.deleted_at IS NULL
     ), filtered AS MATERIALIZED (
-      SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS position FROM source WHERE ${sql.join(where, sql` AND `)}
+      SELECT id, row_number() OVER (ORDER BY ${orderBy}) AS position FROM source WHERE ${sql.join(where, sql` AND `)}
     ), selection AS (
       SELECT coalesce(${f.focusId ? sql`(SELECT ceil(position::numeric / ${f.limit})::int FROM filtered WHERE id = ${f.focusId})` : sql`NULL::int`}, ${f.page}) AS page
     ), page AS (
@@ -76,8 +94,8 @@ export async function readDocumentPageIds(input: unknown, user: { id: string; ro
 
 export async function readDocumentStats(user: { id: string; role: string }) {
   const scope = user.role === "employee"
-    ? sql`(i.submitted_by = ${user.id} OR (d.invoice_id IS NULL AND d.uploaded_by = ${user.id}))`
-    : sql`true`;
+    ? sql`(d.deleted_at IS NULL AND (i.submitted_by = ${user.id} OR (d.invoice_id IS NULL AND d.uploaded_by = ${user.id})))`
+    : sql`(d.deleted_at IS NULL)`;
   const result = await db.execute(sql`
     SELECT d.status, d.created_at AS "createdAt", d.document_type AS "documentType",
       d.final_document_type AS "finalDocumentType", d.candidate_document_type AS "candidateDocumentType",

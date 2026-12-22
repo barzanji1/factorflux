@@ -25,6 +25,9 @@ test("folder filing is transactional, scope-safe, persistent and independent of 
      const legacy = (await tx.execute(sql`INSERT INTO document_folders(name) VALUES('Migration-preserved folder') RETURNING id`)).rows[0].id;
      await tx.execute(sql.raw(upgrade));
      await tx.execute(sql.raw(upgrade));
+     const softDeleteUpgrade = (await readFile("migrations/0095_documents_soft_delete_and_carrier_folders.sql", "utf8")).replace(/^BEGIN;|^COMMIT;/gm, "");
+     await tx.execute(sql.raw(softDeleteUpgrade));
+     await tx.execute(sql.raw(softDeleteUpgrade));
      assert.equal((await tx.execute(sql`SELECT name,parent_id FROM document_folders WHERE id=${legacy}`)).rows[0].parent_id, null);
     const baselineDocuments = Number((await tx.execute(sql`SELECT count(*)::int AS n FROM documents`)).rows[0].n);
     const tag = randomUUID();

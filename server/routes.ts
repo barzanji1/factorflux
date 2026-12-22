@@ -2171,10 +2171,11 @@ ${message}
         if (!result.ids.length) {
           documents = [];
         } else if (await hasDocumentWorkspaceColumns()) {
-          documents = await db.select().from(documentsTable).where(inArray(documentsTable.id, result.ids))
-            .orderBy(desc(documentsTable.createdAt), desc(documentsTable.id));
+          const rows = await db.select().from(documentsTable).where(inArray(documentsTable.id, result.ids));
+          const order = new Map(result.ids.map((id, idx) => [id, idx]));
+          documents = rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
         } else {
-          documents = await db.select({
+          const rows = await db.select({
             id: documentsTable.id,
             companyId: documentsTable.companyId,
             filename: documentsTable.filename,
@@ -2206,20 +2207,21 @@ ${message}
             sourceChannel: documentsTable.sourceChannel,
             status: documentsTable.status,
             createdAt: documentsTable.createdAt,
-          }).from(documentsTable).where(inArray(documentsTable.id, result.ids))
-            .orderBy(desc(documentsTable.createdAt), desc(documentsTable.id));
+          }).from(documentsTable).where(inArray(documentsTable.id, result.ids));
+          const order = new Map(result.ids.map((id, idx) => [id, idx]));
+          documents = rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
         }
       } else if (entityType && entityId) {
-        documents = await storage.getDocumentsByEntity(
+        documents = (await storage.getDocumentsByEntity(
           entityType as string,
           parseInt(entityId as string, 10)
-        );
+        )).filter((d: any) => !d.deletedAt);
       } else if (load) {
-        documents = await storage.getDocumentsByLoad(parseInt(load as string, 10));
+        documents = (await storage.getDocumentsByLoad(parseInt(load as string, 10))).filter((d: any) => !d.deletedAt);
       } else if (invoice) {
-        documents = await storage.getDocumentsByInvoice(parseInt(invoice as string, 10));
+        documents = (await storage.getDocumentsByInvoice(parseInt(invoice as string, 10))).filter((d: any) => !d.deletedAt);
       } else {
-        documents = await storage.getDocuments();
+        documents = (await storage.getDocuments()).filter((d: any) => !d.deletedAt);
       }
 
       if (req.user.role === "employee" && !serverPaged) {
@@ -2561,17 +2563,29 @@ ${message}
         });
       }
 
-      const { documentType, loadId, invoiceId, sourceChannel, folderId: rawFolderId } = req.body;
+      const { documentType, loadId, invoiceId, clientId: rawClientId, sourceChannel, folderId: rawFolderId } = req.body;
       const parsedFolderId =
         rawFolderId !== undefined && rawFolderId !== null && rawFolderId !== "" && rawFolderId !== "undefined" && rawFolderId !== "null"
           ? parseInt(String(rawFolderId), 10)
           : null;
+      let folderClientId: number | null = null;
       if (parsedFolderId !== null) {
         if (!Number.isInteger(parsedFolderId) || parsedFolderId <= 0) {
           return res.status(400).json({ message: "Invalid target folder ID" });
         }
         await verifyFolderAccess(req, parsedFolderId);
+        const fRow = await db.execute<{ client_id: number | null; deleted_at: string | null }>(
+          sql`SELECT client_id, deleted_at FROM document_folders WHERE id = ${parsedFolderId} LIMIT 1`,
+        );
+        if (!fRow.rows[0] || fRow.rows[0].deleted_at) {
+          return res.status(404).json({ message: "Target folder not found" });
+        }
+        folderClientId = fRow.rows[0].client_id != null ? Number(fRow.rows[0].client_id) : null;
       }
+      const parsedClientId =
+        rawClientId !== undefined && rawClientId !== null && rawClientId !== "" && rawClientId !== "undefined" && rawClientId !== "null"
+          ? parseInt(String(rawClientId), 10)
+          : folderClientId;
       if (invoiceId && !await employeeCanModifyInvoice(req, Number(invoiceId))) {
         return res.status(403).json({ message: "Documents can only be changed on your own draft or correction-required invoices" });
       }
@@ -2587,6 +2601,7 @@ ${message}
           JOIN document_folder_items dfi ON dfi.document_id = d.id
           WHERE dfi.folder_id = ${parsedFolderId}
             AND d.source_sha256 = ${sourceSha256}
+            AND d.deleted_at IS NULL
           LIMIT 1
         `);
         if (dup.rows[0]) {
@@ -2616,6 +2631,7 @@ ${message}
         documentType: documentType || "other",
         loadId: loadId && loadId !== "undefined" ? parseInt(loadId, 10) : null,
         invoiceId: invoiceId && invoiceId !== "undefined" ? parseInt(invoiceId, 10) : null,
+        clientId: parsedClientId && Number.isInteger(parsedClientId) && parsedClientId > 0 ? parsedClientId : null,
         uploadedBy: req.user.id,
         sourceChannel: sourceChannel || "manual",
         status: "processing" as const,
@@ -2672,32 +2688,25 @@ ${message}
 
       const document = await storage.getDocument(id);
 
-      if (!document) {
+      if (!document || (document as any).deletedAt) {
         return res.status(404).json({ message: "Document not found" });
       }
 
-      await storage.deleteDocument(id);
-
-      try {
-        if ((document as any).s3Key) {
-          await deleteFromS3((document as any).s3Key);
-        } else {
-          const filePath = path.join("uploads", document.filename);
-          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        }
-      } catch (fileError) {
-        console.warn("Could not delete file:", fileError);
-      }
+      // Soft delete only: mark deleted in Postgres and preserve the S3 object.
+      await db
+        .update(documentsTable)
+        .set({ deletedAt: new Date(), deletedBy: req.user.id, updatedAt: new Date(), updatedBy: req.user.id } as any)
+        .where(eq(documentsTable.id, id));
 
       await storage.createActivity({
         userId: req.user.id,
         type: "document_deleted",
-        description: `Deleted document: ${document.originalName}`,
+        description: `Soft-deleted document: ${document.originalName}`,
         entityType: "document",
         entityId: document.id,
       });
 
-      res.json({ message: "Document deleted successfully" });
+      res.json({ message: "Document deleted successfully", softDeleted: true });
     } catch (error) {
       console.error("Error deleting document:", error);
       res.status(500).json({ message: "Failed to delete document" });
@@ -2710,7 +2719,7 @@ ${message}
       if (!await employeeCanAccessDocument(req, id)) return res.status(403).json({ message: "You may only download documents for your own invoices" });
       const document = await storage.getDocument(id);
 
-      if (!document) {
+      if (!document || (document as any).deletedAt) {
         return res.status(404).json({ message: "Document not found" });
       }
 
@@ -2759,7 +2768,7 @@ ${message}
       if (!await employeeCanAccessDocument(req, id)) return res.status(403).json({ message: "You may only view documents for your own invoices" });
       const document = await storage.getDocument(id);
 
-      if (!document) {
+      if (!document || (document as any).deletedAt) {
         return res.status(404).json({ message: "Document not found" });
       }
 
