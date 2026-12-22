@@ -30,3 +30,12 @@ test("Documents page wraps long filenames cleanly and confirms soft deletes with
   assert.match(source, /not be deleted from S3|preserved in S3/i);
   assert.match(source, /\/api\/documents\/\$\{doc\.id\}\/download/);
 });
+
+test("Documents page scrolls inside AppShell, enforces 15-item pagination, and keeps Root folders-only", () => {
+  assert.match(source, /flex h-full min-h-0/);
+  assert.match(source, /min-h-0 flex-1 overflow-y-auto/);
+  assert.match(source, /const DOC_PAGE_SIZE = DEFAULT_PAGE_SIZE/);
+  assert.match(source, /const FOLDER_PAGE_SIZE = DEFAULT_PAGE_SIZE/);
+  assert.match(source, /currentFolder && viewMode === "grid"/);
+  assert.match(source, /doc\.folderId && doc\.folderName/);
+});

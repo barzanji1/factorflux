@@ -144,12 +144,15 @@ export async function documentListMetadata(ids: number[]) {
           d.status, d.doc_kind AS "docKind", d.updated_at AS "updatedAt",
           trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
           trim(concat_ws(' ', editor.first_name, editor.last_name)) AS "updatedByName",
-          job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
+          job.status AS "jobStatus", result.confidence_score AS confidence,
+          CASE WHEN df.id IS NOT NULL THEN filing.folder_id ELSE NULL END AS "folderId",
+          df.name AS "folderName"
         FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
         LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
         LEFT JOIN users creator ON creator.id = d.uploaded_by
         LEFT JOIN users editor ON editor.id = d.updated_by
         LEFT JOIN document_folder_items filing ON filing.document_id=d.id
+        LEFT JOIN document_folders df ON df.id = filing.folder_id AND df.deleted_at IS NULL
         ${jobLookup} ${resultLookup}
         WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
       `)
@@ -158,18 +161,22 @@ export async function documentListMetadata(ids: number[]) {
           d.status, 'file'::text AS "docKind", NULL::timestamp AS "updatedAt",
           trim(concat_ws(' ', creator.first_name, creator.last_name)) AS "createdByName",
           NULL::text AS "updatedByName",
-          job.status AS "jobStatus", result.confidence_score AS confidence, filing.folder_id AS "folderId"
+          job.status AS "jobStatus", result.confidence_score AS confidence,
+          CASE WHEN df.id IS NOT NULL THEN filing.folder_id ELSE NULL END AS "folderId",
+          df.name AS "folderName"
         FROM documents d LEFT JOIN invoices i ON i.id = d.invoice_id
         LEFT JOIN clients c ON c.id = coalesce(d.client_id, i.client_id)
         LEFT JOIN users creator ON creator.id = d.uploaded_by
         LEFT JOIN document_folder_items filing ON filing.document_id=d.id
+        LEFT JOIN document_folders df ON df.id = filing.folder_id AND df.deleted_at IS NULL
         ${jobLookup} ${resultLookup}
         WHERE d.id IN (${sql.join(ids.map(id => sql`${id}`), sql`,`)})
       `);
   return new Map(result.rows.map(row => {
     const processingState = documentProcessingState(String(row.status), row.jobStatus as string | null);
     return [Number(row.id), {
-      invoiceNumber: row.invoiceNumber ?? null, carrierId: row.carrierId ?? null, carrierName: row.carrierName ?? null, folderId: row.folderId ?? null,
+      invoiceNumber: row.invoiceNumber ?? null, carrierId: row.carrierId ?? null, carrierName: row.carrierName ?? null,
+      folderId: row.folderId ?? null, folderName: (row.folderName as string) || null,
       docKind: row.docKind ?? "file",
       updatedAt: row.updatedAt ?? null,
       createdByName: (row.createdByName as string) || null,

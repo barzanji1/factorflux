@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import type { Document } from "@shared/schema";
 import type { DocumentFolder, DocumentFoldersResponse } from "@shared/document-folders";
 import { documentClassification, documentClassificationLabel } from "@shared/document-display";
+import { DEFAULT_PAGE_SIZE } from "@shared/pagination";
 
 type TabMode = "root" | "unfiled" | "all";
 type SortField = "date" | "name" | "size" | "type";
@@ -47,6 +48,8 @@ interface WorkspaceDocument extends Omit<Document, "aiClassifiedAt" | "updatedAt
   invoiceNumber?: string | null;
   carrierName?: string | null;
   carrierId?: number | null;
+  folderId?: number | null;
+  folderName?: string | null;
   processingState?: "pending" | "processing" | "processed" | "failed";
   docKind?: string | null;
   contentHtml?: string | null;
@@ -58,8 +61,8 @@ interface CarrierOption {
   name: string;
 }
 
-const DOC_PAGE_SIZE = 24;
-const FOLDER_PAGE_SIZE = 48;
+const DOC_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const FOLDER_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 const TYPE_OPTIONS = [
   ["all", "All types"],
@@ -167,6 +170,7 @@ export default function DocumentsPage() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [docPage, setDocPage] = useState(1);
+  const [folderPage, setFolderPage] = useState(1);
   const [isDragging, setIsDragging] = useState(false);
 
   // Modal & drawer state
@@ -186,6 +190,7 @@ export default function DocumentsPage() {
 
   useEffect(() => {
     setDocPage(1);
+    setFolderPage(1);
   }, [tab, currentFolder?.id, search, sortField, sortDir, clientId, typeFilter, statusFilter]);
 
   // Reset folder drill-down if carrier filter changes so we don't sit in another carrier's folder
@@ -210,10 +215,10 @@ export default function DocumentsPage() {
 
   // Folders query (also provides top-level summary stats)
   const foldersQuery = useQuery<DocumentFoldersResponse>({
-    queryKey: ["/api/document-folders", currentFolder?.id ?? null, activeClientId, search.trim(), sortField, sortDir],
+    queryKey: ["/api/document-folders", currentFolder?.id ?? null, activeClientId, search.trim(), sortField, sortDir, folderPage],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({
-        page: "1",
+        page: String(folderPage),
         limit: String(FOLDER_PAGE_SIZE),
         sort: sortField,
         dir: sortDir,
@@ -442,6 +447,7 @@ export default function DocumentsPage() {
   const filedDocs = summary?.filed?.fileCount ?? Math.max(0, totalDocs - (summary?.unfiled.fileCount ?? 0));
   const totalFolders = summary?.folderCount ?? foldersQuery.data?.total ?? 0;
   const folders = foldersQuery.data?.folders ?? [];
+  const totalFolderPages = Math.max(1, Math.ceil((foldersQuery.data?.total ?? 0) / FOLDER_PAGE_SIZE));
   const breadcrumbs = foldersQuery.data?.breadcrumbs ?? [];
   const documents = documentsQuery.data?.items ?? [];
   const totalDocPages = Math.max(1, Math.ceil((documentsQuery.data?.total ?? 0) / DOC_PAGE_SIZE));
@@ -456,19 +462,21 @@ export default function DocumentsPage() {
   const handleDropFiles = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!currentFolder) return;
     if (e.dataTransfer.files?.length) {
       uploadMutation.mutate(e.dataTransfer.files);
     }
   };
 
   return (
-    <div className="flex min-h-screen bg-[#07111d] text-slate-100">
+    <div className="flex h-full min-h-0 bg-[#07111d] text-slate-100">
       <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Documents" />
         <main
-          className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 px-4 py-6 sm:px-6 lg:px-8"
+          className="custom-scrollbar min-h-0 flex-1 overflow-y-auto"
           onDragOver={(e) => {
+            if (!currentFolder) return;
             e.preventDefault();
             if (!isDragging) setIsDragging(true);
           }}
@@ -477,6 +485,7 @@ export default function DocumentsPage() {
           }}
           onDrop={handleDropFiles}
         >
+        <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-6 sm:px-6 lg:px-8">
           {/* Hidden shared file input */}
           <input
             ref={fileInputRef}
@@ -533,24 +542,26 @@ export default function DocumentsPage() {
 
             <div className="flex flex-wrap items-center gap-2.5">
               {currentFolder && (
-                <button
-                  type="button"
-                  onClick={() => { setSelectedAttachIds([]); setAttachSearch(""); setAttachModalOpen(true); }}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-[#0d1c2e] px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-teal-400/50 hover:bg-[#11243a]"
-                >
-                  <Link2 className="h-3.5 w-3.5 text-teal-400" />
-                  Attach existing
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedAttachIds([]); setAttachSearch(""); setAttachModalOpen(true); }}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700/80 bg-[#0d1c2e] px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-teal-400/50 hover:bg-[#11243a]"
+                  >
+                    <Link2 className="h-3.5 w-3.5 text-teal-400" />
+                    Attach existing
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadMutation.isPending}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 rounded-xl border border-teal-400/40 bg-teal-500/20 px-4 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/30 disabled:opacity-50"
+                  >
+                    {uploadMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                    {uploadMutation.isPending ? "Uploading..." : "Upload"}
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                disabled={uploadMutation.isPending}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-xl border border-teal-400/40 bg-teal-500/20 px-4 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/30 disabled:opacity-50"
-              >
-                {uploadMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                {uploadMutation.isPending ? "Uploading..." : "Upload"}
-              </button>
             </div>
           </div>
 
@@ -914,10 +925,33 @@ export default function DocumentsPage() {
                   </div>
                 </div>
               )}
+              {totalFolderPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-xs text-slate-400">
+                  <span>Page {folderPage} of {totalFolderPages}</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={folderPage <= 1}
+                      onClick={() => setFolderPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-[#1d364f] bg-[#081320] px-3 py-1.5 text-slate-200 disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={folderPage >= totalFolderPages}
+                      onClick={() => setFolderPage((p) => Math.min(totalFolderPages, p + 1))}
+                      className="rounded-lg border border-[#1d364f] bg-[#081320] px-3 py-1.5 text-slate-200 disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
-          {/* Documents Section (inside a folder, Unfiled, or All documents) */}
+          {/* Documents Section (inside a folder, Unfiled, or All documents search list) */}
           {showDocumentsList && (
             <section aria-label="Documents list" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -929,13 +963,15 @@ export default function DocumentsPage() {
                     {documentsQuery.data?.total ?? 0}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-300 hover:text-teal-200"
-                >
-                  <Upload className="h-3.5 w-3.5" /> Upload file here
-                </button>
+                {currentFolder && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-300 hover:text-teal-200"
+                  >
+                    <Upload className="h-3.5 w-3.5" /> Upload file here
+                  </button>
+                )}
               </div>
 
               {documentsQuery.isError ? (
@@ -949,9 +985,11 @@ export default function DocumentsPage() {
               ) : documents.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[#1e3750] bg-[#0a1624]/70 px-6 py-10 text-center">
                   <p className="text-sm font-medium text-slate-300">No documents in this view.</p>
-                  <p className="mt-1 text-xs text-slate-500">Drag and drop files here or click Upload to add documents.</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {currentFolder ? "Drag and drop files here or click Upload to add documents." : "No matching documents found."}
+                  </p>
                 </div>
-              ) : viewMode === "grid" ? (
+              ) : currentFolder && viewMode === "grid" ? (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   {documents.map((doc) => {
                     const cls = documentClassificationLabel(documentClassification(doc));
@@ -1042,6 +1080,7 @@ export default function DocumentsPage() {
                     <thead>
                       <tr className="border-b border-[#182e44] text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
                         <th className="px-4 py-3">File name</th>
+                        {!currentFolder && <th className="px-3 py-3">Folder</th>}
                         <th className="px-3 py-3">Type</th>
                         <th className="px-3 py-3">Size</th>
                         <th className="px-3 py-3">Uploaded</th>
@@ -1072,6 +1111,24 @@ export default function DocumentsPage() {
                                 </div>
                               </div>
                             </td>
+                            {!currentFolder && (
+                              <td className="px-3 py-3">
+                                {doc.folderId && doc.folderName ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setTab("root"); setCurrentFolder({ id: doc.folderId!, name: doc.folderName! }); }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-teal-400/30 bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-200 hover:bg-teal-500/20"
+                                  >
+                                    <FolderIcon className="h-3 w-3 shrink-0" />
+                                    <span className="max-w-[140px] truncate">{doc.folderName}</span>
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-lg border border-slate-600/50 bg-slate-800/60 px-2 py-0.5 text-[11px] text-slate-400">
+                                    Unfiled
+                                  </span>
+                                )}
+                              </td>
+                            )}
                             <td className="px-3 py-3 text-slate-300">{cls}</td>
                             <td className="px-3 py-3 tabular-nums text-slate-300">{formatBytes(doc.compressedSize ?? doc.size)}</td>
                             <td className="px-3 py-3 text-slate-300">{formatDate(doc.createdAt)}</td>
@@ -1153,6 +1210,7 @@ export default function DocumentsPage() {
               )}
             </section>
           )}
+        </div>
         </main>
       </div>
 
