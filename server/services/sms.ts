@@ -396,13 +396,34 @@ export async function inboundSms(fields: Record<string, string>, config = smsCon
       // create a duplicate billable reply or turn HELP into consent.
       await audit(q, config, null, "recipient_help_requested", null, { phone, providerSid: fields.MessageSid, support: "support@truckingprosfinancial.com", acknowledgement: "twilio_advanced_opt_out" });
     }
-    // Only unambiguous active company bindings route automatically. A shared
-    // number is never disambiguated using whichever company sent most recently.
+    // Route automatically when one active company matches. When multiple active
+    // companies share a phone number (e.g. a shared dispatcher/owner or test
+    // phone), route to the active matching company that most recently sent an
+    // outbound SMS to this phone; otherwise route to Inbound Review.
     const valid = await smsBindings(q, phone, config);
     const companies = new Set(valid.map(c => `${c.entityType}:${c.entityId}`));
-    const binding = companies.size === 1
+    let binding = companies.size === 1
       ? (valid.find(c => c.contactKey.startsWith("portal:")) || valid.find(c => c.contactKey === "primary") || valid[0])
       : null;
+    if (!binding && companies.size > 1) {
+      const recent = await q.query(
+        `SELECT entity_type, entity_id, contact_key
+         FROM sms_messages
+         WHERE environment=$1 AND phone=$2 AND direction='outbound' AND status NOT IN ('prepared','cancelled')
+           AND entity_type IS NOT NULL AND entity_id IS NOT NULL
+         ORDER BY created_at DESC, id DESC
+         LIMIT 20`,
+        [config.environment, phone],
+      );
+      for (const row of recent.rows) {
+        const match = valid.find(c => c.entityType === row.entity_type && c.entityId === row.entity_id && c.contactKey === row.contact_key)
+          || valid.find(c => c.entityType === row.entity_type && c.entityId === row.entity_id);
+        if (match) {
+          binding = match;
+          break;
+        }
+      }
+    }
     const m = { id: randomUUID(), entity_type: binding?.entityType || null, entity_id: binding?.entityId || null };
     await q.query(`INSERT INTO sms_messages(id,environment,entity_type,entity_id,contact_key,contact_name,phone,sender,direction,body,provider_sid,status)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'inbound',$9,$10,$11)`, [m.id, config.environment, m.entity_type, m.entity_id, binding?.contactKey, binding?.contactName, phone, config.from, fields.Body || "", fields.MessageSid, binding ? "received" : "review_required"]);

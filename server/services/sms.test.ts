@@ -203,20 +203,32 @@ dbTest("Changed recipient binding and revoked staff permissions block dispatch",
   assert.equal(attempts, 0);
   await pool.query("DELETE FROM user_permissions WHERE user_id=$1", [staff.id]);
 });
-dbTest("Shared numbers are quarantined, privileged association is audited and does not grant consent", async () => {
+dbTest("Shared numbers route to most recent outbound company; shared numbers with no outbound history are quarantined for review", async () => {
   await pool.query("UPDATE brokers SET phone=$2 WHERE id=$1", [broker, phone]);
   await saveSmsConsent("broker", broker, admin, consent, cfg);
+  // Carrier previously sent outbound SMS to `phone`, so a reply routes to carrier.
+  const routedSid = sid();
+  await inboundSms({ MessageSid: routedSid, From: phone, To: cfg.from, Body: "Reply to carrier thread" }, cfg);
+  const routed = (await pool.query("SELECT * FROM sms_messages WHERE provider_sid=$1", [routedSid])).rows[0];
+  assert.equal(routed.entity_type, "carrier");
+  assert.equal(routed.entity_id, carrier);
+  // Unknown / shared number with no prior outbound SMS is quarantined for privileged review.
+  const sharedNoOutbound = "+13035550166";
+  await pool.query("INSERT INTO clients(name,contact_person,phone,status,assigned_processor) VALUES('Shared Carrier A','Contact A',$1,'active',$2)", [sharedNoOutbound, staff.id]);
+  await pool.query("INSERT INTO brokers(name,contact_person,email,phone,status,assigned_processor) VALUES('Shared Broker B','Contact B','sharedb@example.invalid',$1,'active',$2)", [sharedNoOutbound, staff.id]);
   const providerSid = sid();
-  await inboundSms({ MessageSid: providerSid, From: phone, To: cfg.from, Body: "Fictional ambiguous reply" }, cfg);
+  await inboundSms({ MessageSid: providerSid, From: sharedNoOutbound, To: cfg.from, Body: "Fictional ambiguous reply" }, cfg);
   const m = (await pool.query("SELECT * FROM sms_messages WHERE provider_sid=$1", [providerSid])).rows[0];
   assert.equal(m.entity_id, null);
   assert((await reviewSms(admin, 1, cfg)).items.some(r => r.id === m.id));
   await assert.rejects(reviewSms(staff, 1, cfg), /Manager/);
   await assert.rejects(associateSms(staff, m.id, { entityType: "broker", entityId: broker, contactKey: "primary", note: "Fictional reviewer note" }, cfg), /Manager/);
+  await pool.query("UPDATE brokers SET phone=$2 WHERE id=$1", [broker, sharedNoOutbound]);
   await associateSms(admin, m.id, { entityType: "broker", entityId: broker, contactKey: "primary", note: "Verified company with fictional contact" }, cfg);
   assert.equal((await pool.query("SELECT entity_id FROM sms_messages WHERE id=$1", [m.id])).rows[0].entity_id, broker);
   const ev = (await pool.query("SELECT data FROM sms_events WHERE message_id=$1 AND action='manual_association'", [m.id])).rows[0];
   assert.equal(ev.data.grantsConsent, false);
+  await pool.query("UPDATE brokers SET phone=$2 WHERE id=$1", [broker, phone]);
 });
 dbTest("Broker contacts, pagination and environment boundaries work without financial writes", async () => {
   const r = await listSms("broker", broker, staff, 1, cfg);
