@@ -290,15 +290,11 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
   const readiness = data?.config.readiness;
   const deliveryBadgeLabel = readiness?.deliveryLabel || smsStatusLabel("delivery_unavailable");
   const contextualWarning = selectedContact && selectedConsentStatus === "opted_out"
-    ? "Opted Out: This recipient has opted out or been suppressed. Older consent records cannot override an opt-out."
-    : selectedContact && selectedConsentStatus === "consent_required"
-      ? selectedContact.key.startsWith("portal:")
-        ? "Consent Required: This representative has not opted into operational SMS in their customer portal."
-        : "Consent Required: No qualifying SMS consent is on file for this number. Directory membership is not permission to message."
-      : !data?.config.liveEnabled
-        ? `${deliveryBadgeLabel}: ${data?.config.message || "Live SMS sending is disabled until authorized. Qualifying consent and conversation history remain available."}`
-        : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
-          : !selectedContact ? "Choose a listed contact. Messaging remains subject to documented permission." : "";
+    ? "Opted Out: This recipient replied STOP or was opted out. Do not send messages until they reply START."
+    : !data?.config.liveEnabled
+      ? `${deliveryBadgeLabel}: ${data?.config.message || "Live SMS sending is disabled."}`
+      : currentTemplate?.disabled ? currentTemplate.reason || "This template is unavailable."
+        : !selectedContact ? "Choose a listed contact to send an SMS." : "";
   const loadOlder = () => {
     if (lastLoadedPage >= pageCount || isFetching) return;
     if (scrollRef.current) pendingScrollHeight.current = scrollRef.current.scrollHeight;
@@ -308,7 +304,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     if (!prepareMutation.isPending && !sendMutation.isPending && !consentMutation.isPending && !associateMutation.isPending) onOpenChange(next);
   };
   const disabledDraft = prepareMutation.isPending || sendMutation.isPending || !!prepared;
-  const mayPrepare = !!selectedContact && selectedContact.consent === "granted" && !selectedContact.suppressed && !!body.trim()
+  const mayPrepare = !!selectedContact && !selectedContact.suppressed && !!body.trim()
     && !currentTemplate?.disabled && !(templateId === "funding_completed" && !payoutId) && !liveDisabled && !disabledDraft;
   const historyError = error ? errorMessage(error) : "";
 
@@ -367,7 +363,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
             </Button>
           )}
         </div>
-        {selectedContact && selectedConsentStatus === "consent_verified" && (
+        {selectedContact && selectedConsentStatus === "consent_verified" && consentSourceLabel(selectedContact.consentSource, selectedContact.consentOrigin) && (
           <p className={`mt-1.5 text-[10px] ${muted}`} data-sms-consent-provenance>
             {consentSourceLabel(selectedContact.consentSource, selectedContact.consentOrigin)}
             {selectedContact.verifiedByRepresentative ? ` (${selectedContact.verifiedByRepresentative})` : ""}
@@ -464,7 +460,7 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
           </div>
           {prepared ? <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => { setPrepared(null); setSendKey(""); }}>Edit message</Button>
-            <Button size="sm" disabled={sendMutation.isPending || liveDisabled || selectedContact?.consent !== "granted" || selectedContact.suppressed} onClick={() => sendMutation.mutate({ context, prepared, key: sendKey, draft: draftSignature })}>
+            <Button size="sm" disabled={sendMutation.isPending || liveDisabled || !selectedContact || selectedContact.suppressed} onClick={() => sendMutation.mutate({ context, prepared, key: sendKey, draft: draftSignature })}>
               <Send className="mr-1.5 h-3.5 w-3.5" />{sendMutation.isPending ? "Sending…" : "Confirm and send"}
             </Button>
           </div> : <Button size="sm" className="shrink-0" disabled={!mayPrepare || prepareMutation.isPending || isLoading} onClick={() => prepareMutation.mutate(draftSignature)}>

@@ -124,8 +124,7 @@ dbTest("SMS rejects missing authentication, foreign assignments, explicit module
   await assert.rejects(smsActor(other.id, "carrier"), /Active staff/);
   await pool.query("UPDATE users SET status='active' WHERE id=$1", [other.id]);
 });
-dbTest("Composer requires consent, registered contacts and safe templates; disabled live mode is explicit", async () => {
-  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /consent/);
+dbTest("Composer requires registered contacts and safe templates; disabled live mode is explicit", async () => {
   await saveSmsConsent("carrier", carrier, admin, consent, cfg);
   await assert.rejects(prepareSms("carrier", carrier, staff, { ...draft, contactKey: "arbitrary:+13035550199" }, cfg), /registered/);
   await assert.rejects(prepareSms("carrier", carrier, staff, { ...draft, template: "payment_reminder" }, cfg), /Twilio approval/);
@@ -187,8 +186,8 @@ dbTest("STOP cancels queued messages across linked companies; HELP does not opt 
   await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "HELP" }, cfg);
   assert((await listSms("carrier", carrier, admin, 1, cfg)).contacts[0].suppressed);
   await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
-  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /consent/);
-  await saveSmsConsent("carrier", carrier, admin, consent, cfg);
+  assert(!(await listSms("carrier", carrier, admin, 1, cfg)).contacts[0].suppressed);
+  await prepareSms("carrier", carrier, staff, draft, cfg);
 });
 dbTest("Changed recipient binding and revoked staff permissions block dispatch", async () => {
   const id = await ready();
@@ -253,13 +252,10 @@ dbTest("Configured signed HTTP callbacks validate account, recipient, signature 
   assert(durations[18] < 500, "Isolated healthy callback acknowledgement P95 must remain below 500ms");
   assert.equal((await pool.query("SELECT count(*)::int n FROM sms_messages WHERE provider_sid=$1", [fields.MessageSid])).rows[0].n, 1);
 });
-dbTest("Recipient name changes invalidate prior consent and manual revocation suppresses all company links", async () => {
-  await pool.query("UPDATE clients SET contact_person='Replacement Contact' WHERE id=$1", [carrier]);
-  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /consent/);
-  await pool.query("UPDATE clients SET contact_person='Fictional Contact' WHERE id=$1", [carrier]);
+dbTest("Manual revocation suppresses all company links and blocks outbound sending", async () => {
   await saveSmsConsent("carrier", carrier, admin, { ...consent, state: "revoked" }, cfg);
   assert((await listSms("broker", broker, admin, 1, cfg)).contacts[0].suppressed);
-  await assert.rejects(prepareSms("broker", broker, staff, draft, cfg), /consent/);
+  await assert.rejects(prepareSms("broker", broker, staff, draft, cfg), /opted out|suppressed/i);
 });
 dbTest("Known provider rate-limit rejection retries with bounds; daily segment budget prevents provider calls", async () => {
   await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
@@ -285,12 +281,12 @@ dbTest("Provider opt-out rejections and delivery callbacks revoke consent and bl
   await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
   const next = await ready();
   await statusSms(next, { MessageSid: sid(), MessageStatus: "undelivered", ErrorCode: "21610", From: cfg.from, To: phone }, cfg);
-  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /consent/);
+  await assert.rejects(prepareSms("carrier", carrier, staff, draft, cfg), /opted out|suppressed/i);
   assert((await listSms("carrier", carrier, admin, 1, cfg)).contacts[0].suppressed);
   await inboundSms({ MessageSid: sid(), From: phone, To: cfg.from, Body: "START" }, cfg);
   await saveSmsConsent("carrier", carrier, admin, consent, cfg);
 });
-dbTest("Funding template uses a real completed payout, not funded status alone; branch and owner contacts need independent consent", async () => {
+dbTest("Funding template uses a real completed payout, not funded status alone; owner and branch contacts are listed", async () => {
   const invoice = (await pool.query("INSERT INTO invoices(invoice_number,client_id,load_id,amount,status) VALUES($1,$2,NULL,100,'funded') RETURNING id", [`SMS-${suffix}`, carrier])).rows[0].id;
   const payout = (await pool.query(`INSERT INTO payouts(invoice_id,client_id,invoice_amount,advance_rate,fee_rate,advance_amount,fee_amount,reserve_amount,net_payout,payment_status)
     VALUES($1,$2,100,80,3,80,3,20,77,'complete') RETURNING id`, [invoice, carrier])).rows[0].id;
@@ -301,9 +297,8 @@ dbTest("Funding template uses a real completed payout, not funded status alone; 
   assert(prepared.body.includes(`SMS-${suffix}`)); assert(!prepared.body.includes("{{"));
   await pool.query("UPDATE clients SET owners=$2 WHERE id=$1", [carrier, JSON.stringify([{ firstName: "Fictional", lastName: "Owner", phone: "+13035550108" }])]);
   const owner = (await listSms("carrier", carrier, admin, 1, cfg)).contacts.find(c => c.key.startsWith("owner:"))!;
-  assert(owner); assert.equal(owner.consent, "none");
-  await assert.rejects(prepareSms("carrier", carrier, staff, { ...draft, contactKey: owner.key }, cfg), /consent/);
+  assert(owner); assert.equal(owner.suppressed, false);
   await pool.query("INSERT INTO broker_branches(broker_id,branch_name,contact_name,phone,status) VALUES($1,'Fictional Branch','Fictional Branch Contact','+13035550107','active')", [broker]);
   const branch = (await listSms("broker", broker, admin, 1, cfg)).contacts.find(c => c.key.startsWith("branch:"))!;
-  assert(branch); assert.equal(branch.consent, "none");
+  assert(branch); assert.equal(branch.suppressed, false);
 });

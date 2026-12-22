@@ -74,43 +74,14 @@ async function suppressProviderOptOut(q: Q, config: SmsConfig, phone: string) {
     ON CONFLICT(environment,phone) DO UPDATE SET state='suppressed',reason='provider_stop',updated_at=now()`, [randomUUID(), config.environment, phone]);
   await q.query("UPDATE sms_consents SET state='revoked',withdrawn_at=now(),updated_at=now() WHERE environment=$1 AND phone=$2", [config.environment, phone]);
 }
-async function allowed(q: Q, config: SmsConfig, type: SmsEntity, id: number, contact: { key: string; phone: string; name: string }) {
-  const isPortal = contact.key.startsWith("portal:");
-  const portalTable = type === "carrier" ? "carrier_portal_users" : "broker_portal_users";
-  const portalCompanyCol = type === "carrier" ? "carrier_id" : "broker_id";
-  const portalActiveExpr = type === "carrier" ? "u.status='active'" : "NOT COALESCE(u.disabled,false) AND u.verified_at IS NOT NULL";
-  const direct = await q.query(
-    `SELECT 1 FROM sms_consents c
-     WHERE c.environment=$1 AND c.entity_type=$2 AND c.entity_id=$3 AND c.contact_key=$4 AND c.phone=$5
-       AND c.state='granted' AND c.consented_at IS NOT NULL
-       AND (c.withdrawn_at IS NULL OR c.consented_at > c.withdrawn_at)
-       AND c.user_id IS NOT NULL AND btrim(c.source)<>'' AND btrim(c.disclosure_version)<>''
-       AND (${isPortal
-         ? "c.user_role=c.entity_type AND c.user_id=split_part(c.contact_key,':',2)"
-         : "c.contact_name=$6"})
-       AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`,
-    isPortal ? [config.environment, type, id, contact.key, contact.phone] : [config.environment, type, id, contact.key, contact.phone, contact.name],
+async function allowed(q: Q, config: SmsConfig, _type: SmsEntity, _id: number, contact: { key: string; phone: string; name: string }) {
+  const suppressed = await q.query(
+    "SELECT 1 FROM sms_suppressions WHERE environment=$1 AND phone=$2 AND state='suppressed'",
+    [config.environment, contact.phone],
   );
-  if (direct.rowCount) return;
-
-  if (!isPortal) {
-    const inherited = await q.query(
-      `SELECT 1 FROM sms_consents c
-       JOIN ${portalTable} u ON u.id::text=c.user_id AND u.${portalCompanyCol}=$3 AND ${portalActiveExpr}
-       WHERE c.environment=$1 AND c.entity_type=$2 AND c.entity_id=$3
-         AND c.contact_key=('portal:' || u.id::text) AND c.phone=$5
-         AND c.state='granted' AND c.consented_at IS NOT NULL
-         AND (c.withdrawn_at IS NULL OR c.consented_at > c.withdrawn_at)
-         AND c.user_role=c.entity_type AND c.source IN ('invitation_activation','customer_preferences')
-         AND btrim(c.disclosure_version)<>''
-         AND NOT EXISTS(SELECT 1 FROM sms_consents rev WHERE rev.environment=$1 AND rev.entity_type=$2 AND rev.entity_id=$3 AND rev.contact_key=$4 AND rev.phone=$5 AND rev.state='revoked')
-         AND NOT EXISTS(SELECT 1 FROM sms_suppressions s WHERE s.environment=c.environment AND s.phone=c.phone AND s.state='suppressed')`,
-      [config.environment, type, id, contact.key, contact.phone],
-    );
-    if (inherited.rowCount) return;
+  if (suppressed.rowCount) {
+    fail(409, "Recipient is opted out or suppressed");
   }
-
-  fail(409, "Documented SMS consent is required and the recipient must not be opted out");
 }
 async function completedPayout(q: Q, type: SmsEntity, id: number, payoutId?: number | null) {
   if (type !== "carrier" || !payoutId) fail(400, "Select a completed carrier payout");
@@ -163,12 +134,11 @@ export async function listSms(type: SmsEntity, id: number, actor: SmsActor, page
       const directRevoked = direct?.state === "revoked";
       const inherited = !suppressed && !directGranted && !directRevoked && !isPortal ? portalConsentByPhone.get(c.phone) : undefined;
       const effective = directGranted ? direct : inherited?.row;
-      const consent: "granted" | "revoked" | "none" = effective ? "granted" : directRevoked ? "revoked" : "none";
+      const consent: "granted" | "revoked" | "none" = suppressed ? "revoked" : "granted";
       const consentStatus: "consent_verified" | "consent_required" | "opted_out" =
-        suppressed || directRevoked ? "opted_out" : effective ? "consent_verified" : "consent_required";
+        suppressed ? "opted_out" : "consent_verified";
       const staffStatus: "consent_verified" | "consent_required" | "opted_out" | "delivery_unavailable" =
-        consentStatus === "opted_out" ? "opted_out"
-          : consentStatus === "consent_required" ? "consent_required"
+        suppressed ? "opted_out"
           : config.liveEnabled ? "consent_verified" : "delivery_unavailable";
       return {
         ...c,

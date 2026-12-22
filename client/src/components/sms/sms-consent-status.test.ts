@@ -15,51 +15,39 @@ const contact = (overrides: Partial<SmsContactView> = {}): SmsContactView => ({
   key: "primary",
   name: "Company Contact",
   phone: "+13035550100",
-  consent: "none",
+  consent: "granted",
   suppressed: false,
   ...overrides,
 });
 
-test("maps consent and live delivery into exact staff statuses without conflating them", () => {
-  const verified = contact({ key: "portal:5", consent: "granted", consentStatus: "consent_verified", consentOrigin: "portal", consentSource: "invitation_activation" });
-  assert.equal(resolveConsentStatus(verified), "consent_verified");
-  assert.equal(smsStatusLabel(resolveConsentStatus(verified)), "Consent Verified");
-  assert.equal(resolveStaffSmsStatus(verified, true), "consent_verified");
-  assert.equal(resolveStaffSmsStatus(verified, false), "delivery_unavailable");
-  assert.equal(smsStatusLabel(resolveStaffSmsStatus(verified, false)), "Delivery Unavailable");
-  assert.equal(consentSourceLabel(verified.consentSource, verified.consentOrigin), "Portal activation opt-in");
+test("maps suppression and live delivery into clear staff statuses", () => {
+  const active = contact({ key: "portal:5", consentOrigin: "portal", consentSource: "invitation_activation" });
+  assert.equal(resolveConsentStatus(active), "consent_verified");
+  assert.equal(smsStatusLabel(resolveConsentStatus(active)), "SMS Ready");
+  assert.equal(resolveStaffSmsStatus(active, true), "consent_verified");
+  assert.equal(resolveStaffSmsStatus(active, false), "delivery_unavailable");
+  assert.equal(smsStatusLabel(resolveStaffSmsStatus(active, false)), "Delivery Unavailable");
+  assert.equal(consentSourceLabel(active.consentSource, active.consentOrigin), "Portal activation opt-in");
 
-  const required = contact({ key: "primary", consent: "none" });
-  assert.equal(smsStatusLabel(resolveStaffSmsStatus(required, false)), "Consent Required");
-
-  const optedOut = contact({ key: "portal:5", consent: "granted", suppressed: true });
+  const optedOut = contact({ key: "portal:5", suppressed: true });
   assert.equal(resolveConsentStatus(optedOut), "opted_out");
   assert.equal(smsStatusLabel(resolveStaffSmsStatus(optedOut, true)), "Opted Out");
 });
 
-test("prefers verified portal representative as default contact over unconsented directory primary", () => {
-  const primary = contact({ key: "primary", primary: true, consent: "none" });
-  const portalRep = contact({ key: "portal:9", name: "Portal Rep", consent: "granted", consentOrigin: "portal" });
-  assert.equal(pickDefaultSmsContact([primary, portalRep])?.key, "portal:9");
-  assert.equal(pickDefaultSmsContact([primary])?.key, "primary");
+test("prefers non-suppressed primary contact by default", () => {
+  const primary = contact({ key: "primary", primary: true });
+  const portalRep = contact({ key: "portal:9", name: "Portal Rep" });
+  assert.equal(pickDefaultSmsContact([primary, portalRep])?.key, "primary");
+  assert.equal(pickDefaultSmsContact([{ ...primary, suppressed: true }, portalRep])?.key, "portal:9");
 });
 
-test("eliminates redundant manual Record Consent when qualifying consent already exists or contact is opted out", () => {
-  const verifiedPortal = contact({ key: "portal:9", consent: "granted" });
-  const unconsentedPortal = contact({ key: "portal:10", consent: "none" });
-  const unconsentedDirectory = contact({ key: "primary", consent: "none" });
-  const verifiedDirectory = contact({ key: "primary", consent: "granted" });
-  const optedOutDirectory = contact({ key: "primary", consent: "revoked", suppressed: true });
+test("never shows manual Record Consent entry; keeps Record opt-out for active contacts only", () => {
+  const active = contact({ key: "primary" });
+  const optedOut = contact({ key: "primary", suppressed: true });
 
-  assert.equal(shouldShowManualConsentEntry(verifiedPortal, true), false);
-  assert.equal(shouldShowManualConsentEntry(unconsentedPortal, true), false);
-  assert.equal(shouldShowManualConsentEntry(verifiedDirectory, true), false);
-  assert.equal(shouldShowManualConsentEntry(optedOutDirectory, true), false);
-  assert.equal(shouldShowManualConsentEntry(unconsentedDirectory, true), true);
-  assert.equal(shouldShowManualConsentEntry(unconsentedDirectory, false), false);
-
-  assert.equal(shouldShowManualRevokeAction(verifiedPortal, true), true);
-  assert.equal(shouldShowManualRevokeAction(verifiedDirectory, true), true);
-  assert.equal(shouldShowManualRevokeAction(unconsentedDirectory, true), false);
-  assert.equal(shouldShowManualRevokeAction(optedOutDirectory, true), false);
+  assert.equal(shouldShowManualConsentEntry(active, true), false);
+  assert.equal(shouldShowManualConsentEntry(optedOut, true), false);
+  assert.equal(shouldShowManualRevokeAction(active, true), true);
+  assert.equal(shouldShowManualRevokeAction(active, false), false);
+  assert.equal(shouldShowManualRevokeAction(optedOut, true), false);
 });
