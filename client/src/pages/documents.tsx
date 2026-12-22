@@ -517,7 +517,7 @@ export default function DocumentsPage() {
                   onClick={() => { setCurrentFolder(null); setTab("root"); }}
                   className="hover:text-teal-300"
                 >
-                  DOCUMENTS
+                  CLIENT RECORDS
                 </button>
                 {breadcrumbs.map((crumb) => (
                   <span key={crumb.id} className="inline-flex items-center gap-1.5">
@@ -536,7 +536,7 @@ export default function DocumentsPage() {
                 {currentFolder ? currentFolder.name : "Documents"}
               </h1>
               <p className="mt-1 text-sm text-slate-400">
-                Carrier, broker, and invoice documents in one place.
+                Client, broker, and invoice documents in one place.
               </p>
             </div>
 
