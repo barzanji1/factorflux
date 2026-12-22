@@ -4,7 +4,9 @@ import { test } from "node:test";
 
 const source = readFileSync("client/src/pages/documents.tsx", "utf8");
 
-test("BackOffice Documents page exposes the four required top-level stat cards and navigation tabs", () => {
+test("Documents page exposes the four required top-level stat cards, TPF breadcrumb, and navigation tabs", () => {
+  assert.doesNotMatch(source, /BACKOFFICE/);
+  assert.match(source, /TPF/);
   for (const label of ["Total documents", "Pending review", "Filed documents", "Folders"]) {
     assert.ok(source.includes(label), `Expected stat card "${label}"`);
   }

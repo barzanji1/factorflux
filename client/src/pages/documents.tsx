@@ -509,7 +509,7 @@ export default function DocumentsPage() {
                   onClick={() => { setCurrentFolder(null); setTab("root"); }}
                   className="hover:text-teal-300"
                 >
-                  BACKOFFICE
+                  TPF
                 </button>
                 <span className="text-slate-500">/</span>
                 <button
@@ -517,7 +517,7 @@ export default function DocumentsPage() {
                   onClick={() => { setCurrentFolder(null); setTab("root"); }}
                   className="hover:text-teal-300"
                 >
-                  RECORDS
+                  DOCUMENTS
                 </button>
                 {breadcrumbs.map((crumb) => (
                   <span key={crumb.id} className="inline-flex items-center gap-1.5">
@@ -536,7 +536,7 @@ export default function DocumentsPage() {
                 {currentFolder ? currentFolder.name : "Documents"}
               </h1>
               <p className="mt-1 text-sm text-slate-400">
-                Carrier, unit, and driver evidence in one place.
+                Carrier, broker, and invoice documents in one place.
               </p>
             </div>
 
