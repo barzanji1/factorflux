@@ -1,6 +1,6 @@
 import { collectionQuery } from "@/lib/collection-query";
 import { SectionLoading } from "@/components/loading/SectionLoading";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation, useSearch } from "wouter";
@@ -20,8 +20,8 @@ import {
   ChevronRight,
   ChevronLeft,
 } from "lucide-react";
-import InvoiceModal from "@/components/modals/invoice-modal";
-import CreateInvoiceModal from "@/components/modals/create-invoice-modal";
+const InvoiceModal = lazy(() => import("@/components/modals/invoice-modal"));
+const CreateInvoiceModal = lazy(() => import("@/components/modals/create-invoice-modal"));
 import type { Invoice } from "@shared/schema";
 import { LOAD_TYPES, LOAD_TYPE_LABELS, type LoadType } from "@shared/load-types";
 import { LoadTypeBadge } from "@/components/load-type";
@@ -456,12 +456,20 @@ export default function Invoices() {
         </NeuPageShell>
       </div>
 
-      <InvoiceModal
-        isOpen={isEditInvoiceOpen}
-        onClose={() => setIsEditInvoiceOpen(false)}
-        invoice={selectedInvoice}
-      />
-      <CreateInvoiceModal open={isCreateInvoiceOpen} onOpenChange={setIsCreateInvoiceOpen} />
+      {isEditInvoiceOpen && (
+        <Suspense fallback={null}>
+          <InvoiceModal
+            isOpen={isEditInvoiceOpen}
+            onClose={() => setIsEditInvoiceOpen(false)}
+            invoice={selectedInvoice}
+          />
+        </Suspense>
+      )}
+      {isCreateInvoiceOpen && (
+        <Suspense fallback={null}>
+          <CreateInvoiceModal open={isCreateInvoiceOpen} onOpenChange={setIsCreateInvoiceOpen} />
+        </Suspense>
+      )}
     </div>
   );
 }

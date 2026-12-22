@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from "react";
+import { keepPreviousData, useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { dashboardEntryQuery } from "@/lib/dashboard-entry";
@@ -20,8 +20,13 @@ import { DASHBOARD_STALE_TIME } from "@/lib/dashboard-freshness";
 import { TeamActivityFeed } from "@/components/dashboard/TeamActivityFeed";
 import { NeuNotice } from "@/components/shared/NeuNotice";
 import { TeamAnnouncementBanner } from "@/components/team-announcements";
-import { ServiceTicketsWorkspace } from "@/components/service-tickets/service-tickets-workspace";
 import "./dashboard-arctic.css";
+
+const ServiceTicketsWorkspace = lazy(() =>
+  import("@/components/service-tickets/service-tickets-workspace").then(module => ({
+    default: module.ServiceTicketsWorkspace,
+  })),
+);
 
 const countKinds = [
   ["email_bounced", "Bounced email"],
@@ -126,6 +131,7 @@ export default function Dashboard() {
   const followupsQuery = useQuery<DashboardFollowUps>({
     ...dashboardEntryQuery("followups", { id: userId, role: userRole }),
     ...queryOptions,
+    placeholderData: keepPreviousData,
   });
   const activityQuery = useInfiniteQuery<DashboardActivityPage, Error, InfiniteData<DashboardActivityPage, string | null>, [string, string, string, string], string | null>({
     queryKey: ["/api/agent-dashboard/activity", userId, userRole, "timeline"],
@@ -145,11 +151,13 @@ export default function Dashboard() {
     queryKey: ["/api/agent-dashboard/alerts", userId, userRole],
     queryFn: ({ signal }) => fetchSection<DashboardAlerts>("alerts", signal),
     ...queryOptions,
+    placeholderData: keepPreviousData,
     enabled: queryOptions.enabled && secondaryReady,
   });
   const financialQuery = useQuery<FinancialDashboardData>({
     ...dashboardEntryQuery("financial", { id: userId, role: userRole }),
     ...queryOptions,
+    placeholderData: keepPreviousData,
   });
   const [refreshStatus, setRefreshStatus] = useState("");
   const isFetching = followupsQuery.isFetching || activityQuery.isFetching || alertsQuery.isFetching || financialQuery.isFetching;
@@ -241,7 +249,9 @@ export default function Dashboard() {
             <span aria-hidden="true" className="ff-neu-section-number">04</span>
             <h2 id="service-tickets-heading" className="ff-neu-section-title">Tickets Pending Processing</h2>
           </div>
-          <ServiceTicketsWorkspace role="staff" embedded canManageAssignments={user?.role === "admin" || user?.role === "manager"} />
+          <Suspense fallback={<TableSkeleton testId="service-tickets-loading" rows={3} columns={5} />}>
+            <ServiceTicketsWorkspace role="staff" embedded canManageAssignments={user?.role === "admin" || user?.role === "manager"} />
+          </Suspense>
         </section>
 
         <section aria-labelledby="followups-heading" data-testid="section-followups" className="mb-5">

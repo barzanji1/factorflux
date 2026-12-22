@@ -1,3 +1,4 @@
+import { keepPreviousData } from '@tanstack/react-query';
 import { DEFAULT_PAGE_SIZE } from '../../../shared/pagination';
 import { RECORD_INTENT_HEADER } from './record-query';
 
@@ -23,8 +24,9 @@ export function collectionQuery<T>(endpoint: List, viewer: StaffScope | null | u
   return {
     queryKey: [endpoint, 'list', viewer?.id, viewer?.role, search] as const,
     enabled: !!viewer?.id,
-    staleTime: 15_000,
+    staleTime: 60_000,
     gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
     queryFn: async ({signal}: {signal: AbortSignal}): Promise<T> => {
       const response = await fetch(`${endpoint}?${search}`, {
         signal, credentials: 'include', headers: intent ? { [RECORD_INTENT_HEADER]: '1' } : undefined,

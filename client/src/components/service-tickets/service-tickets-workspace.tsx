@@ -1,6 +1,6 @@
 import { BrokerPagerButton } from "@/pages/broker/BrokerPagerButton";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, FileText, Plus, Search, ShieldCheck, X } from "lucide-react";
 import { ticketTotal, type ServiceTicket } from "@shared/service-tickets";
@@ -80,6 +80,8 @@ export function ServiceTicketsWorkspace({ role, csrfToken, embedded = false, can
     queryKey: listKey(role, search, status, page),
     queryFn: ({ signal }) => request<PageData>(role, `?search=${encodeURIComponent(search)}&status=${status}&page=${page}`, { signal }),
     enabled: !embedded || role !== "staff" || secondaryReady,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
     retry: false,
     refetchInterval: () => document.visibilityState === "visible" ? (role === "broker" ? 10_000 : 30_000) : false,
     refetchIntervalInBackground: false,
