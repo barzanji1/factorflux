@@ -317,3 +317,9 @@ dbTest("Inbound SMS matches active registered contacts by normalized E.164 phone
   const history = await listSms("carrier", second, admin, 1, cfg);
   assert(history.items.some((item: any) => item.body === "gotit" && item.direction === "inbound" && item.contact_name === "Other Contact"));
 });
+dbTest("Outbound SMS accepts plain free-form message bodies without mandatory TPF or STOP compliance text", async () => {
+  const prepared = await prepareSms("carrier", carrier, staff, { contactKey: "primary", template: "general", body: "Hey, please send over the BOL when you have a moment." }, cfg);
+  assert.equal(prepared.body, "Hey, please send over the BOL when you have a moment.");
+  const queued = await queueSms("carrier", carrier, staff, prepared.confirmationToken, randomUUID(), cfg);
+  assert.equal(queued.message.status, "queued");
+});

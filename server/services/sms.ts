@@ -219,7 +219,6 @@ export async function prepareSms(type: SmsEntity, id: number, actor: SmsActor, r
     const token = randomUUID();
     const body = payout ? input.body.replaceAll("{{invoiceNumber}}", payout.invoice_number) : input.body;
     if (/\{\{[^}]+\}\}/.test(body) || body.length > 1200) fail(400, "Resolve message placeholders before confirming");
-    if (!/^TPF:/i.test(body) || !/reply STOP to opt out\.?$/i.test(body)) fail(400, "Include TPF identification and 'Reply STOP to opt out.'");
     const fingerprint = hash([actor.id, type, id, contact.key, contact.phone, body, input.payoutId || null]);
     await q.query(`INSERT INTO sms_messages(id,environment,entity_type,entity_id,contact_key,contact_name,phone,sender,direction,body,actor_id,fingerprint,status,template,payout_id)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'outbound',$9,$10,$11,'prepared',$12,$13)`, [token, config.environment, type, id, contact.key, contact.name, contact.phone, config.from, body, actor.id, fingerprint, input.template, input.payoutId || null]);
