@@ -302,3 +302,18 @@ dbTest("Funding template uses a real completed payout, not funded status alone; 
   const branch = (await listSms("broker", broker, admin, 1, cfg)).contacts.find(c => c.key.startsWith("branch:"))!;
   assert(branch); assert.equal(branch.suppressed, false);
 });
+dbTest("Inbound SMS matches active registered contacts by normalized E.164 phone without prior sms_consents and deduplicates MessageSid", async () => {
+  await pool.query("UPDATE clients SET phone='(303) 555-0102' WHERE id=$1", [second]);
+  const providerSid = sid();
+  await inboundSms({ MessageSid: providerSid, From: "+13035550102", To: cfg.from, Body: "gotit" }, cfg);
+  await inboundSms({ MessageSid: providerSid, From: "+13035550102", To: cfg.from, Body: "gotit" }, cfg);
+  const rows = await pool.query("SELECT * FROM sms_messages WHERE provider_sid=$1", [providerSid]);
+  assert.equal(rows.rowCount, 1);
+  assert.equal(rows.rows[0].entity_type, "carrier");
+  assert.equal(rows.rows[0].entity_id, second);
+  assert.equal(rows.rows[0].direction, "inbound");
+  assert.equal(rows.rows[0].status, "received");
+  assert.equal(rows.rows[0].contact_name, "Other Contact");
+  const history = await listSms("carrier", second, admin, 1, cfg);
+  assert(history.items.some((item: any) => item.body === "gotit" && item.direction === "inbound" && item.contact_name === "Other Contact"));
+});

@@ -110,7 +110,11 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     queryKey: [base, page],
     enabled: open,
     queryFn: () => responseJson<SmsPage>(`${base}?page=${page}`),
-    staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: open && page === 1 ? 5000 : false,
   });
   const contacts = data?.contacts ?? [];
   const selectedContact = contacts.find((contact) => contact.key === contactKey);
@@ -261,7 +265,11 @@ function SmsConversation({ open, onOpenChange, entityType, entityId }: SmsDialog
     queryKey: ["/api/sms/review", reviewPage],
     enabled: open && reviewOpen && canManageConsent,
     queryFn: () => responseJson<ReviewPage>(`/api/sms/review?page=${reviewPage}`),
-    staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    refetchInterval: open && reviewOpen && reviewPage === 1 ? 10000 : false,
   });
   const reviewPages = Math.max(1, Math.ceil((reviewQuery.data?.total ?? 0) / (reviewQuery.data?.pageSize || 15)));
   const associateMutation = useMutation({

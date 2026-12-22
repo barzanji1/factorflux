@@ -271,17 +271,72 @@ export async function reviewSms(actor: SmsActor, page = 1, config = smsConfig())
   for (const message of items.rows) enriched.push({ ...message, candidates: await smsBindings(pool, message.phone, config) });
   return { items: enriched, total: count.rows[0].total, page, pageSize: 15 };
 }
-async function smsBindings(q: Q, phone: string, config: SmsConfig) {
-  const bindings = await q.query("SELECT DISTINCT entity_type,entity_id,contact_key,contact_name FROM sms_consents WHERE environment=$1 AND phone=$2", [config.environment, phone]);
+async function smsBindings(q: Q, phone: string, _config: SmsConfig) {
+  const digits = phone.replace(/\D/g, "");
+  const last10 = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  const digitCandidates = last10 !== digits ? [digits, last10] : [digits];
   const valid: Array<{ entityType: SmsEntity; entityId: number; entityName: string; contactKey: string; contactName: string; phone: string }> = [];
-  for (const b of bindings.rows) {
-    if (!["carrier", "broker"].includes(b.entity_type)) continue;
-    const table = b.entity_type === "carrier" ? "clients" : "brokers";
-    const r = await q.query(`SELECT id,name,phone,contact_person,status,${b.entity_type === "carrier" ? "owners" : "'[]'::jsonb AS owners"} FROM ${table} WHERE id=$1`, [b.entity_id]);
-    if (r.rowCount && (await smsContacts(q, b.entity_type, b.entity_id, r.rows[0])).some(c => c.key === b.contact_key && c.phone === phone && c.name === b.contact_name)) {
-      valid.push({ entityType: b.entity_type, entityId: b.entity_id, entityName: r.rows[0].name, contactKey: b.contact_key, contactName: b.contact_name, phone });
+  const seen = new Set<string>();
+
+  const carriers = await q.query(
+    `SELECT c.id, c.name, c.phone, c.contact_person, c.status, c.owners
+     FROM clients c
+     WHERE c.status = 'active'
+       AND (
+         regexp_replace(COALESCE(c.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+         OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(COALESCE(c.owners, '[]'::jsonb)) o
+           WHERE regexp_replace(COALESCE(o->>'phone', ''), '\\D', '', 'g') = ANY($1::text[])
+         )
+         OR EXISTS (
+           SELECT 1 FROM carrier_portal_users cpu
+           WHERE cpu.carrier_id = c.id AND cpu.status = 'active'
+             AND regexp_replace(COALESCE(cpu.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+         )
+       )`,
+    [digitCandidates],
+  );
+  for (const row of carriers.rows) {
+    const contacts = await smsContacts(q, "carrier", row.id, row);
+    for (const c of contacts) {
+      if (c.phone !== phone) continue;
+      const key = `carrier:${row.id}:${c.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      valid.push({ entityType: "carrier", entityId: row.id, entityName: row.name, contactKey: c.key, contactName: c.name, phone });
     }
   }
+
+  const brokers = await q.query(
+    `SELECT b.id, b.name, b.phone, b.contact_person, b.status, '[]'::jsonb AS owners
+     FROM brokers b
+     WHERE b.status = 'active'
+       AND (
+         regexp_replace(COALESCE(b.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+         OR EXISTS (
+           SELECT 1 FROM broker_branches bb
+           WHERE bb.broker_id = b.id AND bb.status = 'active'
+             AND regexp_replace(COALESCE(bb.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+         )
+         OR EXISTS (
+           SELECT 1 FROM broker_portal_users bpu
+           WHERE bpu.broker_id = b.id AND NOT bpu.disabled AND bpu.verified_at IS NOT NULL
+             AND regexp_replace(COALESCE(bpu.phone, ''), '\\D', '', 'g') = ANY($1::text[])
+         )
+       )`,
+    [digitCandidates],
+  );
+  for (const row of brokers.rows) {
+    const contacts = await smsContacts(q, "broker", row.id, row);
+    for (const c of contacts) {
+      if (c.phone !== phone) continue;
+      const key = `broker:${row.id}:${c.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      valid.push({ entityType: "broker", entityId: row.id, entityName: row.name, contactKey: c.key, contactName: c.name, phone });
+    }
+  }
+
   return valid;
 }
 async function notifySms(q: Q, config: SmsConfig, message: any) {
@@ -342,11 +397,13 @@ export async function inboundSms(fields: Record<string, string>, config = smsCon
       // create a duplicate billable reply or turn HELP into consent.
       await audit(q, config, null, "recipient_help_requested", null, { phone, providerSid: fields.MessageSid, support: "support@truckingprosfinancial.com", acknowledgement: "twilio_advanced_opt_out" });
     }
-    // Only approved bindings can route automatically. A shared number is never
-    // disambiguated using whichever company sent most recently.
+    // Only unambiguous active company bindings route automatically. A shared
+    // number is never disambiguated using whichever company sent most recently.
     const valid = await smsBindings(q, phone, config);
     const companies = new Set(valid.map(c => `${c.entityType}:${c.entityId}`));
-    const binding = companies.size === 1 ? valid[0] : null;
+    const binding = companies.size === 1
+      ? (valid.find(c => c.contactKey.startsWith("portal:")) || valid.find(c => c.contactKey === "primary") || valid[0])
+      : null;
     const m = { id: randomUUID(), entity_type: binding?.entityType || null, entity_id: binding?.entityId || null };
     await q.query(`INSERT INTO sms_messages(id,environment,entity_type,entity_id,contact_key,contact_name,phone,sender,direction,body,provider_sid,status)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,'inbound',$9,$10,$11)`, [m.id, config.environment, m.entity_type, m.entity_id, binding?.contactKey, binding?.contactName, phone, config.from, fields.Body || "", fields.MessageSid, binding ? "received" : "review_required"]);
