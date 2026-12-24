@@ -1114,3 +1114,17 @@ mtime_ms = 1796620217027
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/e5ac128a-b731-4225-b367-dd8642cb948b/44d565eb-f7fa-4350-b4ba-08a4278fa586"
 storage_version_token = "1796620231872897"
 content_type = "text/html"
+
+[[outputs]]
+id = "AgcTjL5R9rlqV-9_S59Im"
+uri = "file://docs/mobile-release-checklist.md"
+type = "text"
+title = "Mobile release checklist"
+description = "Completed items, blockers, device tests, TestFlight and Android steps"
+logical_id = "065cb522-3b81-4463-a284-17381f4a8901"
+content_hash = "sha256:9daede178d4eea06cb6b073b9f671acd05b88d9e650820c2ce5d838e58da4d90"
+size = 5668
+mtime_ms = 1798135797376
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/065cb522-3b81-4463-a284-17381f4a8901/b3c3b7cb-34be-499b-b36b-3155fe1972cb"
+storage_version_token = "1798135830227849"
+content_type = "text/markdown"
