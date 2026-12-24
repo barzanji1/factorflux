@@ -12,7 +12,7 @@ const config: CapacitorConfig = {
   includePlugins: [
     "@capacitor/app",
     "@capacitor/preferences", "@capacitor/camera", "@capacitor/filesystem",
-    "@capacitor/haptics", "@capacitor/status-bar", "@capacitor/splash-screen",
+    "@capacitor/haptics", "@capacitor/share", "@capacitor/status-bar", "@capacitor/splash-screen",
     "@capacitor-firebase/messaging",
   ],
   plugins: {

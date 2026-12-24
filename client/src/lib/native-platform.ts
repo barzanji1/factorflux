@@ -24,12 +24,15 @@ export async function initializeNativePlatform() {
   window.fetch = (input, init) => {
     const value = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const url = new URL(value, location.origin);
-    if (url.origin === location.origin && (url.pathname === "/api" || url.pathname.startsWith("/api/"))) {
+    // URL.origin is "null" for capacitor:// (iOS), so compare protocol and host.
+    if (url.protocol === location.protocol && url.host === location.host && (url.pathname === "/api" || url.pathname.startsWith("/api/"))) {
       const target = apiUrl(`${url.pathname}${url.search}`);
       return nativeFetch(input instanceof Request ? new Request(target, input) : target, init);
     }
     return nativeFetch(input, init);
   };
+  const { installNativeFileHandling } = await import("./native-files");
+  installNativeFileHandling();
   const platform = Capacitor.getPlatform();
   if (platform === "ios") {
     // env(safe-area-inset-*) is zero on iOS unless the page covers the screen.

@@ -1,3 +1,4 @@
+import { openFileLocation } from "@/lib/native-files";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -915,7 +916,7 @@ export default function PortalSubmissionsPage() {
                         <NeuButton onClick={() => window.open(`/api/portal/submissions/${detail.id}/documents/${doc.id}/view`, "_blank", "noopener,noreferrer")} className="min-h-8 px-2 py-1 text-xs" aria-label={`View ${doc.originalName}`} title="View">
                           <Eye className="h-3.5 w-3.5" />
                         </NeuButton>
-                        <NeuButton onClick={() => { window.location.href = `/api/portal/submissions/${detail.id}/documents/${doc.id}/download`; }} className="min-h-8 px-2 py-1 text-xs" aria-label={`Download ${doc.originalName}`} title="Download">
+                        <NeuButton onClick={() => { openFileLocation(`/api/portal/submissions/${detail.id}/documents/${doc.id}/download`); }} className="min-h-8 px-2 py-1 text-xs" aria-label={`Download ${doc.originalName}`} title="Download">
                           <Download className="h-3.5 w-3.5" />
                         </NeuButton>
                       </div>

@@ -4,17 +4,19 @@ Prepared December 24, 2026. **Not store-ready yet**: see "Blockers". No native
 (Xcode or Gradle) build has been run, and nothing has run on a device.
 
 ## Blockers
-1. **PDF open/download inside the installed app.** Staff screens link to relative
-   `/api/...` URLs (for example `client/src/pages/invoice-detail.tsx`,
-   `bulk-invoices.tsx`, `documents.tsx`), and carrier reports download a blob
-   (`client/src/client-portal/ReportsPage.tsx`). Neither is expected to work in a
-   native WebView. Fixing it needs a file viewer/share plugin and new code.
-2. **Android target API 35.** Google Play requires 36 for new apps and updates
-   since August 31, 2026. Upgrade and verify with a real Android build.
-3. **No `ios/App/App/GoogleService-Info.plist`.** The Firebase messaging plugin
+1. **No `ios/App/App/GoogleService-Info.plist`.** The Firebase messaging plugin
    calls `FirebaseApp.configure()` at load, so the iOS app is expected to crash at
    launch without it.
-4. **No `android/app/google-services.json`, APNs key, or signing setup.**
+2. **No `android/app/google-services.json`, APNs key, or signing setup.**
+3. **Android build not verified at target API 36.** `compileSdk` is still 35 with
+   Android Gradle Plugin 8.7.2. If the build fails, or warns, raise `compileSdk`
+   to 36 and the plugin to 8.9 or later.
+
+## Known gap
+Inline document previews (`<iframe>`/`<img>` pointing at `/api/...` or
+`/uploads/...`) in the document preview drawer, document review dialog, invoice
+detail and ticket review screens are not expected to render in the installed app.
+The open and download buttons use the share sheet.
 
 ## Completed
 | Item | Result |
@@ -23,6 +25,9 @@ Prepared December 24, 2026. **Not store-ready yet**: see "Blockers". No native
 | `capacitor.config.ts` | `appId`, `appName`, `webDir: dist/public` correct; no `server.url`; added Android edge-to-edge margins |
 | Production API host | `https://factorflux.io` in `client/.env.production` and the Replit shared variable (`.replit`) |
 | Replit / localhost URLs | No Replit URLs in app code. Kept on purpose: Capacitor's own `localhost` origins in `server/routes/clientApi.ts` and `server/services/accessSession.ts`, URL-rejection checks, the Vite dev proxy |
+| File open/download | Native app only: files are fetched with the signed-in session, saved to the app cache and opened in the share sheet (`client/src/lib/native-files.ts`). Untested on a device |
+| Android target API | `targetSdkVersion 36` in `android/app/build.gradle` |
+| iOS API rewrite | Compares protocol and host, because `URL.origin` is not reliable for `capacitor://` (`client/src/lib/native-platform.ts`) |
 | Sign-out | Installed app now stays in the app instead of opening the browser (`client/src/lib/customer-sign-out.ts`) |
 | Android back button | Goes back, or minimizes at the first screen (`client/src/lib/native-platform.ts`) |
 | iOS safe areas | `viewport-fit=cover` added at native startup only; padding in `client/src/index.css` |
@@ -56,7 +61,8 @@ Android Studio.
   force-quit and restart.
 - Camera capture, file picking, multi-file upload of large files (uploads go
   through Capacitor's native HTTP; progress may not move).
-- PDF preview and download on every role; external links open in the browser.
+- Open, save and send PDFs and CSVs from every role through the share sheet;
+  external links open in the browser.
 - Push permission, receipt and tap routing; sign-out removes the device.
 - Keyboard covering inputs, especially chat, dialogs and bottom-of-page forms.
 - Notch and home indicator in both orientations, including dialogs, drawers and
@@ -77,11 +83,10 @@ Android Studio.
 4. Create the app in App Store Connect, then Product > Archive > Distribute.
 
 ## Remaining: Android testing
-1. Upgrade to target API 36.
-2. `npm ci`, `npm run build`, `npx cap sync android`, open `android/` in Android
+1. `npm ci`, `npm run build`, `npx cap sync android`, open `android/` in Android
    Studio.
-3. Add `android/app/google-services.json`.
-4. Build > Generate Signed Bundle/APK; create and safely store an upload keystore
+2. Add `android/app/google-services.json`.
+3. Build > Generate Signed Bundle/APK; create and safely store an upload keystore
    (no signing config exists), then upload to Play internal testing.
 
 ## Remaining: your action
