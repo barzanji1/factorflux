@@ -5,6 +5,8 @@ const config: CapacitorConfig = {
   appName: "FactorFlux",
   webDir: "dist/public",
   server: { androidScheme: "https" },
+  // Android 15 (target SDK 35) draws edge-to-edge; keep content clear of system bars.
+  android: { adjustMarginsForEdgeToEdge: "auto" },
   // FirebaseMessaging supplies FCM tokens on both platforms. Do not load the
   // competing PushNotifications iOS delegate; its APNs token is not an FCM token.
   includePlugins: [

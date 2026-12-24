@@ -30,6 +30,20 @@ export async function initializeNativePlatform() {
     }
     return nativeFetch(input, init);
   };
+  const platform = Capacitor.getPlatform();
+  if (platform === "ios") {
+    // env(safe-area-inset-*) is zero on iOS unless the page covers the screen.
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (viewport) viewport.content = `${viewport.content}, viewport-fit=cover`;
+    document.documentElement.classList.add("native-ios");
+  }
+  if (platform === "android") {
+    const { App } = await import("@capacitor/app");
+    await App.addListener("backButton", ({ canGoBack }) => {
+      if (canGoBack) window.history.back();
+      else void App.minimizeApp();
+    });
+  }
   const [{ StatusBar, Style }, { SplashScreen }] = await Promise.all([
     import("@capacitor/status-bar"), import("@capacitor/splash-screen"),
   ]);

@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+
 // This document is about to leave. Session-expiry listeners must not replace
 // the explicit sign-out destination as the authenticated cache is dismantled.
 let leaving = false;
@@ -14,7 +16,8 @@ export async function clearRevokedPortal(clearLocal: () => Promise<void>) {
   }
 }
 export function finishPortalSignOut() {
-  window.location.replace("https://factorflux.io/");
+  // The installed app must stay inside its bundle; an external URL opens the system browser.
+  window.location.replace(Capacitor.isNativePlatform() ? "/" : "https://factorflux.io/");
 }
 
 export type ExitSteps = {

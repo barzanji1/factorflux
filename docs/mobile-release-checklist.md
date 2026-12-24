@@ -1,0 +1,96 @@
+# FactorFlux mobile release checklist
+
+Prepared December 24, 2026. **Not store-ready yet**: see "Blockers". No native
+(Xcode or Gradle) build has been run, and nothing has run on a device.
+
+## Blockers
+1. **PDF open/download inside the installed app.** Staff screens link to relative
+   `/api/...` URLs (for example `client/src/pages/invoice-detail.tsx`,
+   `bulk-invoices.tsx`, `documents.tsx`), and carrier reports download a blob
+   (`client/src/client-portal/ReportsPage.tsx`). Neither is expected to work in a
+   native WebView. Fixing it needs a file viewer/share plugin and new code.
+2. **Android target API 35.** Google Play requires 36 for new apps and updates
+   since August 31, 2026. Upgrade and verify with a real Android build.
+3. **No `ios/App/App/GoogleService-Info.plist`.** The Firebase messaging plugin
+   calls `FirebaseApp.configure()` at load, so the iOS app is expected to crash at
+   launch without it.
+4. **No `android/app/google-services.json`, APNs key, or signing setup.**
+
+## Completed
+| Item | Result |
+|---|---|
+| Native projects | `ios/` and `android/` already existed; none created |
+| `capacitor.config.ts` | `appId`, `appName`, `webDir: dist/public` correct; no `server.url`; added Android edge-to-edge margins |
+| Production API host | `https://factorflux.io` in `client/.env.production` and the Replit shared variable (`.replit`) |
+| Replit / localhost URLs | No Replit URLs in app code. Kept on purpose: Capacitor's own `localhost` origins in `server/routes/clientApi.ts` and `server/services/accessSession.ts`, URL-rejection checks, the Vite dev proxy |
+| Sign-out | Installed app now stays in the app instead of opening the browser (`client/src/lib/customer-sign-out.ts`) |
+| Android back button | Goes back, or minimizes at the first screen (`client/src/lib/native-platform.ts`) |
+| iOS safe areas | `viewport-fit=cover` added at native startup only; padding in `client/src/index.css` |
+| Version / build | 1.0.0 / 1 on both platforms |
+| App icon | Present for both (TPF mark). Removed the unused alpha channel from the iOS 1024px icon |
+| Splash screens | Present for both (see device tests) |
+| Checks | `tsc --noEmit`, `npm run build`, `cap sync` (CocoaPods skipped), 15 sign-out/session tests, isolated external-access and client API tests |
+| Production sign-in | Staff login, session and logout on `factorflux.io` worked; a staff session got 401 from the carrier profile endpoint |
+
+### Declared permissions
+| Permission | Why |
+|---|---|
+| Android `INTERNET` | API access |
+| Android `POST_NOTIFICATIONS` | Push notifications |
+| iOS Camera | Photograph paperwork |
+| iOS Photo Library, Photo Library Add | The camera plugin refuses to run unless all three camera/photo strings exist |
+| iOS `remote-notification`, `aps-environment` | Push notifications |
+
+Android needs no camera or storage permission for the way the camera is used.
+Libraries may merge more permissions into the final Android manifest; check it in
+Android Studio.
+
+### Not verified
+- Production carrier and broker sign-in, role-by-role access, and document
+  upload/download against production.
+- SMS webhook callback addresses (server and Twilio settings, not in the app).
+- Push registration (skipped: no Firebase files).
+
+## Remaining: physical device tests
+- Cold start, sign-in for staff, carrier and broker; session after backgrounding,
+  force-quit and restart.
+- Camera capture, file picking, multi-file upload of large files (uploads go
+  through Capacitor's native HTTP; progress may not move).
+- PDF preview and download on every role; external links open in the browser.
+- Push permission, receipt and tap routing; sign-out removes the device.
+- Keyboard covering inputs, especially chat, dialogs and bottom-of-page forms.
+- Notch and home indicator in both orientations, including dialogs, drawers and
+  toasts, and status-bar text contrast on light screens.
+- Android back button with a dialog or drawer open.
+- `factorflux://access` activation and password-reset links. Tapping
+  `https://factorflux.io` links does not open the app (no associated domains or
+  asset links configured).
+- Splash: the mark is small and has thin horizontal lines above and below it.
+
+## Remaining: iOS TestFlight
+1. On a Mac with Xcode 26 or later and CocoaPods: `npm ci`, `npm run build`,
+   `npx cap sync ios`, then open `ios/App/App.xcworkspace`.
+2. Add `GoogleService-Info.plist` to the App target.
+3. Under Signing & Capabilities pick your Apple team (no team is set; signing is
+   "Automatic") and confirm Push Notifications for
+   `com.truckingprosfinancial.factorflux`.
+4. Create the app in App Store Connect, then Product > Archive > Distribute.
+
+## Remaining: Android testing
+1. Upgrade to target API 36.
+2. `npm ci`, `npm run build`, `npx cap sync android`, open `android/` in Android
+   Studio.
+3. Add `android/app/google-services.json`.
+4. Build > Generate Signed Bundle/APK; create and safely store an upload keystore
+   (no signing config exists), then upload to Play internal testing.
+
+## Remaining: your action
+- Apple Developer and Google Play Console accounts.
+- Firebase iOS and Android app files; APNs key uploaded to Firebase.
+- Signing certificate, provisioning profile, Android keystore.
+- Store listing, privacy answers, screenshots, and a reviewer test login.
+- Decide on in-app account deletion: none was found in the carrier or broker
+  screens, and Apple requires it for apps that let users create accounts.
+- The home-screen name is "FactorFlux" (as requested) while carriers and brokers
+  otherwise see "Trucking Pros Financial". Confirm that is intended.
+- Crash reporting in a Mac build needs `VITE_SENTRY_DSN` set there.

@@ -2447,3 +2447,24 @@ div:has(> table.ff-data-table) {
     font-size: 12px;
   }
 }
+
+/* Installed iOS app only (class set at native startup): keep top bars and
+   content clear of the notch and home indicator. */
+html.native-ios .ff-login-page,
+html.native-ios .ff-entry,
+html.native-ios .ff-app-shell,
+html.native-ios .ff-neu-app-shell,
+html.native-ios .ff-financial-dashboard-shell,
+html.native-ios .ff-portal-shell,
+html.native-ios .broker-portal {
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+/* The carrier header is sticky and the bottom nav already handles its inset. */
+html.native-ios .cp-header { padding-top: env(safe-area-inset-top); }
+html.native-ios .cp-shell {
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+}
