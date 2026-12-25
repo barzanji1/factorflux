@@ -13,6 +13,9 @@ import { isWorkspacePath, registrationDestination } from "./lib/portal-identity-
 import { installIdentityBoundary } from "./lib/identity-boundary";
 captureAccessLink();
 installIdentityBoundary();
+// Recorded before the anonymous "/" to "/login" rewrite below.
+const openedAtRoot = location.pathname === "/";
+const applicationPath = /^\/(?:welcome|apply(?:\/(?:carrier|broker|status))?)\/?$/;
 const publicSmsPaths = new Set(["/sms-consent", "/privacy", "/sms-terms"]);
 
 // Only select the anonymous entry page here. Server authentication and route
@@ -28,7 +31,8 @@ try {
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   enabled: Boolean(import.meta.env.VITE_SENTRY_DSN) &&
-    !["/activate", "/reset-password", "/forgot-password", "/register", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")),
+    !["/activate", "/reset-password", "/forgot-password", "/register", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")) &&
+    !applicationPath.test(location.pathname),
   environment: import.meta.env.MODE,
   dataCollection: sentryDataCollection,
   tracePropagationTargets: [],
@@ -50,6 +54,17 @@ async function loadEntry() {
     return import("./sms-public/Entry");
   }
   await initializeNativePlatform();
+  // The installed app opens on the welcome screen unless someone is signed in.
+  if (Capacitor.isNativePlatform() && openedAtRoot && localStorage.getItem("isAuthenticated") !== "true") {
+    const identity = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" })
+      .then(response => response.ok ? response.json() : null).catch(() => null);
+    if (!identity) history.replaceState(history.state, "", "/welcome");
+    else if (identity.landingPage) history.replaceState(history.state, "", identity.landingPage);
+  }
+  if (applicationPath.test(location.pathname)) {
+    document.documentElement.removeAttribute("data-login-entry");
+    return import("./apply/Entry");
+  }
   if (["/activate", "/forgot-password", "/reset-password", "/register"].includes(location.pathname)) {
     document.documentElement.removeAttribute("data-login-entry");
     return import("./access/AccountEntry");

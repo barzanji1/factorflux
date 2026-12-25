@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { loadPage } from "@/lib/lazy-page";
@@ -259,6 +260,7 @@ export default function LoginPage() {
               {error && <NeuNotice severity="block">{error}</NeuNotice>}
             </div>
             <div className="ff-login-support-wrap">
+              {Capacitor.isNativePlatform() && <a className="ff-login-support" href="/welcome">Back to welcome</a>}
               {portalEntry ? <a className="ff-login-support" href="/forgot-password">Forgot password?</a> : <a className="ff-login-support" href="mailto:dosh@truckingprosfinancial.com">
                 Contact IT support for credential issues
               </a>}

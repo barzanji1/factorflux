@@ -4,6 +4,7 @@ import { registerNotificationCenter } from "./routes/notificationCenter";
 import { saveFuelAdvanceHistory, saveSubmissionStatusHistory } from "./services/operationalStatusHistory";
 import { registerUnifiedAuth } from "./routes/unifiedAuth";
 import { registerExternalAccessRoutes } from "./routes/externalAccess";
+import { registerAccessApplicationRoutes } from "./routes/accessApplications";
 import { saveSession, establishExternal, accessOrigin, retireBrowserIdentity } from "./services/accessSession";
 import { isTransientDbError } from "./db";
 import { registerLegacyCustomerSmsPreferences } from "./routes/customerSmsConsent";
@@ -580,6 +581,8 @@ export async function registerRoutes(app: Express, httpServer = createServer(app
   const requireAuth = authenticateCurrentUser;
   registerUnifiedAuth(app, requireAuth);
   registerNotificationCenter(app);
+  // Before external access, whose /api/access router rejects unknown paths.
+  registerAccessApplicationRoutes(app, requireAuth);
   registerExternalAccessRoutes(app, requireAuth);
   // This authenticated, staff-only router owns a read-only session guard.
   // Register before the general guard, which refreshes stored identity data.

@@ -1,4 +1,5 @@
 import { openFileLocation } from "@/lib/native-files";
+import ApplicationsReview from "@/access/ApplicationsReview";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation } from "wouter";
@@ -139,6 +140,8 @@ export default function PortalSubmissionsPage() {
   const canUsePortal = !!user && (isAdmin || (!authLoading && permissions.includes("portal_submissions")));
   const canUseChat = !!user && (isAdmin || (!authLoading && (permissions.includes("chat") || permissions.includes("portal_submissions"))));
   const canUseHub = canUsePortal || canUseChat;
+  // Presentation only; the server enforces who may review which company type.
+  const canReviewApplications = isAdmin || (user?.role === "manager" && (permissions.includes("carriers") || permissions.includes("brokers")));
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -467,6 +470,7 @@ export default function PortalSubmissionsPage() {
             ) : (
               <NeuTabs value={activeTab} onValueChange={setActiveTab}>
                 <NeuTabList className="w-fit max-w-full">
+                  {canReviewApplications && <NeuTab value="applications"><UserCheck className="h-4 w-4" />Access applications</NeuTab>}
                   {canUsePortal && <NeuTab value="submissions"><FileText className="h-4 w-4" />Submissions{unreviewedCount > 0 && <NeuBadge tone="accent" className="px-2 py-0.5">{unreviewedCount}</NeuBadge>}</NeuTab>}
                   {canUsePortal && (
                     <NeuTab value="registrations">
@@ -477,6 +481,7 @@ export default function PortalSubmissionsPage() {
                   {canUseChat && <NeuTab value="messages"><MessageCircle className="h-4 w-4" />Messages{chatSummaries.some(chat => Number(chat.unreadCount) > 0) && <NeuBadge tone="accent" className="px-2 py-0.5">{chatSummaries.reduce((sum, chat) => sum + Number(chat.unreadCount || 0), 0)}</NeuBadge>}</NeuTab>}
                 </NeuTabList>
 
+                  {canReviewApplications && <NeuTabPanel value="applications" className="p-4 sm:p-6"><ApplicationsReview /></NeuTabPanel>}
                 {canUsePortal && (
                   <NeuTabPanel value="submissions" className="space-y-5 p-4 sm:p-6">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center">

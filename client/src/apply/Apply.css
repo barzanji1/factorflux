@@ -1,0 +1,19 @@
+/* Additions to the Arctic Glass account styles (AccountEntry.css). */
+.ff-apply__hero { display: grid; justify-items: center; gap: 8px; margin: 4px 0 20px; text-align: center; }
+.ff-apply__hero svg { width: 56px; height: 52px; }
+.ff-apply__hero h1 { margin: 6px 0 0; }
+.ff-apply__hero p { margin: 0; color: var(--entry-slate); font-size: 14px; }
+.ff-apply__card { display: grid; gap: 10px; margin-top: 14px; padding: 18px; border: 1px solid #4b7f86; border-radius: 16px; }
+.ff-apply__card--broker { border-color: #5b7699; }
+.ff-apply__card h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 18px; color: var(--entry-ink); }
+.ff-apply__card p { margin: 0 0 4px; color: var(--entry-slate); font-size: 13px; }
+.ff-apply__button { display: grid; place-items: center; min-height: 48px; border: 1px solid #4b7f86; border-radius: 10px; color: var(--entry-ink); font-weight: 700; font-size: 15px; text-decoration: none; }
+.ff-apply__button--primary { border-color: transparent; background: #6bc7bd; color: #0d2230; }
+.ff-apply__card--broker .ff-apply__button { border-color: #5b7699; }
+.ff-apply__card--broker .ff-apply__button--primary { border-color: transparent; background: #92bce2; }
+.ff-apply__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ff-entry__field textarea { width: 100%; padding: 11px 13px; border: 1px solid #547286; border-radius: 9px; color: var(--entry-ink); background: #102a3c; font: 500 13px "DM Sans", sans-serif; resize: vertical; }
+/* 16px stops iOS zooming the page when a field is focused. */
+@media (max-width: 520px) { .ff-entry__field input, .ff-entry__field textarea { font-size: 16px; } .ff-apply__row { grid-template-columns: 1fr; } }
+.ff-apply__trap { position: absolute; left: -10000px; }
+.ff-apply__reference { overflow-wrap: anywhere; font: 700 15px "Space Mono", monospace; user-select: all; }

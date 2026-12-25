@@ -261,11 +261,15 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     return { invitation: safeInvitation(row), deliverySent: sent,
       ...(!sent ? { deliveryNotice: enabled ? "Invitation saved, but email delivery failed. Check email configuration and click Resend." : "Invitation saved, but email delivery is disabled." } : {}) };
   }
-  async function issue(role: AccessRole, companyId: number, rawEmail: string, staffId: string) {
+  // A resolver may create or verify the company in the same transaction, so an
+  // approval can never leave a company or decision behind without its invitation.
+  async function issue(role: AccessRole, target: number | ((tx: PoolClient) => Promise<number>), rawEmail: string, staffId: string,
+    onIssued?: (tx: PoolClient, invitationId: number, companyId: number) => Promise<void>) {
     const email = accessEmail.parse(rawEmail);
     const token = newToken();
     const row = await clientTransaction(async tx => {
       await lockEmail(tx, email);
+      const companyId = typeof target === "function" ? await target(tx) : target;
       const company = await companyFor(role, companyId, tx);
       const identities = await findIdentityRows(email, tx);
       assertNoBlockingIdentity(identities, role, companyId);
@@ -296,6 +300,7 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
         VALUES($1,$2,$3,$4,$5,$6,now()+interval '48 hours') RETURNING *`,
       [role, role === "carrier" ? companyId : null, role === "broker" ? companyId : null, email, tokenHash(token), staffId]);
       await audit(tx, "invitation_created", role, companyId, staffId, result.rows[0].id);
+      await onIssued?.(tx, result.rows[0].id, companyId);
       return { ...result.rows[0], company_name: company.name };
     });
     return deliver(row, token);

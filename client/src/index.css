@@ -2450,8 +2450,6 @@ div:has(> table.ff-data-table) {
 
 /* Installed iOS app only (class set at native startup): keep top bars and
    content clear of the notch and home indicator. */
-html.native-ios .ff-login-page,
-html.native-ios .ff-entry,
 html.native-ios .ff-app-shell,
 html.native-ios .ff-neu-app-shell,
 html.native-ios .ff-financial-dashboard-shell,
@@ -2461,6 +2459,15 @@ html.native-ios .broker-portal {
   padding-right: env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
+}
+/* Sign-in and application pages have their own padding; add to it. */
+html.native-ios .ff-entry {
+  padding: calc(18px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    calc(18px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+html.native-ios .ff-login-page:not(.ff-login-gateway) {
+  padding: calc(32px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    calc(32px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 /* The carrier header is sticky and the bottom nav already handles its inset. */
 html.native-ios .cp-header { padding-top: env(safe-area-inset-top); }

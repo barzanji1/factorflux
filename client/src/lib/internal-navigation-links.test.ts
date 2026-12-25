@@ -13,7 +13,7 @@ test("staff source has no native literal record links or document-assignment nav
       if (entry.isDirectory()) {
         // Public consent/policy pages are an independent entry root too; their
         // native links must reload the correct root instead of the staff router.
-        if (!["portal", "broker", "client-portal", "sms-public"].includes(entry.name)) audit(file);
+        if (!["portal", "broker", "client-portal", "sms-public", "apply"].includes(entry.name)) audit(file);
         continue;
       }
       if (!file.endsWith(".tsx") || file.endsWith(".test.tsx") || file.endsWith("neu-preview.tsx")) continue;
@@ -31,7 +31,8 @@ test("staff source has no native literal record links or document-assignment nav
           const literal = expression && ts.isStringLiteralLike(expression) ? expression.text
             : expression && ts.isTemplateExpression(expression) ? expression.head.text : null;
           const target = attribute("target")?.initializer?.getText(source);
-          if (literal && !attribute("onClick") && target !== '"_blank"' && staffLinkTarget(literal, "https://staff.example.test")) {
+          // "/welcome" is the separate application entry root: a full load is required.
+          if (literal && literal !== "/welcome" && !attribute("onClick") && target !== '"_blank"' && staffLinkTarget(literal, "https://staff.example.test")) {
             problems.push(`${file}: native internal anchor ${literal}`);
           }
         }

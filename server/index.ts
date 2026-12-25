@@ -1,3 +1,4 @@
+import { ensureAccessApplications } from "./services/accessApplicationsSchema";
 import { Sentry, sentryRequestHandler } from "./instrumentation";
 import express, { type Request, type Response, type NextFunction } from "express";
 import session from "express-session";
@@ -216,6 +217,12 @@ export async function startServer(
     log("[MIGRATION] 0095_documents_soft_delete_and_carrier_folders verified");
   } catch (err) {
     console.error("[MIGRATION] 0095_documents_soft_delete_and_carrier_folders failed:", err);
+  }
+  try {
+    await ensureAccessApplications(pool);
+    log("[MIGRATION] 0096_access_applications verified");
+  } catch (err) {
+    console.error("[MIGRATION] 0096_access_applications failed:", err);
   }
   await registerRoutes(app, server);
   app.use("/api", apiNotFound);

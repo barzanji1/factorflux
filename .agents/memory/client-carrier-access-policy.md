@@ -14,3 +14,15 @@ The current unified-authentication brief supersedes public carrier self-registra
 **Why:** The user explicitly said the button “reflects status, not triggers payment.”
 
 **How to apply:** Preserve the existing financial approval, payout and settlement workflow; never use a manually edited submission status as evidence of actual payment.
+
+Prospective carriers and brokers may submit a public access *application*; it
+never creates a credential, session or company. Only staff approval (admin, or a
+manager of that company type) links or creates the company and issues the normal
+invitation.
+
+**Why:** The user later asked for self-service applications while keeping
+invitation-only account creation.
+
+**How to apply:** Keep public application responses identical for new, duplicate
+and existing identities. New accounts also depend on invitation activation being
+enabled in production; check it before promising end-to-end onboarding.
