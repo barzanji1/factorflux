@@ -4,13 +4,18 @@ Prepared December 24, 2026. **Not store-ready yet**: see "Blockers". No native
 (Xcode or Gradle) build has been run, and nothing has run on a device.
 
 ## Blockers
-1. **No `ios/App/App/GoogleService-Info.plist`.** The Firebase messaging plugin
-   calls `FirebaseApp.configure()` at load, so the iOS app is expected to crash at
-   launch without it.
-2. **No `android/app/google-services.json`, APNs key, or signing setup.**
+1. **`GoogleService-Info.plist` is committed but not in the Xcode project file.**
+   Add it to the App target in Xcode, or the Firebase plugin is expected to crash
+   the app at launch.
+2. **APNs key and signing setup are not in the project.**
 3. **Android build not verified at target API 36.** `compileSdk` is still 35 with
    Android Gradle Plugin 8.7.2. If the build fails, or warns, raise `compileSdk`
    to 36 and the plugin to 8.9 or later.
+
+## Before any TestFlight or App Store build
+- Remove `ios.webContentsDebuggingEnabled` from `capacitor.config.ts`. It lets
+  Safari Web Inspector read the app's contents.
+- Do not add `server.url`. The app must load its bundled files.
 
 ## Known gap
 Inline document previews (`<iframe>`/`<img>` pointing at `/api/...` or
@@ -54,7 +59,7 @@ Android Studio.
 - Production carrier and broker sign-in, role-by-role access, and document
   upload/download against production.
 - SMS webhook callback addresses (server and Twilio settings, not in the app).
-- Push registration (skipped: no Firebase files).
+- Push registration (not tested).
 
 ## Remaining: physical device tests
 - Cold start, sign-in for staff, carrier and broker; session after backgrounding,
@@ -76,7 +81,7 @@ Android Studio.
 ## Remaining: iOS TestFlight
 1. On a Mac with Xcode 26 or later and CocoaPods: `npm ci`, `npm run build`,
    `npx cap sync ios`, then open `ios/App/App.xcworkspace`.
-2. Add `GoogleService-Info.plist` to the App target.
+2. Make sure `GoogleService-Info.plist` is in the App target.
 3. Under Signing & Capabilities pick your Apple team (no team is set; signing is
    "Automatic") and confirm Push Notifications for
    `com.truckingprosfinancial.factorflux`.
@@ -85,13 +90,12 @@ Android Studio.
 ## Remaining: Android testing
 1. `npm ci`, `npm run build`, `npx cap sync android`, open `android/` in Android
    Studio.
-2. Add `android/app/google-services.json`.
-3. Build > Generate Signed Bundle/APK; create and safely store an upload keystore
+2. Build > Generate Signed Bundle/APK; create and safely store an upload keystore
    (no signing config exists), then upload to Play internal testing.
 
 ## Remaining: your action
 - Apple Developer and Google Play Console accounts.
-- Firebase iOS and Android app files; APNs key uploaded to Firebase.
+- APNs key uploaded to Firebase.
 - Signing certificate, provisioning profile, Android keystore.
 - Store listing, privacy answers, screenshots, and a reviewer test login.
 - Decide on in-app account deletion: none was found in the carrier or broker

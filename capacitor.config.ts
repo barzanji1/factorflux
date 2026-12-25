@@ -15,6 +15,8 @@ const config: CapacitorConfig = {
     "@capacitor/haptics", "@capacitor/share", "@capacitor/status-bar", "@capacitor/splash-screen",
     "@capacitor-firebase/messaging",
   ],
+  // Allows Safari Web Inspector. Remove before TestFlight/App Store builds.
+  ios: { webContentsDebuggingEnabled: true },
   plugins: {
     CapacitorHttp: { enabled: true },
     CapacitorCookies: { enabled: true },

@@ -137,6 +137,8 @@ loadEntry().then(({ default: Entry }) => {
   if (root) {
     const notice = document.createElement("div");
     notice.setAttribute("role", "alert");
+    // Readable on the dark startup background; unstyled text looks like a black screen.
+    notice.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center;background:#061925;color:#edf6fb;font:16px/1.5 system-ui,sans-serif";
     notice.textContent = Capacitor.isNativePlatform() && error instanceof Error
       ? `Unable to open FactorFlux: ${error.message}`
       : "Unable to load the application. Please refresh.";
