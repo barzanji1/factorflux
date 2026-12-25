@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "784436358482",
+    "project_id": "spectrumnest-58bb6",
+    "storage_bucket": "spectrumnest-58bb6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:784436358482:android:cacc68b67b1cc6c348de8b",
+        "android_client_info": {
+          "package_name": "com.spectrumnest.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzIlJrRHN-Xd_72ZkPfjoAgLcuJN-RDn8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
