@@ -26,3 +26,6 @@ invitation-only account creation.
 **How to apply:** Keep public application responses identical for new, duplicate
 and existing identities. New accounts also depend on invitation activation being
 enabled in production; check it before promising end-to-end onboarding.
+
+Schema changes ship as numbered SQL files applied explicitly before release;
+the user does not want DDL executed during application startup.

@@ -3,7 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
 import { Redirect, useLocation } from "wouter";
 import AccessDenied from "@/pages/access-denied";
-import { pathToPermission } from "@/lib/routePermissions";
+import { pathToPermission, canReviewAccessApplications } from "@/lib/routePermissions";
 import { AlertCircle, RotateCcw } from "lucide-react";
 import { NeuButton, NeuCard, NeuPageShell } from "@/styles/neu";
 import { NeuNotice } from "@/components/shared/NeuNotice";
@@ -62,7 +62,9 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   const requiredPermission = pathToPermission(location);
-  if (requiredPermission && user?.role !== "admin" && !hasPermission(requiredPermission)) {
+  const reviewer = requiredPermission === "portal_submissions"
+    && canReviewAccessApplications(user?.role, ["carriers", "brokers"].filter(hasPermission));
+  if (requiredPermission && user?.role !== "admin" && !hasPermission(requiredPermission) && !reviewer) {
     return <AccessDenied className="ff-institutional-root" />;
   }
 

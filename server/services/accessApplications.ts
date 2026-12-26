@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "../db";
+import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
 import { accessApplicationInput, accessDecision } from "../../shared/access-applications";
 import { AccessError, credentialRealms, externalAccess, tokenHash, type AccessRole } from "./externalAccess";
 
@@ -19,13 +20,25 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
     const open = (await pool.query("SELECT count(*)::int AS n FROM access_applications WHERE status='pending'")).rows[0].n;
     if (open >= PENDING_LIMIT) throw new AccessError(503, "Applications are temporarily unavailable. Please contact Trucking Pros Financial.");
     // A repeat while one is pending is silently ignored by the partial index.
-    await pool.query(`INSERT INTO access_applications(role,reference_hash,company_name,contact_name,email,phone,mc_number,dot_number,
+    // One statement: the application and its staff alerts commit together, and a
+    // repeat costs the same single round trip. Alerts carry no applicant data.
+    const managerDefaults: readonly string[] = ROLE_DEFAULT_PERMISSIONS.manager ?? [];
+    await pool.query(`WITH application AS (INSERT INTO access_applications(role,reference_hash,company_name,contact_name,email,phone,mc_number,dot_number,
         address,city,state,zip_code,fleet_size,website,comments)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-      ON CONFLICT (role,email) WHERE status='pending' DO NOTHING`,
+      ON CONFLICT (role,email) WHERE status='pending' DO NOTHING RETURNING id,role)
+      INSERT INTO notifications(user_id,title,message,type,entity_type,entity_id,action_url)
+      SELECT u.id, 'New ' || a.role || ' access application',
+        'A ' || a.role || ' applied for portal access. Review it in Portal Submissions.',
+        'info', 'access_application', a.id, '/portal-submissions?tab=applications&application=' || a.id
+      FROM application a JOIN users u ON u.status='active' AND (u.role='admin' OR (u.role='manager' AND
+        CASE WHEN EXISTS(SELECT 1 FROM user_permissions p WHERE p.user_id=u.id)
+          THEN EXISTS(SELECT 1 FROM user_permissions p WHERE p.user_id=u.id AND p.granted AND p.permission=a.role || 's')
+          ELSE CASE a.role WHEN 'carrier' THEN $16::boolean ELSE $17::boolean END END))`,
     [value.role, tokenHash(reference), value.companyName, value.contactName, value.email, value.phone, value.mcNumber, value.dotNumber,
       value.address, value.city, value.state, value.zipCode, value.role === "carrier" ? value.fleetSize : null,
-      value.role === "broker" ? value.website || null : null, value.comments || null]);
+      value.role === "broker" ? value.website || null : null, value.comments || null,
+      managerDefaults.includes("carriers"), managerDefaults.includes("brokers")]);
     return receipt;
   }
 
@@ -98,7 +111,15 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
     const result = await access.issue(role, async tx => {
       const locked = (await tx.query("SELECT status FROM access_applications WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (locked?.status !== "pending") throw new AccessError(409, "This application has already been reviewed.");
-      if (decision.companyId) return decision.companyId;
+      if (decision.companyId) {
+        const company = (await tx.query(`SELECT mc_number,dot_number FROM ${table(role)} WHERE id=$1 FOR SHARE`, [decision.companyId])).rows[0];
+        for (const [label, applied, saved] of [["MC", application.mcNumber, company?.mc_number], ["DOT", application.dotNumber, company?.dot_number]]) {
+          const onFile = String(saved ?? "").replace(/\D/g, "");
+          if (applied && onFile && applied !== onFile)
+            throw new AccessError(409, `The selected company's ${label} number does not match the application.`);
+        }
+        return decision.companyId;
+      }
       // Serialize creations so two approvals cannot make the same company twice.
       await tx.query("SELECT pg_advisory_xact_lock(747338,1)");
       if ((await matches(application, tx)).some((m: any) => m.matchedOn.some((key: string) => key !== "email")))

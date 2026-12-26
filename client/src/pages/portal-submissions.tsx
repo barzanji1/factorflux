@@ -1,8 +1,9 @@
 import { openFileLocation } from "@/lib/native-files";
 import ApplicationsReview from "@/access/ApplicationsReview";
+import { canReviewAccessApplications } from "@/lib/routePermissions";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -139,9 +140,9 @@ export default function PortalSubmissionsPage() {
   const isAdmin = user?.role === "admin";
   const canUsePortal = !!user && (isAdmin || (!authLoading && permissions.includes("portal_submissions")));
   const canUseChat = !!user && (isAdmin || (!authLoading && (permissions.includes("chat") || permissions.includes("portal_submissions"))));
-  const canUseHub = canUsePortal || canUseChat;
   // Presentation only; the server enforces who may review which company type.
-  const canReviewApplications = isAdmin || (user?.role === "manager" && (permissions.includes("carriers") || permissions.includes("brokers")));
+  const canReviewApplications = !!user && canReviewAccessApplications(user.role, permissions);
+  const canUseHub = canUsePortal || canUseChat || canReviewApplications;
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -256,8 +257,14 @@ export default function PortalSubmissionsPage() {
   );
 
   useEffect(() => {
-    if (!canUsePortal && canUseChat) setActiveTab("messages");
-  }, [canUsePortal, canUseChat]);
+    if (!canUsePortal && canReviewApplications) setActiveTab("applications");
+    else if (!canUsePortal && canUseChat) setActiveTab("messages");
+  }, [canUsePortal, canUseChat, canReviewApplications]);
+
+  const searchString = useSearch();
+  useEffect(() => {
+    if (canReviewApplications && new URLSearchParams(searchString).get("tab") === "applications") setActiveTab("applications");
+  }, [searchString, canReviewApplications]);
 
   useEffect(() => {
     const query = location.includes("?") ? location.slice(location.indexOf("?") + 1) : "";
@@ -424,7 +431,7 @@ export default function PortalSubmissionsPage() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav title="Portal Submissions" subtitle="Invoice submissions from the carrier portal" group="Workspace" neu />
         <NeuPageShell className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-auto px-4 py-5 sm:px-6 lg:px-8">
-          <PageInsights entity="portal-submissions" title="Submission pipeline" />
+          {canUsePortal && <PageInsights entity="portal-submissions" title="Submission pipeline" />}
           <div className="mx-auto w-full max-w-[1480px] space-y-6">
             {canUsePortal && (
               <section aria-label="Submission overview" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

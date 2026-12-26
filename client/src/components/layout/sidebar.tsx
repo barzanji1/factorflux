@@ -1,3 +1,4 @@
+import { canReviewAccessApplications } from "@/lib/routePermissions";
 import { preloadPage } from "@/lib/lazy-page";
 import { useStaffEntryReady } from "@/lib/staff-entry-readiness";
 import "@/styles/ff-financial-dashboard.css";
@@ -267,6 +268,7 @@ function SidebarContent({ mobile = false, onNavigate }: SidebarProps) {
           if (i.staffVisible) return !!authUser;
           // Admins always see everything
           if (isAdmin) return true;
+          if (i.name === "Portal Submissions" && canReviewAccessApplications(userRole, permissions)) return true;
           if (i.permission === "chat" && !permissions.includes("chat")) return false;
           if (i.name === "Portal Submissions" && !canUsePortalSubmissions && !canUseCarrierChat) return false;
           if (i.name === "Portal Submissions" && (canUsePortalSubmissions || canUseCarrierChat)) return true;

@@ -1,8 +1,7 @@
 import { Router, type Express, type RequestHandler } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { storage } from "../storage";
-import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
+import { reviewerRoles } from "../services/accessReviewers";
 import { accessCors, accessOrigin } from "../services/accessSession";
 import { AccessError, accessEmail, accessRole, type AccessRole } from "../services/externalAccess";
 import { createAccessApplications } from "../services/accessApplications";
@@ -18,15 +17,6 @@ const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler =>
     res.status(status).json({ message: error instanceof AccessError ? error.message : "The request could not be completed. Please try again." });
   }
 };
-
-/** Admins review both kinds; managers only the company types they manage. */
-async function reviewerRoles(user: { id: string; role: string }): Promise<AccessRole[]> {
-  if (user.role === "admin") return ["carrier", "broker"];
-  if (user.role !== "manager") return [];
-  const saved = await storage.getUserPermissions(user.id);
-  const permissions: readonly string[] = saved.length ? saved : ROLE_DEFAULT_PERMISSIONS.manager ?? [];
-  return (["carrier", "broker"] as const).filter(role => permissions.includes(`${role}s`));
-}
 
 export function registerAccessApplicationRoutes(app: Express, authenticate: RequestHandler, service = createAccessApplications()) {
   const noStore: RequestHandler = (_req, res, next) => { res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }); next(); };

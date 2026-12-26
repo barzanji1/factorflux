@@ -1,4 +1,3 @@
-import { ensureAccessApplications } from "./services/accessApplicationsSchema";
 import { Sentry, sentryRequestHandler } from "./instrumentation";
 import express, { type Request, type Response, type NextFunction } from "express";
 import session from "express-session";
@@ -194,36 +193,6 @@ export async function startServer(
   installProcessErrorLogging();
   const server = createServer(app);
   const initialize = async () => {
-  try {
-    await pool.query(`
-      ALTER TABLE documents
-        ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP,
-        ADD COLUMN IF NOT EXISTS deleted_by VARCHAR REFERENCES users(id) ON DELETE SET NULL;
-      CREATE INDEX IF NOT EXISTS documents_active_client_idx
-        ON documents (client_id, created_at DESC)
-        WHERE deleted_at IS NULL;
-      ALTER TABLE document_folders
-        ADD COLUMN IF NOT EXISTS client_id INTEGER REFERENCES clients(id) ON DELETE SET NULL,
-        ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP,
-        ADD COLUMN IF NOT EXISTS deleted_by VARCHAR REFERENCES users(id) ON DELETE SET NULL;
-      DROP INDEX IF EXISTS document_folders_owner_name_key;
-      CREATE UNIQUE INDEX IF NOT EXISTS document_folders_active_scope_name_key
-        ON document_folders (COALESCE(client_id, 0), COALESCE(parent_id, 0), lower(btrim(name)))
-        WHERE deleted_at IS NULL;
-      CREATE INDEX IF NOT EXISTS document_folders_active_parent_client_idx
-        ON document_folders (client_id, parent_id, id)
-        WHERE deleted_at IS NULL;
-    `);
-    log("[MIGRATION] 0095_documents_soft_delete_and_carrier_folders verified");
-  } catch (err) {
-    console.error("[MIGRATION] 0095_documents_soft_delete_and_carrier_folders failed:", err);
-  }
-  try {
-    await ensureAccessApplications(pool);
-    log("[MIGRATION] 0096_access_applications verified");
-  } catch (err) {
-    console.error("[MIGRATION] 0096_access_applications failed:", err);
-  }
   await registerRoutes(app, server);
   app.use("/api", apiNotFound);
 

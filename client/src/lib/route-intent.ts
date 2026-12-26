@@ -10,7 +10,7 @@ export function staffLinkTarget(href: string, base: string): string | null {
   try {
     const current = new URL(base), target = new URL(href, current);
     if (target.origin !== current.origin || target.username || target.password || !["http:", "https:"].includes(target.protocol)) return null;
-    if (/^\/(?:api|assets|images|uploads|portal|broker|client-portal|login|logout|forgot-password|reset-password|activate|register)(?:\/|$)/.test(target.pathname)) return null;
+    if (/^\/(?:api|assets|images|uploads|portal|broker|client-portal|login|logout|forgot-password|reset-password|activate|register|welcome|apply)(?:\/|$)/.test(target.pathname)) return null;
     if (/\.[a-z0-9]{2,8}$/i.test(target.pathname)) return null;
     return target.pathname + target.search + target.hash;
   } catch { return null; }

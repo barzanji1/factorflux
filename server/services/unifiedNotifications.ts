@@ -8,6 +8,7 @@ import { ClientApiError, clientTransaction } from "./clientApiCommon";
 import { smsActor, smsRecord } from "./sms";
 import { authorizedBinding } from "./clientApiAuth";
 import { resolveStaffPermissions } from "./staff-permissions";
+import { reviewerRoles } from "./accessReviewers";
 
 export type NotificationPrincipal = {
   role: "staff" | "carrier" | "broker"; id: string; companyId?: number;
@@ -173,6 +174,10 @@ async function deliveryOwner(job: any) {
       if (!["admin", "manager"].includes(user.role)) return null;
       try { await smsActor(user.id, "carrier"); await smsActor(user.id, "broker"); }
       catch { return null; }
+    }
+    if (n.entity_type === "access_application") {
+      const application = (await pool.query("SELECT role FROM access_applications WHERE id=$1", [n.entity_id])).rows[0];
+      if (!application || !(await reviewerRoles(user)).includes(application.role)) return null;
     }
     if (["carrier", "broker"].includes(n.entity_type) && n.entity_id) {
       try { await smsRecord(pool, n.entity_type, n.entity_id, await smsActor(user.id, n.entity_type)); }

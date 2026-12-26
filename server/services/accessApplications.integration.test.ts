@@ -1,13 +1,13 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { safeNotificationDestination } from "./unifiedNotifications";
 import { randomUUID } from "node:crypto";
 import express from "express";
 import session from "express-session";
 import { pool } from "../db";
 import { createExternalAccess, credentialRealms } from "./externalAccess";
 import { createAccessApplications } from "./accessApplications";
-import { ACCESS_APPLICATIONS_DDL, ensureAccessApplications } from "./accessApplicationsSchema";
 import { registerAccessApplicationRoutes } from "../routes/accessApplications";
 import { registerUnifiedAuth } from "../routes/unifiedAuth";
 import type { RequestHandler } from "express";
@@ -21,9 +21,9 @@ const password = "Fictional-access-test-291!";
 test("access applications: submit, duplicates, review, approval, activation, rejection, authorization", { timeout: 120000 }, async t => {
   const where = (await pool.query("SELECT current_database() AS db,current_user AS actor")).rows[0];
   assert.deepEqual([where.db, where.actor], ["postgres", "incident_test"]);
-  assert.equal(ACCESS_APPLICATIONS_DDL, await readFile("migrations/0096_access_applications.sql", "utf8"));
-  await ensureAccessApplications(pool);
-  await ensureAccessApplications(pool);
+  // The versioned migration is the only source of this table and is rerunnable.
+  await pool.query(await readFile("migrations/0096_access_applications.sql", "utf8"));
+  assert.doesNotMatch(await readFile("server/index.ts", "utf8"), /ensureAccessApplications|CREATE TABLE|ALTER TABLE/);
 
   const users: Record<string, string> = {};
   for (const role of ["admin", "manager", "employee"]) {
@@ -79,6 +79,43 @@ test("access applications: submit, duplicates, review, approval, activation, rej
     assert.equal((await call("POST", "/api/auth/apply", carrier, undefined, { origin: "https://evil.example", "sec-fetch-site": "cross-site" })).status, 403);
   });
 
+  await t.test("new applications reach only permitted reviewers, once, without applicant data", async () => {
+    const inbox = async (email: string) => (await pool.query(`SELECT n.* FROM notifications n JOIN access_applications a ON a.id=n.entity_id
+      WHERE n.entity_type='access_application' AND a.email=$1 ORDER BY n.user_id`, [email])).rows;
+    const recipients = async (email: string) => (await inbox(email)).map(row => row.user_id).filter((id: string) => Object.values(users).includes(id));
+    assert.deepEqual(await recipients(carrier.email), [users.admin, users.manager]);
+    const alert = (await inbox(carrier.email))[0];
+    assert.doesNotMatch(`${alert.title} ${alert.message} ${alert.action_url}`, new RegExp(`${run}|Fictional`));
+    assert.equal(safeNotificationDestination("staff", alert.action_url), alert.action_url);
+    const before = (await inbox(carrier.email)).length;
+    await submit(carrier);
+    assert.equal((await inbox(carrier.email)).length, before);
+    for (const [permission, granted, kind, expected] of [["brokers", true, "carrier", false], ["brokers", true, "broker", true], ["brokers", false, "broker", false]] as const) {
+      await pool.query("INSERT INTO user_permissions(user_id,permission,granted) VALUES($1,$2,$3)", [users.manager, permission, granted]);
+      const applicant = form(kind, `notify-${kind}-${granted}`);
+      await submit(applicant);
+      assert.equal((await recipients(applicant.email)).includes(users.manager), expected, `${permission} ${granted} ${kind}`);
+      await pool.query("DELETE FROM user_permissions WHERE user_id=$1", [users.manager]);
+      await pool.query("DELETE FROM access_applications WHERE email=$1", [applicant.email]);
+    }
+  });
+
+  await t.test("status needs both the reference and its email, and answers nothing else", async () => {
+    const lookup = (reference: string, email: string) => call("POST", "/api/auth/apply/status", { reference, email });
+    const unknown = await lookup("A".repeat(24), "nobody@example.invalid");
+    for (const response of [await lookup(carrierRef, broker.email), await lookup("A".repeat(24), carrier.email),
+      await lookup(carrierRef, carrier.email), await lookup("A".repeat(24), `${users.employee}@example.invalid`)]) {
+      assert.deepEqual(response.body, unknown.body);
+      assert.deepEqual(Object.keys(response.body).sort(), ["message", "status"]);
+    }
+    assert.equal((await call("GET", `/api/auth/apply/status?email=${carrier.email}`)).status >= 400, true);
+    assert.equal((await lookup("", carrier.email)).status, 400);
+    const headers = { "x-forwarded-for": "192.0.2.77" };
+    let last = 0;
+    for (let i = 0; i < 21; i++) last = (await call("POST", "/api/auth/apply/status", { reference: "A".repeat(24), email: carrier.email }, undefined, headers)).status;
+    assert.equal(last, 429);
+  });
+
   await t.test("duplicates and honeypot answer identically but store nothing", async () => {
     const rows = await count("access_applications");
     const repeat = await submit(carrier), bot = await submit(form("carrier", "robot", { faxExtension: "1" }));
@@ -125,6 +162,11 @@ test("access applications: submit, duplicates, review, approval, activation, rej
     assert.equal(login.status, 200);
     assert.equal(login.body.identity.role, "carrier");
     assert.equal(login.body.identity.companyId, approved.body.application.companyId);
+    const bound = (await pool.query(`SELECT i.carrier_id,i.broker_id,i.email,u.carrier_id AS account_company,c.name
+      FROM access_applications a JOIN external_access_invitations i ON i.id=a.invitation_id
+      JOIN carrier_portal_users u ON u.id=i.carrier_user_id JOIN clients c ON c.id=a.carrier_id WHERE a.id=$1`, [id])).rows[0];
+    assert.deepEqual(bound, { carrier_id: approved.body.application.companyId, broker_id: null, email: carrier.email,
+      account_company: approved.body.application.companyId, name: carrier.companyName });
   });
 
   await t.test("existing company must be linked, not duplicated; identity conflicts roll back", async () => {
@@ -147,6 +189,25 @@ test("access applications: submit, duplicates, review, approval, activation, rej
     assert.equal(blocked.status, 409);
     assert.equal(await count("clients"), clients);
     assert.equal((await pool.query("SELECT status FROM access_applications WHERE email=$1", [clash.email])).rows[0].status, "pending");
+  });
+
+  await t.test("linking rejects a different authority number or unavailable company; one of two approvals wins", async () => {
+    const applicant = form("carrier", "echo", { mcNumber: "7700001" });
+    await submit(applicant);
+    const path = `/api/access/applications/${await idOf(applicant.email)}/approve`;
+    const company = async (mc: string, status = "active") => (await pool.query(
+      "INSERT INTO clients(name,mc_number,status) VALUES($1,$2,$3) RETURNING id", [`link-${mc}-${run}`, mc, status])).rows[0].id;
+    const sent = mail.length;
+    assert.equal((await call("POST", path, { companyId: await company("7700999"), verified: true }, "admin")).status, 409);
+    assert.equal((await call("POST", path, { companyId: await company("", "inactive"), verified: true }, "admin")).status, 404);
+    assert.equal((await call("POST", path, { companyId: 2000000000, verified: true }, "admin")).status, 404);
+    assert.equal(mail.length, sent);
+    const right = await company("MC-7700001");
+    const both = await Promise.all([1, 2].map(() => call("POST", path, { companyId: right, verified: true }, "admin")));
+    assert.deepEqual(both.map(response => response.status).sort(), [200, 409]);
+    assert.equal(mail.length, sent + 1);
+    assert.equal((await pool.query("SELECT carrier_id FROM external_access_invitations WHERE email=$1", [applicant.email])).rows[0].carrier_id, right);
+    assert.equal((await credentialRealms(applicant.email)).length, 0);
   });
 
   await t.test("decline records the decision and sends nothing", async () => {

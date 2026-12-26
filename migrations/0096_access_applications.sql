@@ -1,4 +1,9 @@
--- Additive only: self-service carrier/broker access applications.
+-- Additive, idempotent: self-service carrier/broker access applications.
+-- Apply explicitly before releasing; the application never runs this itself.
+-- Requires 0085_external_access.sql.
+
+BEGIN;
+
 CREATE TABLE IF NOT EXISTS access_applications (
   id serial PRIMARY KEY,
   role varchar(10) NOT NULL CHECK (role IN ('carrier','broker')),
@@ -28,3 +33,5 @@ CREATE TABLE IF NOT EXISTS access_applications (
 CREATE UNIQUE INDEX IF NOT EXISTS access_applications_pending_email_idx
   ON access_applications(role, email) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS access_applications_queue_idx ON access_applications(status, role, id);
+
+COMMIT;

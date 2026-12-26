@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { pathToPermission } from "@/lib/routePermissions";
+import { pathToPermission, canReviewAccessApplications } from "@/lib/routePermissions";
 
 export function PermissionWatcher() {
   const { permissions, permissionsLoaded, isAuthenticated, user } = useAuth();
@@ -42,7 +42,8 @@ export function PermissionWatcher() {
     // If the current page requires a revoked permission, kick the agent out
     const currentPermission = pathToPermission(locationRef.current);
     const portalHubStillAvailable = currentPermission === "portal_submissions"
-      && (user?.role === "admin" || permissions.includes("portal_submissions") || permissions.includes("chat"));
+      && (user?.role === "admin" || permissions.includes("portal_submissions") || permissions.includes("chat")
+        || canReviewAccessApplications(user?.role, permissions));
     if (currentPermission && revoked.includes(currentPermission) && !portalHubStillAvailable) {
       toast({
         title: "Access updated by administrator",

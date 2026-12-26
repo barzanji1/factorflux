@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronLeft, ChevronRight, Truck } from "lucide-react";
 import "./AccessManager.css";
@@ -29,7 +30,8 @@ const progress = (item: Application) => item.status !== "approved" ? item.status
 
 function Review({ id, onDone }: { id: number; onDone: () => void }) {
   const client = useQueryClient();
-  const [choice, setChoice] = useState<number | "new" | null>(null);
+  // The picked company stays on screen even after the search text changes.
+  const [choice, setChoice] = useState<Company | "new" | null>(null);
   const [search, setSearch] = useState("");
   const [verified, setVerified] = useState(false);
   const [note, setNote] = useState("");
@@ -42,7 +44,7 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
   });
   const decide = useMutation({
     mutationFn: (action: "approve" | "decline") => json<{ deliverySent?: boolean; deliveryNotice?: string }>(`/api/access/applications/${id}/${action}`,
-      action === "decline" ? { note } : { verified, note, ...(choice === "new" ? { createCompany: true } : { companyId: choice }) }),
+      action === "decline" ? { note } : { verified, note, ...(choice === "new" ? { createCompany: true } : { companyId: choice?.id }) }),
     onSuccess: (result, action) => {
       setNotice(action === "decline" ? "Application declined."
         : result.deliverySent ? "Approved. The invitation was emailed."
@@ -54,6 +56,7 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
   if (!detail.data) return <p className="ff-access__empty">Loading application…</p>;
   const { application: a, warnings, matches } = detail.data;
   const options = [...matches, ...(companies.data?.items ?? []).filter(item => !matches.some(match => match.id === item.id))];
+  if (choice && choice !== "new" && !options.some(item => item.id === choice.id)) options.unshift(choice);
   return <div className="ff-access__body">
     <div className="ff-access__bound"><RoleBadge role={a.role} /><strong>{a.companyName}</strong><small>{progress(a)}</small></div>
     <p>{a.contactName} · {a.email} · {a.phone}<br />{a.address}, {a.city}, {a.state} {a.zipCode}<br />
@@ -66,7 +69,7 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
       <fieldset>
         <legend><strong>Company record</strong></legend>
         {options.map(item => <label key={item.id} style={{ display: "block" }}>
-          <input type="radio" name="company" checked={choice === item.id} onChange={() => setChoice(item.id)} /> Link to {item.name}
+          <input type="radio" name="company" checked={choice !== "new" && choice?.id === item.id} onChange={() => setChoice(item)} /> Link to {item.name}
           {item.matchedOn?.length ? ` (matches ${item.matchedOn.join(", ")})` : ""}
         </label>)}
         <label style={{ display: "block" }}><input type="radio" name="company" checked={choice === "new"} onChange={() => setChoice("new")} /> Create a new {a.role} company</label>
@@ -76,7 +79,10 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
       <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> I verified this company and that the applicant represents it.</label>
       {decide.error && <p className="ff-access__feedback ff-access__feedback--error" role="alert">{(decide.error as Error).message}</p>}
       <div className="ff-access__actions">
-        <button type="button" disabled={!verified || choice === null || decide.isPending} onClick={() => decide.mutate("approve")}>Approve and send invitation</button>
+        <button type="button" disabled={!verified || choice === null || decide.isPending} onClick={() => {
+          const company = choice === "new" ? `a new company "${a.companyName}"` : `"${choice?.name}" (#${choice?.id})`;
+          if (window.confirm(`Invite ${a.email} to ${company} as a ${a.role}?`)) decide.mutate("approve");
+        }}>Approve and send invitation</button>
         <button type="button" className="ff-access__danger-btn" disabled={decide.isPending}
           onClick={() => { if (window.confirm(`Decline the application from ${a.companyName}?`)) decide.mutate("decline"); }}>Decline</button>
       </div>
@@ -91,12 +97,16 @@ export default function ApplicationsReview() {
   const [role, setRole] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
+  const [, setLocation] = useLocation();
+  const linked = Number(new URLSearchParams(useSearch()).get("application"));
+  useEffect(() => { if (Number.isSafeInteger(linked) && linked > 0) setSelected(linked); }, [linked]);
   const list = useQuery<{ items: Application[]; total: number }>({
     queryKey: ["/api/access/applications", "list", status, role, page], staleTime: 0,
     queryFn: () => json(`/api/access/applications?status=${status}&page=${page}${role ? `&role=${role}` : ""}`),
   });
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / 15));
-  if (selected !== null) return <section className="ff-access"><Review id={selected} onDone={() => setSelected(null)} /></section>;
+  if (selected !== null) return <section className="ff-access"><Review key={selected} id={selected}
+    onDone={() => { setSelected(null); setLocation("/portal-submissions?tab=applications", { replace: true }); }} /></section>;
   return <section className="ff-access"><div className="ff-access__body">
     <div className="ff-access__picker-row">
       <label className="ff-access__select-field"><span>Status</span><select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>

@@ -54,3 +54,7 @@ export function pathToPermission(pathname: string): string | null {
   }
   return null;
 }
+/** Company managers review access applications inside Portal Submissions. */
+export function canReviewAccessApplications(role: string | undefined, permissions: readonly string[]) {
+  return role === "admin" || (role === "manager" && (permissions.includes("carriers") || permissions.includes("brokers")));
+}
