@@ -1,20 +1,25 @@
 # FactorFlux mobile release checklist
 
-Prepared December 24, 2026. **Not store-ready yet**: see "Blockers". No native
-(Xcode or Gradle) build has been run, and nothing has run on a device.
+iOS 1.0.0 (build 1) release branch: `release/ios-1.0.0`. **Not ready to upload
+yet**: see "Blockers". No Xcode build has been run on this branch.
 
 ## Blockers
-1. **`GoogleService-Info.plist` is committed but not in the Xcode project file.**
-   Add it to the App target in Xcode, or the Firebase plugin is expected to crash
-   the app at launch.
-2. **APNs key and signing setup are not in the project.**
-3. **Android build not verified at target API 36.** `compileSdk` is still 35 with
-   Android Gradle Plugin 8.7.2. If the build fails, or warns, raise `compileSdk`
-   to 36 and the plugin to 8.9 or later.
+1. **`GoogleService-Info.plist` belongs to a different app** (bundle ID
+   `com.spectrumnest.app`). Download the file for
+   `com.truckingprosfinancial.factorflux` from the Firebase project the server
+   uses, replace `ios/App/App/GoogleService-Info.plist`, and add it to the App
+   target (it is not in the Xcode project, and the push plugin needs it at
+   launch). `android/app/google-services.json` has the same problem.
+2. **Signing:** no Apple team is set in the project; APNs key is not verified.
+3. **Access applications are not deployed.** "Apply for Access" and "Check
+   application status" fail against `factorflux.io` until
+   `docs/access-applications-release.md` is carried out.
+4. **Invitation links point to `factorflux.co`** (`shared/production-urls.js`),
+   which is served separately from the Railway app at `factorflux.io`. Confirm
+   both use the same database before relying on invitations.
 
 ## Before any TestFlight or App Store build
-- Remove `ios.webContentsDebuggingEnabled` from `capacitor.config.ts`. It lets
-  Safari Web Inspector read the app's contents.
+- `ios.webContentsDebuggingEnabled` is removed on this branch. Keep it out.
 - Do not add `server.url`. The app must load its bundled files.
 
 ## Known gap
@@ -81,7 +86,7 @@ Android Studio.
 ## Remaining: iOS TestFlight
 1. On a Mac with Xcode 26 or later and CocoaPods: `npm ci`, `npm run build`,
    `npx cap sync ios`, then open `ios/App/App.xcworkspace`.
-2. Make sure `GoogleService-Info.plist` is in the App target.
+2. Replace `GoogleService-Info.plist` (see Blockers) and add it to the App target.
 3. Under Signing & Capabilities pick your Apple team (no team is set; signing is
    "Automatic") and confirm Push Notifications for
    `com.truckingprosfinancial.factorflux`.

@@ -294,7 +294,7 @@
 }
 
 .ff-login-page .ff-login-error:not(:empty) { margin-top: 8px; }
-.ff-login-page .ff-login-support-wrap { margin-top: 15px; text-align: center; }
+.ff-login-page .ff-login-support-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 15px; text-align: center; }
 
 .ff-login-page .ff-login-support {
   color: var(--login-support-ink, rgba(241, 248, 251, 0.84));
