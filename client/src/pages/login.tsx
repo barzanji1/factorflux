@@ -167,7 +167,7 @@ export default function LoginPage() {
             </div>
             <p className="ff-login-product">FactorFlux</p>
             <p className="ff-login-tagline">Freight Factoring OS</p>
-            <img src="/images/tpf-lockup-white.png" alt="Trucking Pros Financial" width={900} height={259} className="ff-login-lockup" />
+            <p className="ff-login-company">Trucking Pros Financial</p>
             </>}
           </header>
           <section className="ff-login-content">
