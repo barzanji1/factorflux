@@ -39,7 +39,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       <NeuPageShell className="ff-institutional-root flex min-h-screen items-center justify-center p-6">
         <NeuCard className="p-6 text-center" role="status" aria-live="polite">
           <Loader2 className="mx-auto mb-4 h-10 w-10 animate-spin text-[#27aab8]" />
-          <p className="text-[#888]">Verifying authentication...</p>
+          <p className="text-[#888]" data-boot-pending>Verifying authentication...</p>
         </NeuCard>
       </NeuPageShell>
     );

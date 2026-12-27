@@ -95,7 +95,7 @@ function PortalRouter() {
   },[ready,session,path,navigate,isLogin,isRegister,isPortalPath,sessionError]);
 
   if(isLeavingPortal()) return null;
-  if(!ready)return <div className="client-portal"><div className="cp-auth-wrap"><p role="status">Checking your session…</p></div></div>;
+  if(!ready)return <div className="client-portal"><div className="cp-auth-wrap"><p role="status" data-boot-pending>Checking your session…</p></div></div>;
   if(sessionError)return <div className="client-portal"><div className="cp-auth-wrap"><section className="cp-card cp-auth-card"><p role="alert">{sessionError}</p><button className="cp-btn" onClick={()=>window.location.reload()}>Retry</button></section></div></div>;
   if(isRegister){window.location.replace("/register");return null;}
   if(isLogin||!session)return null;

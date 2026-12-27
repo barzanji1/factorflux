@@ -585,7 +585,7 @@ function PortalApp() {
   if (path === "/broker/login") { window.location.replace("/login?portal=1"); return null; }
   if (path === "/broker/register") { window.location.replace("/register"); return null; }
   if (isPublic) return <AuthPage key={path} mode="verify" navigate={navigate} />;
-  if (sessionQuery.isLoading) return <PortalFrame><main className="bp-page"><div className="bp-card"><LoadingBlock rows={5} /></div></main></PortalFrame>;
+  if (sessionQuery.isLoading) return <PortalFrame><main className="bp-page" data-boot-pending><div className="bp-card"><LoadingBlock rows={5} /></div></main></PortalFrame>;
   if (sessionQuery.isError || !account || !session) {
     const status = sessionQuery.error instanceof BrokerPortalError ? sessionQuery.error.status : 0;
     if (status === 401) { window.location.replace("/login?portal=1"); return null; }

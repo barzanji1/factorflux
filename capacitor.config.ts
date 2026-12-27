@@ -20,7 +20,9 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorHttp: { enabled: true },
     CapacitorCookies: { enabled: true },
-    SplashScreen: { launchAutoHide: true, backgroundColor: "#061925" },
+    // The app hides the splash when its first screen is ready (lib/native-splash).
+    // The long duration is only a fallback in case the web app never runs.
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 10000, backgroundColor: "#061925" },
     FirebaseMessaging: { presentationOptions: ["badge", "sound"] },
   },
 };

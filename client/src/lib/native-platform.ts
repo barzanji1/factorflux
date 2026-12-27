@@ -47,10 +47,7 @@ export async function initializeNativePlatform() {
       else void App.minimizeApp();
     });
   }
-  const [{ StatusBar, Style }, { SplashScreen }] = await Promise.all([
-    import("@capacitor/status-bar"), import("@capacitor/splash-screen"),
-  ]);
+  const { StatusBar, Style } = await import("@capacitor/status-bar");
   await StatusBar.setStyle({ style: Style.Dark });
   await StatusBar.setOverlaysWebView({ overlay: false });
-  await SplashScreen.hide();
 }

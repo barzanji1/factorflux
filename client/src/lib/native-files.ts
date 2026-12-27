@@ -48,8 +48,16 @@ const toBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
-async function clearSharedFiles() {
-  const { Filesystem, Directory } = await import("@capacitor/filesystem");
+type Cache = Pick<typeof import("@capacitor/filesystem")["Filesystem"], "readdir" | "rmdir">;
+
+export async function clearSharedFiles(filesystem?: Cache) {
+  const { Filesystem: plugin, Directory } = await import("@capacitor/filesystem");
+  const Filesystem = filesystem ?? plugin;
+  try {
+    // Removing a folder that is not there logs a native error on every launch.
+    const { files } = await Filesystem.readdir({ path: "", directory: Directory.Cache });
+    if (!files.some(file => file.name === FOLDER)) return;
+  } catch { /* The cache could not be listed; still try to remove saved files. */ }
   await Filesystem.rmdir({ path: FOLDER, directory: Directory.Cache, recursive: true }).catch(() => {});
 }
 

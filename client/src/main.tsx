@@ -8,6 +8,7 @@ import "./styles/accent-themes.css";
 import { initialStaffPath } from "./lib/staff-entry";
 import { Capacitor } from "@capacitor/core";
 import { initializeNativePlatform } from "./lib/native-platform";
+import { hideSplashWhenReady } from "./lib/native-splash";
 import { captureAccessLink } from "./access/access-link";
 import { isWorkspacePath, registrationDestination } from "./lib/portal-identity-routing";
 import { installIdentityBoundary } from "./lib/identity-boundary";
@@ -54,10 +55,14 @@ async function loadEntry() {
     return import("./sms-public/Entry");
   }
   await initializeNativePlatform();
+  // One answer serves both startup decisions below; a failed request is retried.
+  let sessionCheck: Promise<{ ok: boolean; identity: any }> | null = null;
+  const checkSession = () => sessionCheck ??= fetch("/api/auth/session", { credentials: "include", cache: "no-store" })
+    .then(async response => ({ ok: response.ok, identity: response.ok ? await response.json() : null }))
+    .catch((error: unknown) => { sessionCheck = null; throw error; });
   // The installed app opens on the welcome screen unless someone is signed in.
   if (Capacitor.isNativePlatform() && openedAtRoot && localStorage.getItem("isAuthenticated") !== "true") {
-    const identity = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" })
-      .then(response => response.ok ? response.json() : null).catch(() => null);
+    const identity = (await checkSession().catch(() => null))?.identity;
     if (!identity) history.replaceState(history.state, "", "/welcome");
     else if (identity.landingPage) history.replaceState(history.state, "", identity.landingPage);
   }
@@ -100,9 +105,8 @@ async function loadEntry() {
   }
   if (location.pathname !== "/login" && (customerHint || portalBoundary || localStorage.getItem("isAuthenticated") !== "true")) {
     try {
-      const response = await fetch("/api/auth/session", { credentials: "include", cache: "no-store" });
-      if (response.ok) {
-        const identity = await response.json();
+      const { ok, identity } = await checkSession();
+      if (ok) {
         if (identity.role === "carrier" || identity.role === "broker") {
           localStorage.setItem("ff-access-role", identity.role);
           const isOwnPath = isWorkspacePath(identity.role, location.pathname);
@@ -141,6 +145,8 @@ async function loadEntry() {
   }
   return import("./App");
 }
+// Also covers the startup error message below, which replaces the loading mark.
+if (Capacitor.isNativePlatform()) void hideSplashWhenReady(document.getElementById("root")!);
 loadEntry().then(({ default: Entry }) => {
   createRoot(document.getElementById("root")!).render(
     <Sentry.ErrorBoundary fallback={<div role="alert">Something went wrong — please refresh.</div>}>
