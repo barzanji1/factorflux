@@ -375,7 +375,7 @@ export default function PortalSubmit() {
                             form.setValue("branchId", 0);
                             void runPreflight(broker.id);
                           }}>{broker.name}</button>
-                        )) : <p className="px-3 py-4 text-center text-xs text-slate-500">{brokerSearch.trim() ? "No eligible broker matches" : "Type a broker name to search"}</p>}
+                        )) : <p className="px-3 py-4 text-center text-xs text-slate-500">{brokerSearch.trim() ? "No brokers found. Check the spelling or try part of the name. If your broker still doesn’t appear, contact TPF for help." : "Type a broker name to search"}</p>}
                       </div>
                     )}
                     <FormMessage />

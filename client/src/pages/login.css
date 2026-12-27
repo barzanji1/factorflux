@@ -91,6 +91,10 @@
 
 .ff-login-page .ff-login-brand > div:first-child { margin-bottom: 7px; }
 
+/* Official white TPF lockup; the file's own proportions set the height. */
+.ff-login-page .ff-login-brand img.ff-login-lockup { width: min(100%, 210px); height: auto; margin-top: 10px; }
+.ff-login-page[data-customer-login] .ff-login-brand img.ff-login-lockup { width: min(100%, 260px); margin: 0 0 14px; }
+
 .ff-login-page .ff-login-product {
   margin: 0;
   color: #f8fbfc;

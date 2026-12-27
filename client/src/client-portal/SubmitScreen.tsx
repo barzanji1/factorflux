@@ -139,7 +139,7 @@ export function SubmitPage() {
             <><div className="cp-search-row"><Search size={17} style={{alignSelf:"center",color:"var(--cp-muted)"}}/><input className="cp-search" value={search} onChange={e=>{setSearch(e.target.value);setBrokerItems([]);}} placeholder="Search brokers by name…" aria-label="Search brokers"/></div>
               {brokerQuery.isError?<ErrorBox error={brokerQuery.error} retry={()=>void brokerQuery.refetch()}/>:search.trim()?
                 search.trim()!==term||brokerQuery.isLoading?<p className="cp-help">Finding brokers…</p>:
-                <>{brokerItems.length?<div className="cp-list" style={{marginTop:8}}>{brokerItems.map(picked)}</div>:<p className="cp-help">No eligible broker matches. Contact TPF if your broker is missing.</p>}
+                <>{brokerItems.length?<div className="cp-list" style={{marginTop:8}}>{brokerItems.map(picked)}</div>:<p className="cp-help">No brokers found. Check the spelling or try part of the name. If your broker still doesn’t appear, contact TPF for help.</p>}
                   {brokerQuery.data&&brokerItems.length<brokerQuery.data.total&&<button type="button" className="cp-refresh" onClick={()=>setBrokerPage(brokerPage+1)}>Load more brokers <ChevronDown size={14}/></button>}</>
               :!!brokerQuery.data?.frequent.length&&<><p className="cp-help" style={{marginTop:8}}>Your most used brokers</p><div className="cp-list">{brokerQuery.data.frequent.map(picked)}</div></>}</>}
         </Field>

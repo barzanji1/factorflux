@@ -8,7 +8,6 @@ import { staffEntryGate } from "@/lib/staff-entry-readiness";
 import { LiquidGlassPanel } from "@/components/liquid-glass/LiquidGlassPanel";
 import { useStaffLoginRipples } from "@/hooks/use-staff-login-ripples";
 import { Loader2, Lock, Mail, Eye, EyeOff } from "lucide-react";
-import { TpfLogo } from "@/components/brand/tpf-logo";
 import { FactorFluxLogo } from "@/components/brand/factorflux-logo";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -154,7 +153,7 @@ export default function LoginPage() {
         >
           <header className="ff-login-brand">
             {portalEntry ? <>
-              <TpfLogo showWordmark={false} markClassName="h-14 w-14" />
+              <img src="/images/tpf-lockup-white.png" alt="TPF Integrated Financial Solutions" width={900} height={259} className="ff-login-lockup" />
               <p className="ff-login-company">Trucking Pros Financial</p>
               <p className="ff-login-tagline">Secure customer access</p>
             </> : <><div className="ff-login-logo-stage flex justify-center">
@@ -168,7 +167,7 @@ export default function LoginPage() {
             </div>
             <p className="ff-login-product">FactorFlux</p>
             <p className="ff-login-tagline">Freight Factoring OS</p>
-            <p className="ff-login-company">Trucking Pros Financial</p>
+            <img src="/images/tpf-lockup-white.png" alt="Trucking Pros Financial" width={900} height={259} className="ff-login-lockup" />
             </>}
           </header>
           <section className="ff-login-content">
