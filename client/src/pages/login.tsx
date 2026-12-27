@@ -155,7 +155,7 @@ export default function LoginPage() {
             {portalEntry ? <>
               <img src="/images/tpf-lockup-white.png" alt="TPF Integrated Financial Solutions" width={900} height={259} className="ff-login-lockup" />
               <p className="ff-login-company">Trucking Pros Financial</p>
-              <p className="ff-login-tagline">Secure customer access</p>
+              <p className="ff-login-tagline">Secure access</p>
             </> : <><div className="ff-login-logo-stage flex justify-center">
               <FactorFluxLogo
                 linkToDashboard={false}
