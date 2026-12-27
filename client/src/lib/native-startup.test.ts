@@ -28,8 +28,10 @@ test("shared-files cleanup skips a missing folder and removes an existing one", 
   await clearSharedFiles(cache(null)); assert.equal(removed, 2); // listing failed: still try
 });
 
-test("Firebase is configured once, in the iOS app delegate, before launch returns", () => {
-  const delegate = readFileSync("ios/App/App/AppDelegate.swift", "utf8");
-  assert.match(delegate, /if FirebaseApp\.app\(\) == nil \{\s*FirebaseApp\.configure\(\)\s*\}[\s\S]*return true/);
-  assert.equal(delegate.match(/FirebaseApp\.configure\(\)/g)?.length, 1);
+test("Firebase is configured once at launch, without first asking for the missing app", () => {
+  const code = readFileSync("ios/App/App/AppDelegate.swift", "utf8").replace(/\/\/.*$/gm, "");
+  assert.match(code, /didFinishLaunchingWithOptions[^{]*\{\s*FirebaseApp\.configure\(\)\s*return true/);
+  assert.equal(code.match(/FirebaseApp\.configure\(\)/g)?.length, 1);
+  // app() and allApps both log an error while nothing is configured.
+  assert.doesNotMatch(code, /FirebaseApp\.(app\(|allApps)/);
 });

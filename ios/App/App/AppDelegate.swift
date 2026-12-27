@@ -20,11 +20,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Configure before the web view and plugins touch Firebase. The messaging
-        // plugin skips its own configure call once the default app exists.
-        if FirebaseApp.app() == nil {
-            FirebaseApp.configure()
-        }
+        // The only unconditional configure call: it runs before the web view loads the
+        // messaging plugin, which then skips its own. Do not check FirebaseApp.app()
+        // first; that logs I-COR000003 while unconfigured. A second call crashes.
+        FirebaseApp.configure()
         return true
     }
 
