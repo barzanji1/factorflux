@@ -131,10 +131,10 @@ export default function PortalDashboard() {
           ))}
         </div>
 
-        {/* Invoice Aging */}
+        {/* Load Aging */}
         <Card className="rounded-2xl">
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold text-slate-700">Invoice Aging (open submissions)</CardTitle>
+            <CardTitle className="text-sm font-semibold text-slate-700">Load Aging (open submissions)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-4 gap-3">
@@ -153,7 +153,7 @@ export default function PortalDashboard() {
           <Link href="/portal/submit">
             <Button className="w-full gap-2 h-12 bg-blue-600 hover:bg-blue-700">
               <PlusCircle className="h-4 w-4" />
-              Submit Invoice
+              Submit a Load
             </Button>
           </Link>
           <Link href="/portal/submissions">
@@ -193,7 +193,7 @@ export default function PortalDashboard() {
                       <div className="flex items-center justify-between px-4 py-3 hover:bg-slate-50 cursor-pointer">
                         <div>
                           <p className="font-medium text-sm text-slate-900">
-                            {s.invoiceNumber || s.loadNumber || `Submission #${s.id}`}
+                            {s.loadNumber ? `Load ${s.loadNumber}` : "Load number not recorded"}
                           </p>
                           <p className="text-xs text-slate-400">
                             {s.brokerName && `${s.brokerName} · `}

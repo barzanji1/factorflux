@@ -33,7 +33,7 @@ function Welcome() {
       <FactorFluxLogo showWordmark={false} linkToDashboard={false} />
       <h1>Welcome to FactorFlux</h1><p>Your freight financing workspace.</p>
     </div>
-    {card("carrier", "Carriers", "Manage invoices, funding and documents.", Truck)}
+    {card("carrier", "Carriers", "Manage loads, funding and documents.", Truck)}
     {card("broker", "Brokers", "Confirm invoices and review activity.", Building2)}
     <footer className="ff-entry__footer">
       <a href="/apply/status" className="ff-entry__back">Check application status</a>

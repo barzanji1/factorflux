@@ -213,7 +213,7 @@ export default function PortalSubmissions() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">My Submissions</h1>
             <p className="text-slate-500 text-sm mt-0.5">
-              Edit and resubmit open tickets, review broker/agent feedback, and track funded settlements.
+              Edit and resubmit open loads, review broker/agent feedback, and track funded settlements.
             </p>
           </div>
           <button
@@ -221,7 +221,7 @@ export default function PortalSubmissions() {
             onClick={() => setLocation("/portal/submit")}
             className="rounded-xl bg-[#0e2238] px-4 py-2 text-xs font-bold text-white hover:bg-[#15314f]"
           >
-            + Submit New Ticket
+            + Submit a Load
           </button>
         </div>
 
@@ -279,7 +279,7 @@ export default function PortalSubmissions() {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search invoice #, load #, broker..."
+              placeholder="Search load number or broker..."
               className="w-full rounded-lg border border-slate-300 py-1 pl-8 pr-3 text-xs text-slate-800"
             />
           </div>
@@ -292,7 +292,7 @@ export default function PortalSubmissions() {
             <CardContent className="py-12 text-center">
               <FileText className="h-10 w-10 text-slate-300 mx-auto mb-3" />
               <p className="font-medium text-slate-600">No submissions match your filter</p>
-              <p className="text-sm text-slate-400 mt-1">Submit your first ticket or adjust your search filters.</p>
+              <p className="text-sm text-slate-400 mt-1">Submit your first load or adjust your search filters.</p>
             </CardContent>
           </Card>
         ) : (
@@ -311,7 +311,7 @@ export default function PortalSubmissions() {
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-sm text-slate-900 truncate">
-                          {s.invoiceNumber ? `Invoice ${s.invoiceNumber}` : s.loadNumber ? `Load #${s.loadNumber}` : `Submission #${s.id}`}
+                          {s.loadNumber ? `Load ${s.loadNumber}` : "Load number not recorded"}
                           {(s.revisionNumber ?? 1) > 1 && (
                             <span className="ml-2 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
                               Rev {s.revisionNumber}
@@ -353,7 +353,7 @@ export default function PortalSubmissions() {
                     <div className="border-t border-slate-100 px-4 py-4 bg-slate-50 space-y-4">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                         <div><p className="text-xs text-slate-400">Load / Ticket #</p><p className="font-medium text-slate-700">{s.loadNumber || "—"}</p></div>
-                        <div><p className="text-xs text-slate-400">Invoice #</p><p className="font-medium text-slate-700">{s.invoiceNumber || "—"}</p></div>
+                        
                         <div><p className="text-xs text-slate-400">Record State</p><p className="font-medium text-slate-700">{isLocked ? "Funded & Locked" : "Editable"}</p></div>
                         <div><p className="text-xs text-slate-400">Submitted</p><p className="font-medium text-slate-700">{s.submittedAt ? new Date(s.submittedAt).toLocaleDateString() : "—"}</p></div>
                       </div>

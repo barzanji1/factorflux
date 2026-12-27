@@ -75,9 +75,8 @@ function cell(row: ReportRow, key: ReportColumn) {
   if (key === "invoice")
     return (
       <>
-        <strong>{v}</strong>
+        <strong>{v || "Not recorded"}</strong>
         {row.reference && <small>Ref: {row.reference}</small>}
-        {row.load && <small>Load: {row.load}</small>}
       </>
     );
   if (!v) return <span className="cr-missing">{key === "due" ? "Missing due date" : "Not recorded"}</span>;
@@ -105,15 +104,15 @@ function Totals({ kind, data }: { kind: ReportKind; data?: ReportResult }) {
         : (["balance", "overdue"] as const);
   const labels = {
     net: "Net paid to carrier",
-    collected: "Invoice collections",
-    amount: "Invoice volume",
+    collected: "Load collections",
+    amount: "Load volume",
     balance: "Open balance",
     overdue: "Past due",
   };
   return (
     <div className="cp-stat-grid">
       <div className="cp-card cp-stat">
-        <div className="cp-stat-label">{kind === "payments" ? "Payment events" : "Invoices"}</div>
+        <div className="cp-stat-label">{kind === "payments" ? "Payment events" : "Loads"}</div>
         <div className="cp-stat-value">{data?.total.toLocaleString() ?? "—"}</div>
       </div>
       {keys.map((k) => (
@@ -235,7 +234,7 @@ export function ReportsPage({ identity }: { identity: string }) {
                       : "—"}
                   </strong>
                   <small>
-                    {count} {count === 1 ? "invoice" : "invoices"}
+                    {count} {count === 1 ? "load" : "loads"}
                   </small>
                 </button>
               );
@@ -298,7 +297,7 @@ export function ReportsPage({ identity }: { identity: string }) {
                       ? "This page has no more results"
                       : from || to || band || search
                         ? "No matching records"
-                        : `No ${kind === "funded" ? "verified funding" : kind === "payments" ? "verified payments" : "outstanding invoices"} yet`
+                        : `No ${kind === "funded" ? "verified funding" : kind === "payments" ? "verified payments" : "outstanding loads"} yet`
                   }
                   text={
                     page > 1

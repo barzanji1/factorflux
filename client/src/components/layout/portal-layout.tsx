@@ -61,7 +61,7 @@ export default function PortalLayout({ children }: PortalLayoutProps) {
 
   const navLinks = [
     { href: "/portal/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { href: "/portal/submit",    label: "Submit Invoice", icon: PlusCircle },
+    { href: "/portal/submit",    label: "Submit a Load", icon: PlusCircle },
     { href: "/portal/submissions", label: "My Submissions", icon: FileText },
     { href: "/portal/tickets", label: "Service Tickets", icon: ClipboardList },
     { href: "/portal/chat", label: "Messages", icon: MessageCircle },

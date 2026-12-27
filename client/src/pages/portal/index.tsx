@@ -29,11 +29,11 @@ export default function PortalLanding() {
             Faster funding starts here
           </div>
           <h1 className="text-4xl sm:text-5xl font-bold text-[#1a1a1a] mb-4 leading-tight">
-            Submit invoices.<br />
+            Submit loads.<br />
             <span className="text-[#098b9f]">Get funded fast.</span>
           </h1>
           <p className="text-[#444] text-lg mb-8 max-w-xl mx-auto">
-            Upload your rate confirmations, BOLs, and invoices directly from your phone or desktop. Track every submission in real time.
+            Upload your rate confirmations, BOLs, and load documents directly from your phone or desktop. Track every submission in real time.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center mb-12">
             <Link href="/portal/register">
@@ -51,7 +51,7 @@ export default function PortalLanding() {
              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
             {[
               { icon: Zap, title: "Quick submission", desc: "Upload docs from any device, even by camera on mobile" },
-              { icon: CheckCircle, title: "Real-time status", desc: "Track every invoice from submitted to funded" },
+              { icon: CheckCircle, title: "Real-time status", desc: "Track every load from submitted to funded" },
               { icon: Shield, title: "Secure & encrypted", desc: "Your documents are stored safely and accessible only to you" },
             ].map((f) => (
               <div key={f.title} className="ff-card p-4">

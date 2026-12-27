@@ -231,7 +231,7 @@ export function SplitScreenTicketReview({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-bold text-white">
-                {ticket.invoiceNumber ? `Invoice #${ticket.invoiceNumber}` : `Ticket #${ticket.loadNumber || ticket.id}`}
+                {mode === "carrier" ? (ticket.loadNumber ? `Load ${ticket.loadNumber}` : "Load number not recorded") : ticket.invoiceNumber ? `Invoice #${ticket.invoiceNumber}` : `Ticket #${ticket.loadNumber || ticket.id}`}
               </h3>
               <span className="rounded-full border border-slate-600 bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-200">
                 Rev {ticket.revisionNumber}
@@ -510,7 +510,7 @@ export function SplitScreenTicketReview({
               <span className="font-mono text-emerald-300">+{fmtMoney(liveCalc.result.fuelSurchargeAmount)}</span>
             </div>
             <div className="flex justify-between border-t border-slate-700 pt-1.5 text-sm font-bold text-white">
-              <span>Net Invoice Amount</span>
+              <span>{mode === "carrier" ? "Load Amount" : "Net Invoice Amount"}</span>
               <span className="font-mono" style={{ color: "var(--ff-user-accent-text, #54D3D2)" }}>
                 {fmtMoney(liveCalc.result.netAmount)}
               </span>
@@ -608,7 +608,7 @@ export function SplitScreenTicketReview({
               <Lock className="h-3.5 w-3.5" /> Financially Locked Record
             </div>
             <p className="text-xs text-slate-300">
-              This invoice has been funded and cannot be edited directly. If an adjustment is required, submit a controlled adjustment request for TPF staff review.
+              {mode === "carrier" ? "This load" : "This invoice"} has been funded and cannot be edited directly. If an adjustment is required, submit a controlled adjustment request for TPF staff review.
             </p>
             <textarea
               rows={2}

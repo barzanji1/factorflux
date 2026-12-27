@@ -37,6 +37,7 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     for (const [id, role] of [[admin, "admin"], [employee, "employee"]]) await query(
       "INSERT INTO users(id,email,first_name,role,is_test_account) VALUES($1,$2,'Fictional Client API Tester',$3,true)", [id, `${id}@example.test`, role]);
     const carrierA = (await query("INSERT INTO clients(name,email,mc_number) VALUES($1,$2,'991234501') RETURNING id", [`Fictional API Carrier A ${suffix}`, emailA])).rows[0].id;
+    await query("UPDATE clients SET cargo_type='otr_load' WHERE id=$1", [carrierA]);
     const carrierB = (await query("INSERT INTO clients(name,email,mc_number) VALUES($1,$2,'991234502') RETURNING id", [`Fictional API Carrier B ${suffix}`, emailB])).rows[0].id;
     const carrierC = (await query("INSERT INTO clients(name,email,mc_number) VALUES($1,$2,'991234503') RETURNING id", [`Fictional API Carrier C ${suffix}`, `original-${suffix}@example.test`])).rows[0].id;
     const register = (email: string, mcNumber = "991234501") => auth.register({ companyName: "Fictional Client API", contactName: "Fictional Contact", email, phone: "5550101111", mcNumber, password });
@@ -153,23 +154,84 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal((await (await client(report+'payments')).json()).total,2);
     await query('ROLLBACK TO SAVEPOINT carrier_reports');
 
-    const submissionBody: any = { loadNumber: `LOAD-${suffix}`, invoiceNumber: `CINV-${suffix}`, loadType: "FTL", brokerId: broker,
-      branchId: branch, code: "STANDARD", lumper: "no", driverName: "Fictional Driver", bankAccountId: bank, amount: "1000.00", paymentType: "ACH", invoiceDate: "2026-11-19" };
-    // Use the app's supported load type, not a test-only invented enum member.
+    const category = async (table: string, slug: string, cargo?: string) => {
+      const found = (await query(`SELECT id FROM ${table} WHERE slug=$1`, [slug])).rows[0];
+      if (found) return found.id;
+      return (await query(cargo ? `INSERT INTO ${table}(name,slug,cargo_type) VALUES($1,$1,$2) RETURNING id` : `INSERT INTO ${table}(name,slug) VALUES($1,$1) RETURNING id`,
+        cargo ? [slug, cargo] : [slug])).rows[0].id;
+    };
+    const otr = await category("broker_categories", "otr"), dumpCategory = await category("broker_categories", "dump");
+    await query("INSERT INTO broker_category_assignments(broker_id,category_id) VALUES($1,$2)", [broker, otr]);
+    const dumpBroker = (await query("INSERT INTO brokers(name,contact_person,email,phone) VALUES($1,'Fixture Contact',$2,'5550101111') RETURNING id",
+      [`Fictional API Dump Broker ${suffix}`, `dump-${suffix}@example.test`])).rows[0].id;
+    await query("INSERT INTO broker_category_assignments(broker_id,category_id) VALUES($1,$2)", [dumpBroker, dumpCategory]);
+    const pdfFile = async () => {
+      const doc = new PDFDocument(); const parts: Buffer[] = [];
+      const done = new Promise<Buffer>(resolve => { doc.on("data", c => parts.push(c)); doc.on("end", () => resolve(Buffer.concat(parts))); });
+      doc.text("Fictional client API test. No customer information."); doc.end();
+      return done;
+    };
+    const file = await pdfFile();
+    const submit = (body: any, types = ["rate_confirmation", "bol"], token = tokenA) => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries(body)) data.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+      types.forEach((_, i) => data.append("documents", new Blob([new Uint8Array(file)], { type: "application/pdf" }), `fictional-${i}.pdf`));
+      data.append("documentTypes", JSON.stringify(types));
+      return fetch(base + "/api/client/submissions", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: data });
+    };
+    const submissionBody: any = { loadNumber: `LOAD-${suffix}`, loadType: "otr_load", brokerId: broker, branchId: branch, lumper: "no",
+      bankAccountId: bank, amount: "1000.00", paymentType: "ACH", invoiceDate: "2026-11-19", acknowledged: "true" };
     const options = await (await client("/api/client/submission-options")).json();
-    submissionBody.loadType = options.loadTypes[0];
-    let created = await client("/api/client/submissions", tokenA, "POST", submissionBody), payload = await created.json();
+    assert.deepEqual(options.loadTypes, ["otr_load"]);
+    const found = await (await client(`/api/client/brokers?loadType=otr_load&search=${suffix}`)).json();
+    assert.deepEqual(found.items.map((b: any) => b.id), [broker], "Only brokers in the load type's category are searchable");
+    assert.deepEqual(Object.keys(found.items[0]).sort(), ["id", "name"]);
+    assert.equal((await client("/api/client/brokers?loadType=dump_truck_ticket")).status, 403);
+    assert.equal((await submit({ ...submissionBody, loadType: "dump_truck_ticket", brokerId: dumpBroker, billingMethod: "hourly", hoursWorked: "1", hourlyRate: "1" })).status, 403);
+    assert.equal((await submit({ ...submissionBody, brokerId: dumpBroker })).status, 400);
+    const { acknowledged: _ack, ...unacknowledged } = submissionBody;
+    assert.equal((await submit(unacknowledged)).status, 400);
+    assert.equal((await submit(submissionBody, ["rate_confirmation"])).status, 400);
+    let created = await submit(submissionBody), payload = await created.json();
     if (created.status === 409 && payload.details?.alerts) {
       submissionBody.acknowledgements = payload.details.alerts.filter((a: any) => a.severity === "ack").map((a: any) => ({ code: a.code, reason: "Fictional isolated integration test acknowledgement" }));
-      created = await client("/api/client/submissions", tokenA, "POST", submissionBody); payload = await created.json();
+      created = await submit(submissionBody); payload = await created.json();
     }
     assert.equal(created.status, 201, JSON.stringify(payload));
     assert.equal(payload.invoiceDate, "2026-11-19");
-    assert.equal((await client("/api/client/submissions", tokenA, "POST", { ...submissionBody, invoiceDate: "2026-02-30" })).status, 400);
+    assert.equal((await submit({ ...submissionBody, invoiceDate: "2026-02-30" })).status, 400);
     const submissionId = payload.id;
-    assert.equal(payload.driverName, submissionBody.driverName); assert.equal(payload.branchId, branch); assert.equal(payload.bankAccountId, bank);
+    assert.equal(payload.driverName, null); assert.equal(payload.code, null); assert.equal(payload.invoiceNumber, null); assert.equal(payload.branchId, branch); assert.equal(payload.bankAccountId, bank);
     assert.equal(payload.fundingStatus, "received"); assert.ok(payload.step1ReceivedAt);
-    assert.equal((await client("/api/client/submissions", tokenA, "POST", submissionBody)).status, 409);
+    assert.equal((await submit(submissionBody)).status, 409);
+    const consent = (await query("SELECT reason FROM carrier_submission_alert_acks WHERE submission_id=$1 AND alert_code='SUBMISSION_ACKNOWLEDGMENT'", [submissionId])).rows;
+    assert.match(consent[0].reason, /^I acknowledge that I have reviewed/);
+    assert.equal((await (await client(`/api/client/submissions?search=${submissionBody.loadNumber.toLowerCase()}`)).json()).total, 1);
+    assert.equal((await (await client("/api/client/submissions?search=%25")).json()).total, 0);
+    assert.equal((await (await client(`/api/client/submissions?search=${submissionBody.loadNumber}`, tokenB)).json()).total, 0);
+
+    // Dump carrier, classified only through its carrier category: server-calculated ticket billing.
+    assert.deepEqual((await (await client("/api/client/submission-options", tokenB)).json()).loadTypes, []);
+    await query("INSERT INTO carrier_category_assignments(client_id,category_id) VALUES($1,$2)", [carrierB, await category("carrier_categories", "dump_truck_ticket", "dump_truck_ticket")]);
+    assert.deepEqual((await (await client("/api/client/submission-options", tokenB)).json()).loadTypes, ["dump_truck_ticket"]);
+    const bankB = (await query(`INSERT INTO client_vault(client_id,data_type,label,encrypted_data)
+      VALUES($1,'bank_account','Fictional Bank B','fixture-never-decrypted') RETURNING id`, [carrierB])).rows[0].id;
+    const ticket = { loadNumber: `DUMP-${suffix}`, loadType: "dump_truck_ticket", brokerId: dumpBroker, lumper: "no", bankAccountId: bankB,
+      paymentType: "ACH", acknowledged: "true", billingMethod: "hourly", hoursWorked: "8.25", hourlyRate: "100", fuelSurchargePercent: "10" };
+    assert.equal((await submit(ticket, [], tokenB)).status, 400, "A dump load needs a ticket or supporting document");
+    assert.equal((await submit({ ...ticket, hoursWorked: "8.1" }, ["other"], tokenB)).status, 400);
+    assert.equal((await submit({ ...ticket, brokerId: broker }, ["other"], tokenB)).status, 400);
+    let dumpResponse = await submit(ticket, ["other"], tokenB), dumpLoad = await dumpResponse.json();
+    if (dumpResponse.status === 409 && dumpLoad.details?.alerts) {
+      dumpResponse = await submit({ ...ticket, acknowledgements: dumpLoad.details.alerts.filter((a: any) => a.severity === "ack").map((a: any) => ({ code: a.code })) }, ["other"], tokenB);
+      dumpLoad = await dumpResponse.json();
+    }
+    assert.equal(dumpResponse.status, 201, JSON.stringify(dumpLoad));
+    assert.equal(dumpLoad.amount, "907.50"); assert.equal(dumpLoad.billingMethod, "hourly");
+    assert.equal(dumpLoad.branchId, null, "Brokers without branches do not require one");
+    objectKeys.push(...(await query("SELECT s3_key FROM carrier_submission_documents WHERE submission_id=$1", [dumpLoad.id])).rows.map(r => r.s3_key));
+    const frequent = await (await client("/api/client/brokers?loadType=dump_truck_ticket", tokenB)).json();
+    assert.deepEqual(frequent.frequent.map((b: any) => b.id), [dumpBroker]);
     assert.equal((await client(`/api/client/submissions/${submissionId}`, tokenB)).status, 404);
     for (const tail of ["documents", "notes"]) assert.equal((await client(`/api/client/submissions/${submissionId}/${tail}`, tokenB)).status, 404);
     assert.equal((await client(`/api/client/submissions/${submissionId}/notes`, tokenB, "POST", { message: "Not mine" })).status, 404);
@@ -223,7 +285,7 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     await changeClientFundingStep(submissionId, employee, { fundingStatus: "under_review", expectedStatus: "received" });
     await assert.rejects(changeClientFundingStep(submissionId, admin, { fundingStatus: "funded", expectedStatus: "under_review" }), /matching invoice/);
     const invoice = (await query(`INSERT INTO invoices(invoice_number,carrier_invoice_number,load_number,client_id,broker_id,load_id,amount,status,submitted_by)
-      VALUES($1,$2,$3,$4,$5,NULL,'1000.00','funded',$6) RETURNING id`, [`INT-${suffix}`, submissionBody.invoiceNumber, submissionBody.loadNumber, carrierA, broker, admin])).rows[0].id;
+      VALUES($1,$2,$3,$4,$5,NULL,'1000.00','funded',$6) RETURNING id`, [`INT-${suffix}`, null, submissionBody.loadNumber, carrierA, broker, admin])).rows[0].id;
     await assert.rejects(changeClientFundingStep(submissionId, admin, { fundingStatus: "funded", expectedStatus: "under_review" }), /completed and verified/);
     const payout = (await query(`INSERT INTO payouts(invoice_id,client_id,invoice_amount,advance_rate,fee_rate,advance_amount,fee_amount,reserve_amount,net_payout)
       VALUES($1,$2,1000,95,2,950,19.88,50,930.12) RETURNING id`, [invoice, carrierA])).rows[0].id;

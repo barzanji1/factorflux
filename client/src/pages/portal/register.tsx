@@ -77,7 +77,7 @@ export default function PortalRegister() {
         </div>
 
         <h1 className="text-xl font-bold text-slate-900 mb-1">Create your account</h1>
-        <p className="text-sm text-slate-500 mb-6">Register to start submitting invoices for factoring.</p>
+        <p className="text-sm text-slate-500 mb-6">Register to start submitting loads for factoring.</p>
 
         {mutation.error && (
           <NeuNotice severity="block" className="mb-4 text-sm">

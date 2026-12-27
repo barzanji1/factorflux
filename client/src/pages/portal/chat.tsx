@@ -46,7 +46,7 @@ interface ChatMessage {
 }
 
 const QUICK_MESSAGES = [
-  "What is the status of my invoice?",
+  "What is the status of my load?",
   "I have uploaded my documents",
   "When will I receive my payment?",
   "I need a fuel advance",

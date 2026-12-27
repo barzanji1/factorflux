@@ -61,3 +61,21 @@ test("React startup fallback matches the inline splash rather than flashing bare
   assert.doesNotMatch(app, /StartupIndicator|>Loading…</);
   assert.match(app, /fallback=\{<StartupSplash \/>/);
 });
+
+test("the installed iOS app goes from the launch screen to Welcome without a second logo", () => {
+  const launch = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(s => s.includes("iOS launch:"))!;
+  const run = (protocol: string, pathname: string) => {
+    const splash = { style: { background: "" }, textContent: "FactorFlux", setAttribute() {} };
+    const page = { documentElement: { style: { backgroundColor: "" } }, body: { style: { backgroundColor: "" } }, querySelector: () => splash };
+    runInNewContext(launch, { location: { protocol, pathname }, localStorage: { getItem: () => null }, document: page });
+    return splash;
+  };
+  for (const path of ["/", "/welcome"]) {
+    const splash = run("capacitor:", path);
+    assert.equal(splash.textContent, "");
+    assert.match(splash.style.background, /#061925/);
+  }
+  assert.equal(run("https:", "/").textContent, "FactorFlux", "The web startup splash is unchanged");
+  assert.match(readFileSync("capacitor.config.ts", "utf8"), /ios: \{ backgroundColor: "#061925" \}/);
+  assert.match(readFileSync("ios/App/App/Base.lproj/LaunchScreen.storyboard", "utf8"), /colorSpace="custom" customColorSpace="sRGB"/);
+});

@@ -6,6 +6,10 @@ import {
   brokers, brokerBranches, clients, clientVault,
 } from "../../shared/schema";
 import { LOAD_TYPES } from "../../shared/load-types";
+import { BILLING_METHODS, BillingValidationError, calculatePortalBilling } from "../../shared/portal-billing";
+import { SUBMISSION_ACKNOWLEDGMENT, SUBMISSION_ACKNOWLEDGMENT_CODE, isDumpType } from "../../shared/carrier-load";
+import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, permittedLoadTypes } from "./carrierLoadRules";
+import { recordInitialSubmissionRevision } from "./portalWorkflow";
 import { db, pool } from "../db";
 import type { ClientIdentity } from "./clientApiAuth";
 import { ClientApiError, clientPage, clientTransaction } from "./clientApiCommon";
@@ -20,25 +24,51 @@ export interface ClientIntakeChecks {
     accepted: boolean; invalidAcknowledgements?: boolean; acknowledgements: any[];
   };
 }
+const optionalText = (max: number) => z.string().trim().max(max).optional().transform(value => value || null);
+const decimalText = z.string().trim().max(20).optional().transform(value => value || undefined);
+const optionalId = z.preprocess(value => value === "" ? undefined : value, z.coerce.number().int().positive().optional());
 const submissionInput = z.object({
   invoiceDate: z.string().date().optional(),
-  loadNumber: z.string().trim().min(1).max(100), invoiceNumber: z.string().trim().min(1).max(100),
-  loadType: z.enum(LOAD_TYPES), brokerId: z.coerce.number().int().positive(), branchId: z.coerce.number().int().positive(),
-  code: z.string().trim().min(1).max(100), lumper: z.enum(["yes", "no"]), driverName: z.string().trim().min(1).max(160),
-  bankAccountId: z.coerce.number().int().positive(), amount: z.coerce.number().positive().max(9999999999.99).refine(v => /^\d+(\.\d{1,2})?$/.test(String(v)), "Use at most two decimal places."),
+  loadNumber: z.string().trim().min(1, "Enter the load number.").max(100), invoiceNumber: optionalText(100),
+  loadType: z.enum(LOAD_TYPES), brokerId: z.coerce.number().int().positive(), branchId: optionalId,
+  code: optionalText(100), lumper: z.enum(["yes", "no"]), driverName: optionalText(160),
+  bankAccountId: z.coerce.number().int().positive(),
+  // Freight loads send an amount. Dump loads send billing inputs and the server calculates.
+  amount: decimalText, billingMethod: z.enum(BILLING_METHODS).optional(),
+  hoursWorked: decimalText, hourlyRate: decimalText, quantity: decimalText, unitRate: decimalText,
+  brokerFeePercent: decimalText, brokerFeeFixed: decimalText, fuelSurchargePercent: decimalText, fuelSurchargeFixed: decimalText,
   paymentType: z.enum(["ACH", "wire"]), instructionsSubject: z.string().trim().max(250).optional(),
   instructionsDetails: z.string().trim().max(4000).optional(),
+  acknowledged: z.literal("true", { errorMap: () => ({ message: "Accept the submission acknowledgment before submitting." }) }),
   acknowledgements: z.array(z.object({ code: z.string().max(120), reason: z.string().max(2000).optional() })).max(100).default([]),
 }).strict();
+
+function loadAmounts(data: z.infer<typeof submissionInput>) {
+  if (!isDumpType(data.loadType)) {
+    const amount = z.coerce.number().positive("Enter the load amount.").max(9999999999.99)
+      .refine(v => /^\d+(\.\d{1,2})?$/.test(String(v)), "Use at most two decimal places.").parse(data.amount ?? "");
+    return { amount: amount.toFixed(2), billing: null };
+  }
+  if (!data.billingMethod) throw new ClientApiError(400, "Choose a billing method.");
+  try {
+    const billing = calculatePortalBilling({ ...data, billingMethod: data.billingMethod, flatAmount: data.amount });
+    return { amount: billing.netAmount, billing };
+  } catch (error) {
+    if (error instanceof BillingValidationError) throw new ClientApiError(400, error.message);
+    throw error;
+  }
+}
 const documentType = z.enum(["rate_confirmation", "bol", "lumper_receipt", "other"]);
 const PUBLIC_FIELDS = `id,invoice_number AS "invoiceNumber",invoice_date::text AS "invoiceDate",load_number AS "loadNumber",broker_name AS "brokerName",
  amount,status,submitted_at AS "submittedAt",funding_status AS "fundingStatus",step_1_received_at AS "step1ReceivedAt",
  step_2_reviewed_at AS "step2ReviewedAt",step_3_funded_at AS "step3FundedAt"`;
-export async function clientSubmissionPage(user: ClientIdentity, pageValue: unknown) {
+export async function clientSubmissionPage(user: ClientIdentity, pageValue: unknown, searchValue: unknown = "") {
   const page = clientPage(pageValue);
+  const search = z.string().trim().max(100).default("").parse(searchValue).replace(/[\\%_]/g, "\\$&");
+  const where = `portal_user_id=$1 AND carrier_id=$2 AND ($3::text='' OR load_number ILIKE '%'||$3||'%' ESCAPE '\\')`;
   const [items, total] = await Promise.all([
-    pool.query(`SELECT ${PUBLIC_FIELDS} FROM carrier_submissions WHERE portal_user_id=$1 AND carrier_id=$3 ORDER BY id DESC LIMIT 15 OFFSET $2`, [user.id, page.offset, user.carrierId]),
-    pool.query("SELECT count(*)::int AS n FROM carrier_submissions WHERE portal_user_id=$1 AND carrier_id=$2", [user.id, user.carrierId]),
+    pool.query(`SELECT ${PUBLIC_FIELDS} FROM carrier_submissions WHERE ${where} ORDER BY id DESC LIMIT 15 OFFSET $4`, [user.id, user.carrierId, search, page.offset]),
+    pool.query(`SELECT count(*)::int AS n FROM carrier_submissions WHERE ${where}`, [user.id, user.carrierId, search]),
   ]);
   return { items: items.rows, total: total.rows[0].n, page: page.page, pageSize: 15 };
 }
@@ -46,7 +76,9 @@ export async function clientSubmissionDetail(user: ClientIdentity, id: number) {
   const row = (await pool.query(`SELECT ${PUBLIC_FIELDS},load_type AS "loadType",broker_id AS "brokerId",
     branch_id AS "branchId",branch_name AS "branchName",code,lumper,driver_name AS "driverName",
     bank_account_id AS "bankAccountId",payment_type AS "paymentType",instructions_subject AS "instructionsSubject",
-    instructions_details AS "instructionsDetails",created_at AS "createdAt"
+    instructions_details AS "instructionsDetails",created_at AS "createdAt",billing_method AS "billingMethod",
+    hours_worked AS "hoursWorked",hourly_rate AS "hourlyRate",quantity,unit_rate AS "unitRate",
+    fuel_surcharge_amount AS "fuelSurchargeAmount",broker_fee_amount AS "brokerFeeAmount",gross_amount AS "grossAmount"
     FROM carrier_submissions WHERE id=$1 AND portal_user_id=$2 AND carrier_id=$3`, [id, user.id, user.carrierId])).rows[0];
   if (!row) throw new ClientApiError(404, "Submission not found.");
   return row;
@@ -138,46 +170,70 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
   const data = submissionInput.parse(input);
   const current = (await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, user.id)).limit(1))[0];
   if (!current || current.status !== "active" || current.carrierId !== user.carrierId) throw new ClientApiError(403, "Carrier access changed.");
+  // Reject ineligible choices before anything is uploaded.
+  if (!(await permittedLoadTypes(user.carrierId)).includes(data.loadType))
+    throw new ClientApiError(403, "Your company is not set up for that load type. Contact TPF.");
+  if (!await isEligibleBroker(data.brokerId, data.loadType)) throw new ClientApiError(400, "Choose an eligible broker for this load type.");
+  const hasBranches = await brokerHasBranches(data.brokerId);
+  if (hasBranches && !data.branchId) throw new ClientApiError(400, "Choose the broker branch.");
+  const { amount, billing } = loadAmounts(data);
+  const attached = Array.isArray(types) ? types : [];
+  if (isDumpType(data.loadType)) {
+    if (!files.length) throw new ClientApiError(400, "Attach at least one truck ticket or supporting document.");
+  } else if (!attached.includes("rate_confirmation") || !attached.includes("bol")) {
+    throw new ClientApiError(400, "Rate confirmation and bill of lading are required.");
+  }
+  if (data.lumper === "yes" && !attached.includes("lumper_receipt")) throw new ClientApiError(400, "Attach the lumper receipt.");
   const uploads = await prepareUploads(user, files, types);
   try {
-    const id = await db.transaction(async tx => {
+    const created = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(92734012)`);
       const [account] = await tx.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, user.id)).for("update").limit(1);
       if (!account || account.status !== "active" || account.carrierId !== user.carrierId) throw new ClientApiError(403, "Carrier access changed.");
       const [[carrier], [broker], [branch], [bank]] = await Promise.all([
         tx.select().from(clients).where(eq(clients.id, user.carrierId)).limit(1),
         tx.select().from(brokers).where(and(eq(brokers.id, data.brokerId), eq(brokers.status, "active"))).limit(1),
-        tx.select().from(brokerBranches).where(and(eq(brokerBranches.id, data.branchId), eq(brokerBranches.brokerId, data.brokerId), eq(brokerBranches.status, "active"))).limit(1),
+        data.branchId ? tx.select().from(brokerBranches).where(and(eq(brokerBranches.id, data.branchId), eq(brokerBranches.brokerId, data.brokerId), eq(brokerBranches.status, "active"))).limit(1) : Promise.resolve([]),
         tx.select().from(clientVault).where(and(eq(clientVault.id, data.bankAccountId), eq(clientVault.clientId, user.carrierId), eq(clientVault.dataType, "bank_account"), eq(clientVault.isActive, true))).limit(1),
       ]);
-      if (!carrier || !broker || !branch || !bank) throw new ClientApiError(400, "Select valid carrier, broker, branch and bank account records.");
-      const preflightInput = { carrierId: user.carrierId, brokerId: data.brokerId, invoiceNumber: data.invoiceNumber, loadNumber: data.loadNumber, amount: data.amount, serviceDate: new Date() };
+      if (!carrier || !broker || (data.branchId && !branch) || !bank) throw new ClientApiError(400, "Select a valid broker, branch and bank account.");
+      const preflightInput = { carrierId: user.carrierId, brokerId: data.brokerId, invoiceNumber: data.invoiceNumber ?? undefined, loadNumber: data.loadNumber, amount: Number(amount), serviceDate: new Date() };
       const base = await checks.preflight(preflightInput, tx), near = await checks.nearAlerts(preflightInput, tx);
       const alerts = [...base.alerts, ...near], decision = checks.decide(alerts, data.acknowledgements, { id: user.id, email: user.email, companyName: user.companyName }, false);
-      if (!decision.accepted || decision.invalidAcknowledgements) throw new ClientApiError(409, "Review current submission preflight alerts.", { alerts });
+      if (!decision.accepted || decision.invalidAcknowledgements) throw new ClientApiError(409, "Review the alerts for this load before submitting.", { alerts: carrierSafeAlerts(alerts) });
       const duplicate = await tx.execute(sql`SELECT id FROM carrier_submissions WHERE carrier_id=${user.carrierId}
         AND status<>'rejected' AND (invoice_number=${data.invoiceNumber} OR load_number=${data.loadNumber}) LIMIT 1`);
       const duplicateInvoice = await tx.execute(sql`SELECT id FROM invoices WHERE client_id=${user.carrierId}
         AND (carrier_invoice_number=${data.invoiceNumber} OR load_number=${data.loadNumber}) LIMIT 1`);
-      if (duplicate.rowCount || duplicateInvoice.rowCount) throw new ClientApiError(409, "This invoice or load has already been submitted.");
+      if (duplicate.rowCount || duplicateInvoice.rowCount) throw new ClientApiError(409, "This load has already been submitted.");
       const [sub] = await tx.insert(carrierSubmissions).values({
         portalUserId: user.id, carrierId: user.carrierId, invoiceNumber: data.invoiceNumber, loadNumber: data.loadNumber,
         invoiceDate: data.invoiceDate,
-        loadType: data.loadType, brokerId: broker.id, brokerName: broker.name, branchId: branch.id, branchName: branch.branchName,
+        loadType: data.loadType, brokerId: broker.id, brokerName: broker.name, branchId: branch?.id ?? null, branchName: branch?.branchName ?? null,
         code: data.code, lumper: data.lumper === "yes", driverName: data.driverName, bankAccountId: bank.id,
-        amount: data.amount.toFixed(2), paymentType: data.paymentType, instructionsSubject: data.instructionsSubject,
+        amount, grossAmount: billing?.grossAmount ?? amount, netAmount: amount,
+        ...(billing ? {
+          billingMethod: billing.billingMethod, hoursWorked: billing.hoursWorked, hourlyRate: billing.hourlyRate,
+          quantity: billing.quantity, unitRate: billing.unitRate,
+          brokerFeePercent: billing.brokerFeePercent, brokerFeeFixed: billing.brokerFeeFixed, brokerFeeAmount: billing.brokerFeeAmount,
+          fuelSurchargePercent: billing.fuelSurchargePercent, fuelSurchargeFixed: billing.fuelSurchargeFixed, fuelSurchargeAmount: billing.fuelSurchargeAmount,
+        } : {}),
+        brokerApprovalRequired: broker.requirePortalTicketApproval,
+        brokerApprovalStatus: broker.requirePortalTicketApproval ? "pending" : "not_required",
+        paymentType: data.paymentType, instructionsSubject: data.instructionsSubject,
         instructionsDetails: data.instructionsDetails, status: "submitted", fundingStatus: "received", step1ReceivedAt: new Date(),
-      }).returning({ id: carrierSubmissions.id });
+      }).returning();
       await commitDocuments(tx, user, sub.id, uploads);
-      if (decision.acknowledgements.length) await tx.insert(carrierSubmissionAlertAcks).values(decision.acknowledgements.map(ack => ({
-        submissionId: sub.id, portalUserId: user.id, alertCode: ack.code, reason: ack.reason || null,
-      })));
+      await tx.insert(carrierSubmissionAlertAcks).values([
+        { code: SUBMISSION_ACKNOWLEDGMENT_CODE, reason: SUBMISSION_ACKNOWLEDGMENT }, ...decision.acknowledgements,
+      ].map(ack => ({ submissionId: sub.id, portalUserId: user.id, alertCode: ack.code, reason: ack.reason || null })));
       await tx.insert(carrierSubmissionPreflightEvents).values({
         submissionId: sub.id, eventType: "invoice_preflight", alerts, acknowledgements: decision.acknowledgements, portalUserId: user.id,
       });
-      return sub.id;
+      return sub;
     });
-    return clientSubmissionDetail(user, id);
+    await recordInitialSubmissionRevision(created, user.companyName).catch(() => {});
+    return clientSubmissionDetail(user, created.id);
   } catch (error) { await compensateUploads(uploads); throw error; }
 }
 export async function addClientDocuments(user: ClientIdentity, id: number, files: Express.Multer.File[], types: unknown) {

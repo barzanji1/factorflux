@@ -78,7 +78,9 @@ import {
 } from "./services/firestore-records";
 import { deleteClientMirror } from "./services/firestore-record";
 import { db, workerDb, workerPool } from "./db";
-import { LOAD_TYPES } from "@shared/load-types";
+import { LOAD_TYPES, isLoadType } from "@shared/load-types";
+import { SUBMISSION_ACKNOWLEDGMENT, SUBMISSION_ACKNOWLEDGMENT_CODE } from "@shared/carrier-load";
+import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, permittedLoadTypes, searchEligibleBrokers } from "./services/carrierLoadRules";
 import {
   getFmcsaKeyStatus,
   saveConfiguredFmcsaWebKey,
@@ -12745,6 +12747,7 @@ RESPOND:
         id: user.id, email: user.email, companyName: user.companyName,
         mcNumber: user.mcNumber, dotNumber: user.dotNumber, status: user.status,
         carrierId: user.carrierId, cargoType: carrier?.cargoType ?? null,
+        loadTypes: user.carrierId ? await permittedLoadTypes(user.carrierId) : [],
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch profile" });
@@ -13211,14 +13214,14 @@ RESPOND:
     catch (error) { console.error("Chat attachment download error:", error); return res.status(500).json({ message: "Failed to download attachment" }); }
   });
 
-  app.get("/api/portal/brokers", requirePortalAuth, async (req, res) => {
+  app.get("/api/portal/brokers", requirePortalAuth, async (req: any, res) => {
     try {
-      const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-      const conditions = [eq(brokers.status, "active" as const)];
-      if (q) conditions.push(ilike(brokers.name, `%${q}%`));
-      const rows = await db.select({ id: brokers.id, name: brokers.name })
-        .from(brokers).where(and(...conditions)).orderBy(brokers.name).limit(20);
-      res.json(rows);
+      const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+      const loadType = req.query.loadType;
+      if (!isLoadType(loadType) || !req.portalUser.carrierId || !(await permittedLoadTypes(req.portalUser.carrierId)).includes(loadType)) {
+        return res.status(403).json({ message: "That load type is not set up for your company." });
+      }
+      res.json((await searchEligibleBrokers(loadType, q, 20, 0)).items);
     } catch {
       res.status(500).json({ message: "Failed to load brokers" });
     }
@@ -13421,7 +13424,7 @@ RESPOND:
           amount: input.amount,
         })
         : [];
-      return res.json({ alerts: [...alerts, ...nearDuplicateAlerts] });
+      return res.json({ alerts: carrierSafeAlerts([...alerts, ...nearDuplicateAlerts]) });
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ message: "Invalid preflight data", errors: error.errors });
       console.error("Portal invoice preflight failed:", error);
@@ -13452,10 +13455,11 @@ RESPOND:
         fuelSurchargePercent: z.union([z.number(), z.string()]).optional(),
         fuelSurchargeFixed: z.union([z.number(), z.string()]).optional(),
         brokerId: z.coerce.number().int().positive(),
-        branchId: z.coerce.number().int().positive(),
-        code: z.string().trim().min(1),
+        branchId: z.preprocess((value) => value === "" || value === "0" ? undefined : value, z.coerce.number().int().positive().optional()),
+        code: z.string().trim().max(100).optional(),
         lumper: z.enum(["yes", "no"]),
-        driverName: z.string().trim().min(1),
+        driverName: z.string().trim().max(160).optional(),
+        acknowledged: z.string().optional(),
         bankAccountId: z.coerce.number().int().positive(),
         amount: z.coerce.number().nonnegative().optional(),
         paymentType: z.enum(["ACH", "wire"]),
@@ -13511,13 +13515,19 @@ RESPOND:
       const [portalUser] = await db.select().from(carrierPortalUsers)
         .where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
       if (!portalUser?.carrierId) return res.status(409).json({ message: "Your account is not linked to a carrier profile" });
+      if (!isDraft && data.acknowledged !== "true") return res.status(400).json({ message: "Accept the submission acknowledgment before submitting." });
+      if (!(await permittedLoadTypes(portalUser.carrierId)).includes(data.loadType)) {
+        return res.status(403).json({ message: "Your company is not set up for that load type. Contact TPF." });
+      }
+      if (!await isEligibleBroker(data.brokerId, data.loadType)) return res.status(400).json({ message: "Choose an eligible broker for this load type." });
+      if (!data.branchId && await brokerHasBranches(data.brokerId)) return res.status(400).json({ message: "Choose the broker branch." });
       const [[broker], [branch], [bankAccount]] = await Promise.all([
         db.select().from(brokers).where(and(eq(brokers.id, data.brokerId), eq(brokers.status, "active"))).limit(1),
-        db.select().from(brokerBranches).where(and(eq(brokerBranches.id, data.branchId), eq(brokerBranches.brokerId, data.brokerId), eq(brokerBranches.status, "active"))).limit(1),
+        data.branchId ? db.select().from(brokerBranches).where(and(eq(brokerBranches.id, data.branchId), eq(brokerBranches.brokerId, data.brokerId), eq(brokerBranches.status, "active"))).limit(1) : Promise.resolve([]),
         db.select().from(clientVault).where(and(eq(clientVault.id, data.bankAccountId), eq(clientVault.clientId, portalUser.carrierId), eq(clientVault.dataType, "bank_account"), eq(clientVault.isActive, true))).limit(1),
       ]);
       if (!broker) return res.status(400).json({ message: "Select an active broker" });
-      if (!branch) return res.status(400).json({ message: "Select an active branch for this broker" });
+      if (data.branchId && !branch) return res.status(400).json({ message: "Select an active branch for this broker" });
       if (!bankAccount) return res.status(400).json({ message: "Select an active bank account from your profile" });
       let acknowledgements: any[] = [];
       try {
@@ -13540,7 +13550,7 @@ RESPOND:
         return res.status(400).json({ message: "Acknowledgements must contain only unique alert codes requiring acknowledgement, with optional text reasons." });
       }
       if (!portalDecision.accepted) {
-        return res.status(409).json({ message: "Submission preflight requires attention", alerts: portalPreflight.alerts });
+        return res.status(409).json({ message: "Review the alerts for this load before submitting.", alerts: carrierSafeAlerts(portalPreflight.alerts) });
       }
       const uploadedDocuments: Array<Record<string, any>> = [];
       for (let i = 0; i < files.length; i++) {
@@ -13607,13 +13617,13 @@ RESPOND:
           .limit(1);
         const duplicate = duplicateInvoice[0] ?? duplicateSubmission[0];
         if (duplicate) {
-          throw Object.assign(new Error("This load or invoice number has already been submitted."), {
+          throw Object.assign(new Error("This load has already been submitted."), {
             status: 409,
             preflightAlerts: [{
               code: "DUPLICATE_EXACT",
               severity: "block",
-              title: "Possible duplicate invoice",
-              message: `An invoice or submission already uses load ${data.loadNumber}${data.invoiceNumber ? ` or invoice ${data.invoiceNumber}` : ""}.`,
+              title: "Possible duplicate load",
+              message: `Load ${data.loadNumber} is already on file.`,
             }],
           });
         }
@@ -13636,7 +13646,7 @@ RESPOND:
           fuelSurchargeAmount: calc.fuelSurchargeAmount,
           netAmount: calc.netAmount,
           amount: calc.netAmount,
-          driverName: data.driverName,
+          driverName: data.driverName || null,
           paymentType: data.paymentType,
         };
         const [createdSubmission] = await tx.insert(carrierSubmissions).values({
@@ -13648,11 +13658,11 @@ RESPOND:
           loadType: data.loadType as any,
           brokerId: broker.id,
           brokerName: broker.name,
-          branchId: branch.id,
-          branchName: branch.branchName,
-          code: data.code,
+          branchId: branch?.id ?? null,
+          branchName: branch?.branchName ?? null,
+          code: data.code || null,
           lumper: data.lumper === "yes",
-          driverName: data.driverName,
+          driverName: data.driverName || null,
           bankAccountId: bankAccount.id,
           amount: calc.netAmount,
           billingMethod: calc.billingMethod,
@@ -13686,6 +13696,12 @@ RESPOND:
           await tx.insert(carrierSubmissionDocs).values(
             uploadedDocuments.map((document) => ({ ...document, submissionId: createdSubmission.id })) as any,
           );
+        }
+        if (!isDraft) {
+          await tx.insert(carrierSubmissionAlertAcks).values({
+            submissionId: createdSubmission.id, portalUserId: req.portalUser.id,
+            alertCode: SUBMISSION_ACKNOWLEDGMENT_CODE, reason: SUBMISSION_ACKNOWLEDGMENT,
+          });
         }
         if (lockedDecision.acknowledgements.length) {
           await tx.insert(carrierSubmissionAlertAcks).values(lockedDecision.acknowledgements.map((acknowledgement: any) => ({
@@ -13728,9 +13744,9 @@ RESPOND:
       await Promise.all(uploadedPortalKeys.map((key) => cleanupS3KeyWithRetry(key, "portal submission compensation")));
       if (error instanceof z.ZodError) return res.status(400).json({ message: error.errors[0]?.message || "Invalid submission" });
       if ((error as any)?.status === 409) {
-        return res.status(409).json({ message: (error as Error).message, alerts: (error as any)?.preflightAlerts ?? [] });
+        return res.status(409).json({ message: (error as Error).message, alerts: carrierSafeAlerts((error as any)?.preflightAlerts ?? []) });
       }
-      if ((error as any)?.code === "23505") return res.status(409).json({ message: "This load or invoice number has already been submitted.", alerts: [] });
+      if ((error as any)?.code === "23505") return res.status(409).json({ message: "This load has already been submitted.", alerts: [] });
       console.error("Portal submit error:", error);
       res.status(500).json({ message: "Submission failed" });
     }

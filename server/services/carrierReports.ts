@@ -86,7 +86,7 @@ export async function carrierReport(
     .map((key) => `'${key}', ${["amount", "balance", "net", "value"].includes(key) ? `${key}::text` : key}`)
     .join(", ");
   const sql = `WITH scope AS (
-    SELECT i.id,i.invoice_number AS invoice,i.carrier_invoice_number AS reference,i.load_number AS load,
+    SELECT i.id,i.load_number AS invoice,i.carrier_invoice_number AS reference,i.load_number AS load,
       i.invoice_date::date AS issued, i.due_date::date AS due, i.amount, i.currency,i.status AS raw_status,
       i.broker_confirmation_status='disputed' AS disputed,
       (i.funded_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver')::date AS funded_on,

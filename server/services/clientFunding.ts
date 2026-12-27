@@ -98,14 +98,15 @@ export async function changeClientFundingStep(submissionId: number, actorId: str
     if (updated.rowCount !== 1) throw new ClientApiError(409, "Funding progress changed. Refresh before updating it.");
     const event = (await tx.query(`INSERT INTO client_funding_events(submission_id,from_status,to_status,reason,actor_id,actor_name)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`, [submissionId, sub.funding_status, data.fundingStatus, data.reason || null, actorId, actor.name?.trim() || "TPF staff"])).rows[0];
-    const number = sub.invoice_number || String(sub.id);
-    let body = data.fundingStatus === "under_review" ? `Your submission #${number} is under review`
-      : data.fundingStatus === "received" ? `Your submission #${number} has returned to received status` : "";
+    const load = sub.load_number ? `load ${sub.load_number}` : "your load";
+    const title = load[0].toUpperCase() + load.slice(1);
+    let body = data.fundingStatus === "under_review" ? `${title} is under review`
+      : data.fundingStatus === "received" ? `${title} has returned to received status` : "";
     if (data.fundingStatus === "funded") {
       const previousFunding = await tx.query("SELECT 1 FROM client_funding_events WHERE submission_id=$1 AND to_status='funded' AND id<>$2 LIMIT 1", [submissionId, event.id]);
       const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(invoice.amount));
-      body = previousFunding.rowCount ? `Funding status for invoice #${number} has been reconfirmed. No additional payment was initiated.`
-        : `Invoice #${number} has been funded! ${money} sent to your account on file`;
+      body = previousFunding.rowCount ? `Funding status for ${load} has been reconfirmed. No additional payment was initiated.`
+        : `${title} has been funded! ${money} sent to your account on file`;
     }
     await queueClientPush(tx, sub.portal_user_id, submissionId, `funding/${event.id}`, body);
   });
@@ -133,7 +134,7 @@ export async function addClientNote(submissionId: number, sender: { type: "clien
     const row = (await tx.query(`INSERT INTO client_submission_notes(submission_id,sender_type,portal_user_id,staff_user_id,author_name,message)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id,message,sender_type AS "senderType",staff_user_id AS "staffUserId",author_name AS "authorName",created_at AS "createdAt"`,
     [submissionId, sender.type, sender.type === "client" ? sender.id : null, sender.type === "staff" ? sender.id : null, actor.name?.trim() || "TPF staff", message])).rows[0];
-    if (sender.type === "staff") await queueClientPush(tx, sub.portal_user_id, submissionId, `note/${row.id}`, `New message on submission #${sub.invoice_number || sub.id}`);
+    if (sender.type === "staff") await queueClientPush(tx, sub.portal_user_id, submissionId, `note/${row.id}`, `New message about ${sub.load_number ? `load ${sub.load_number}` : "your load"}`);
     return { ...row, createdAt: iso(row.createdAt) };
   });
 }

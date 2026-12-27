@@ -56,7 +56,7 @@ export default function PortalProfile() {
       queryClient.invalidateQueries({ queryKey: ["/api/portal/bank-accounts"] });
       setValues(EMPTY);
       setShowNewAccount(false);
-      toast({ title: "Bank account added", description: "It is now available for invoice submissions." });
+      toast({ title: "Bank account added", description: "It is now available for load submissions." });
     },
     onError: (error: Error) => toast({ title: "Unable to add account", description: error.message, variant: "destructive" }),
   });
@@ -100,7 +100,7 @@ export default function PortalProfile() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Profile</h1>
-            <p className="mt-1 text-sm text-slate-500">Manage payment accounts used for invoice funding.</p>
+            <p className="mt-1 text-sm text-slate-500">Manage payment accounts used for load funding.</p>
           </div>
           <Button onClick={() => setShowNewAccount(value => !value)} className="gap-2">
             <Plus className="h-4 w-4" /> Add account
@@ -161,7 +161,7 @@ export default function PortalProfile() {
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-12 text-center">
               <WalletCards className="mx-auto mb-3 h-9 w-9 text-slate-300" />
               <p className="font-medium text-slate-700">No bank accounts on file</p>
-              <p className="mt-1 text-sm text-slate-500">Add an account to submit invoices for funding.</p>
+              <p className="mt-1 text-sm text-slate-500">Add an account to submit loads for funding.</p>
             </div>
           ) : accounts.map(account => (
             <div key={account.id} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4">

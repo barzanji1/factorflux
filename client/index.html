@@ -13,6 +13,8 @@
             loginEntry = localStorage.getItem("isAuthenticated") !== "true" || !localStorage.getItem("user");
           } catch (_) { loginEntry = true; }
         }
+        // The installed iOS app opens on Welcome, not the web login scene.
+        if (location.protocol === "capacitor:" && location.pathname === "/") loginEntry = false;
         if (!loginEntry) return;
         document.documentElement.dataset.loginEntry = "";
         var image = document.createElement("link");
@@ -116,6 +118,21 @@
           logo.className = "ff-startup-splash__mark";
           mark.replaceWith(logo);
         }
+      })();
+    </script>
+    <script>
+      // iOS launch: continue the plain launch screen into Welcome without a second logo.
+      (function () {
+        if (location.protocol !== "capacitor:" || (location.pathname !== "/" && location.pathname !== "/welcome")) return;
+        var splash = document.querySelector(".ff-startup-splash");
+        if (!splash) return;
+        splash.style.background = "radial-gradient(ellipse at 16% 10%, rgba(42, 108, 127, .2), transparent 42%), linear-gradient(145deg, #061925 0%, #102d40 48%, #081c2a 100%)";
+        splash.setAttribute("aria-label", "Loading Trucking Pros Financial");
+        splash.textContent = "";
+        document.documentElement.style.backgroundColor = "#061925";
+        var signedIn = false;
+        try { signedIn = localStorage.getItem("isAuthenticated") === "true"; } catch (_) {}
+        if (!signedIn) document.body.style.backgroundColor = "#061925";
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

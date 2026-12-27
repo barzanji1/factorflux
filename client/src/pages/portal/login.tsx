@@ -61,7 +61,7 @@ export default function PortalLogin() {
         </div>
 
         <h1 className="text-xl font-bold text-slate-900 mb-1">Sign in</h1>
-        <p className="text-sm text-slate-500 mb-6">Access your carrier account to submit and track invoices.</p>
+        <p className="text-sm text-slate-500 mb-6">Access your carrier account to submit and track loads.</p>
 
         {mutation.error && (
           <NeuNotice severity="block" className="mb-4 text-sm">

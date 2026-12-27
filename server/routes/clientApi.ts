@@ -15,6 +15,7 @@ import { clientDashboard, clientSubmissionPage, clientSubmissionDetail, createCl
 import { registerClientPushToken, unregisterClientPushToken } from "../services/clientPush";
 import { escapeEmailHtml } from "../emailTemplate.js";
 import { LOAD_TYPES } from "../../shared/load-types";
+import { frequentBrokers, permittedLoadTypes, searchEligibleBrokers } from "../services/carrierLoadRules";
 import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
 import { accessCors, accessOrigin, establishExternal, retireBrowserIdentity } from "../services/accessSession";
 import { tokenHash } from "../services/externalAccess";
@@ -45,7 +46,7 @@ const sameOrigin: RequestHandler = (req, res, next) => {
   } catch { return void res.status(403).json({ message: "Invalid request origin." }); }
   next();
 };
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 6, fields: 24, fieldSize: 32768 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024, files: 6, fields: 32, fieldSize: 32768 } });
 let activeUploads = 0;
 const receiveDocuments: RequestHandler = (req, res, next) => {
   if (!req.is("multipart/form-data")) return next();
@@ -168,7 +169,7 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     res.type("application/pdf").send(await reportPdf(filters, result));
   }));
   router.get("/dashboard", wrap(async (req, res) => res.json(await clientDashboard(req.clientUser))));
-  router.get("/submissions", wrap(async (req, res) => res.json(await clientSubmissionPage(req.clientUser, req.query.page))));
+  router.get("/submissions", wrap(async (req, res) => res.json(await clientSubmissionPage(req.clientUser, req.query.page, req.query.search))));
   router.post("/submissions", uploadLimit, receiveDocuments, wrap(async (req, res) => {
     const value = intakeBody(req);
     res.status(201).json(await createClientSubmission(req.clientUser, value.body, value.files, value.types, deps));
@@ -201,15 +202,17 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   router.delete("/push-token", wrap(async (req, res) => res.json(await unregisterClientPushToken(req.clientUser.id, req.body))));
   router.get("/submission-options", wrap(async (req, res) => {
     const banks = await pool.query("SELECT id,label FROM client_vault WHERE client_id=$1 AND data_type='bank_account' AND is_active ORDER BY id LIMIT 100", [req.clientUser.carrierId]);
-    res.json({ loadTypes: LOAD_TYPES, bankAccounts: banks.rows });
+    res.json({ loadTypes: await permittedLoadTypes(req.clientUser.carrierId), bankAccounts: banks.rows });
   }));
   router.get("/brokers", wrap(async (req, res) => {
-    const page = clientPage(req.query.page), search = z.string().trim().max(100).default("").parse(req.query.search).replace(/[\\%_]/g, "\\$&");
-    const [items, total] = await Promise.all([
-      pool.query("SELECT id,name FROM brokers WHERE status='active' AND name ILIKE $1 ESCAPE '\\' ORDER BY name,id LIMIT 15 OFFSET $2", [`%${search}%`, page.offset]),
-      pool.query("SELECT count(*)::int AS n FROM brokers WHERE status='active' AND name ILIKE $1 ESCAPE '\\'", [`%${search}%`]),
+    const page = clientPage(req.query.page), search = z.string().trim().max(100).default("").parse(req.query.search);
+    const loadType = z.enum(LOAD_TYPES).parse(req.query.loadType);
+    if (!(await permittedLoadTypes(req.clientUser.carrierId)).includes(loadType)) throw new ClientApiError(403, "That load type is not set up for your company.");
+    const [result, frequent] = await Promise.all([
+      searchEligibleBrokers(loadType, search, 15, page.offset),
+      frequentBrokers(req.clientUser.carrierId, loadType),
     ]);
-    res.json({ items: items.rows, total: total.rows[0].n, page: page.page, pageSize: 15 });
+    res.json({ ...result, frequent, page: page.page, pageSize: 15 });
   }));
   router.get("/brokers/:id/branches", wrap(async (req, res) => {
     const page = clientPage(req.query.page);

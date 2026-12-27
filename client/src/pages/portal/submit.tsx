@@ -1,3 +1,4 @@
+import { CARRIER_LOAD_TYPE_LABELS, SUBMISSION_ACKNOWLEDGMENT } from "@shared/carrier-load";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,13 +7,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { CheckCircle, CheckCircle2, Loader2, Search, Upload, X } from "lucide-react";
 import PortalLayout from "@/components/layout/portal-layout";
-import { LoadTypeToggleGroup } from "@/components/load-type";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { displayLoadType } from "@shared/load-types";
+import type { LoadType } from "@shared/load-types";
 import { BILLING_METHODS, calculatePortalBilling, type BillingMethod } from "@shared/portal-billing";
 const BILLING_METHOD_LABELS: Record<BillingMethod, string> = {
   flat_rate: "Flat Rate",
@@ -23,7 +23,7 @@ const BILLING_METHOD_LABELS: Record<BillingMethod, string> = {
 };
 import { NeuNotice } from "@/components/shared/NeuNotice";
 
-interface PortalUser { id: number; status: string; carrierId?: number | null; cargoType?: string | null; }
+interface PortalUser { id: number; status: string; carrierId?: number | null; loadTypes?: LoadType[]; }
 interface Broker { id: number; name: string; }
 interface Branch { id: number; branchName: string; }
 interface BankAccount { id: number; bankName: string; accountType: string; nickname: string; lastFour: string; }
@@ -41,12 +41,10 @@ function getPreflightAlerts(body: any): PreflightAlert[] {
 const schema = z.object({
   loadType: z.enum(["otr_load", "dump_truck_ticket", "hotshot", "other"]),
   loadNumber: z.string().trim().min(1, "Load # required"),
-  invoiceNumber: z.string().optional(),
   brokerId: z.coerce.number().positive("Broker required"),
-  branchId: z.coerce.number().positive("Branch required"),
-  code: z.string().trim().min(1, "Route code required"),
+  branchId: z.coerce.number(),
   lumper: z.enum(["yes", "no"], { required_error: "Lumper selection required" }),
-  driverName: z.string().trim().min(1, "Driver name required"),
+  driverName: z.string().optional(),
   amount: z.coerce.number().positive("Amount required"),
   paymentType: z.enum(["ACH", "wire"]),
   bankAccountId: z.coerce.number().positive("Bank account required"),
@@ -70,6 +68,7 @@ export default function PortalSubmit() {
   const queryClient = useQueryClient();
   const [docs, setDocs] = useState<DocFile[]>([]);
   const [documentError, setDocumentError] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [brokerSearch, setBrokerSearch] = useState("");
   const [brokerQuery, setBrokerQuery] = useState("");
@@ -94,15 +93,6 @@ export default function PortalSubmit() {
   const fileInputRefs = useRef<Record<DocType, HTMLInputElement | null>>({} as any);
 
   const { data: me } = useQuery<PortalUser>({ queryKey: ["/api/portal/me"], retry: false });
-  const { data: brokers = [] } = useQuery<Broker[]>({
-    queryKey: ["/api/portal/brokers", brokerQuery],
-    queryFn: async () => {
-      const response = await fetch(`/api/portal/brokers?q=${encodeURIComponent(brokerQuery)}`, { credentials: "include" });
-      if (!response.ok) throw new Error("Failed to load brokers");
-      return response.json();
-    },
-    enabled: !!me,
-  });
   const { data: accounts = [] } = useQuery<BankAccount[]>({
     queryKey: ["/api/portal/bank-accounts"],
     enabled: !!me,
@@ -111,13 +101,25 @@ export default function PortalSubmit() {
   const form = useForm<SubmitForm>({
     resolver: zodResolver(schema),
     defaultValues: {
-      loadType: "other", loadNumber: "", invoiceNumber: "", brokerId: 0, branchId: 0,
-      code: "", lumper: undefined, driverName: "", amount: 0, paymentType: "ACH",
+      loadType: "other", loadNumber: "", brokerId: 0, branchId: 0,
+      lumper: undefined, driverName: "", amount: 0, paymentType: "ACH",
       bankAccountId: 0, instructionsSubject: "", instructionsDetails: "",
     },
   });
   const brokerId = form.watch("brokerId");
+  const loadType = form.watch("loadType");
+  const dump = loadType === "dump_truck_ticket";
+  const permitted = me?.loadTypes ?? [];
   const paymentType = form.watch("paymentType");
+  const { data: brokers = [] } = useQuery<Broker[]>({
+    queryKey: ["/api/portal/brokers", loadType, brokerQuery],
+    queryFn: async () => {
+      const response = await fetch(`/api/portal/brokers?loadType=${loadType}&q=${encodeURIComponent(brokerQuery)}`, { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to load brokers");
+      return response.json();
+    },
+    enabled: !!me && permitted.includes(loadType) && !!brokerQuery,
+  });
   const blockingAlerts = preflightAlerts.filter(alert => alert.severity === "block");
   const unacknowledgedAlerts = preflightAlerts.filter(alert => alert.severity === "ack" && !acknowledgements[alert.code]?.acknowledged);
   const { data: branches = [], isLoading: branchesLoading } = useQuery<Branch[]>({
@@ -132,7 +134,7 @@ export default function PortalSubmit() {
 
   useEffect(() => {
     if (!me) setLocation("/portal/login");
-    if (me?.cargoType) form.setValue("loadType", displayLoadType(me.cargoType));
+    if (me?.loadTypes?.length && !me.loadTypes.includes(form.getValues("loadType"))) form.setValue("loadType", me.loadTypes[0]);
   }, [me, setLocation, form]);
   useEffect(() => {
     const timer = window.setTimeout(() => setBrokerQuery(brokerSearch.trim()), 250);
@@ -190,7 +192,6 @@ export default function PortalSubmit() {
     const payload = {
       carrierId: me.carrierId,
       brokerId: selectedBrokerId,
-      invoiceNumber: data.invoiceNumber?.trim() || undefined,
       loadNumber: data.loadNumber?.trim() || undefined,
       amount: Number(data.amount) || undefined,
       serviceDate: new Date().toISOString().slice(0, 10),
@@ -203,7 +204,7 @@ export default function PortalSubmit() {
         body: JSON.stringify(payload),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.message || "Unable to check invoice preflight.");
+      if (!response.ok) throw new Error(body.message || "Unable to check this load.");
       if (requestId !== preflightRequest.current) return;
       const alerts = getPreflightAlerts(body);
       setPreflightAlerts(alerts);
@@ -213,7 +214,7 @@ export default function PortalSubmit() {
       setPreflightOpen(alerts.length > 0);
     } catch (error) {
       if (requestId === preflightRequest.current) {
-        setPreflightError((error as Error).message || "Unable to check invoice preflight.");
+        setPreflightError((error as Error).message || "Unable to check this load.");
       }
     } finally {
       if (requestId === preflightRequest.current) setPreflightLoading(false);
@@ -224,9 +225,12 @@ export default function PortalSubmit() {
     mutationFn: async (data: SubmitForm) => {
       const hasRateConfirmation = docs.some(doc => doc.type === "rate_confirmation");
       const hasBol = docs.some(doc => doc.type === "bol");
-      if (!hasRateConfirmation || !hasBol) throw new Error("Rate Confirmation and Bill of Lading are required.");
+      if (dump ? !docs.length : !hasRateConfirmation || !hasBol) throw new Error(dump ? "Attach your truck tickets or supporting documents." : "Rate Confirmation and Bill of Lading are required.");
+      if (!acknowledged) throw new Error("Accept the submission acknowledgment before submitting.");
+      if (branches.length && !data.branchId) throw new Error("Choose the broker branch.");
       const fd = new FormData();
       Object.entries(data).forEach(([key, value]) => fd.append(key, value == null ? "" : String(value)));
+      fd.append("acknowledged", "true");
       fd.append("billingMethod", billingMethod);
       if (billingMethod === "hourly") {
         fd.append("hoursWorked", hoursWorked);
@@ -257,7 +261,7 @@ export default function PortalSubmit() {
             setPreflightOpen(true);
           }
         }
-        throw new Error(body.message || (response.status === 409 ? "Invoice preflight requires your attention." : "Submission failed"));
+        throw new Error(body.message || (response.status === 409 ? "Review the alerts for this load." : "Submission failed"));
       }
       return body;
     },
@@ -292,11 +296,11 @@ export default function PortalSubmit() {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
             <CheckCircle className="h-8 w-8 text-emerald-600" />
           </div>
-          <h2 className="mb-2 text-xl font-bold text-slate-900">Invoice Submitted!</h2>
-          <p className="mb-6 text-sm text-slate-500">Our team will review your submission and reach out if anything is needed.</p>
+          <h2 className="mb-2 text-xl font-bold text-slate-900">Load {form.getValues("loadNumber")} submitted</h2>
+          <p className="mb-6 text-sm text-slate-500">Status: <strong>Pending Review</strong>. TPF reviews every load before funding.</p>
           <div className="flex justify-center gap-3">
-            <Button onClick={() => { setSubmitted(false); form.reset(); setDocs([]); setSelectedBroker(undefined); }}>Submit Another</Button>
-            <Button variant="outline" onClick={() => setLocation("/portal/submissions")}>View Submissions</Button>
+            <Button onClick={() => { setSubmitted(false); form.reset(); setAcknowledged(false); setDocs([]); setSelectedBroker(undefined); }}>Submit Another</Button>
+            <Button variant="outline" onClick={() => setLocation("/portal/submissions")}>View load history</Button>
           </div>
         </div>
       </PortalLayout>
@@ -307,7 +311,7 @@ export default function PortalSubmit() {
     <PortalLayout>
       <div className="mx-auto max-w-3xl">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">Submit Invoice</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Submit a Load</h1>
           <p className="mt-1 text-sm text-slate-500">Fill in the load details and attach your documents.</p>
         </div>
 
@@ -333,7 +337,10 @@ export default function PortalSubmit() {
               <FormField control={form.control} name="loadType" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Load Type *</FormLabel>
-                  <FormControl><LoadTypeToggleGroup value={field.value} onChange={field.onChange} /></FormControl>
+                  <FormControl><div className="flex flex-wrap gap-2" role="group">{permitted.map(type => <Button key={type} type="button" variant={field.value === type ? "default" : "outline"} aria-pressed={field.value === type} onClick={() => {
+                    if (field.value === type) return;
+                    field.onChange(type); setSelectedBroker(undefined); form.setValue("brokerId", 0); form.setValue("branchId", 0); setBillingMethod("flat_rate"); setPreflightAlerts([]);
+                  }}>{CARRIER_LOAD_TYPE_LABELS[type]}</Button>)}</div></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -341,9 +348,6 @@ export default function PortalSubmit() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField control={form.control} name="loadNumber" render={({ field }) => (
                   <FormItem><FormLabel>Load # *</FormLabel><FormControl><Input {...field} placeholder="LOAD-10042" onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
-                )} />
-                <FormField control={form.control} name="invoiceNumber" render={({ field }) => (
-                  <FormItem><FormLabel>Invoice #</FormLabel><FormControl><Input {...field} placeholder="INV-001" onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
                 )} />
 
                 <FormField control={form.control} name="brokerId" render={() => (
@@ -371,7 +375,7 @@ export default function PortalSubmit() {
                             form.setValue("branchId", 0);
                             void runPreflight(broker.id);
                           }}>{broker.name}</button>
-                        )) : <p className="px-3 py-4 text-center text-xs text-slate-500">No active brokers found</p>}
+                        )) : <p className="px-3 py-4 text-center text-xs text-slate-500">{brokerSearch.trim() ? "No eligible broker matches" : "Type a broker name to search"}</p>}
                       </div>
                     )}
                     <FormMessage />
@@ -380,7 +384,7 @@ export default function PortalSubmit() {
 
                 <FormField control={form.control} name="branchId" render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Branch *</FormLabel>
+                    <FormLabel>Branch{branches.length ? " *" : ""}</FormLabel>
                     <Select value={field.value ? String(field.value) : ""} onValueChange={value => field.onChange(Number(value))} disabled={!brokerId || branchesLoading}>
                       <FormControl><SelectTrigger><SelectValue placeholder={!brokerId ? "Select a broker first" : branchesLoading ? "Loading branches…" : branches.length ? "Select branch" : "No active branches"} /></SelectTrigger></FormControl>
                       <SelectContent>{branches.map(branch => <SelectItem key={branch.id} value={String(branch.id)}>{branch.branchName}</SelectItem>)}</SelectContent>
@@ -389,16 +393,13 @@ export default function PortalSubmit() {
                   </FormItem>
                 )} />
 
-                <FormField control={form.control} name="code" render={({ field }) => (
-                  <FormItem><FormLabel>Code / Route *</FormLabel><FormControl><Input {...field} placeholder="CA TO UT" /></FormControl><FormMessage /></FormItem>
-                )} />
                 <FormField control={form.control} name="lumper" render={({ field }) => (
                   <FormItem><FormLabel>Lumper *</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger></FormControl><SelectContent><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent></Select><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="driverName" render={({ field }) => (
-                  <FormItem><FormLabel>Driver *</FormLabel><FormControl><Input {...field} placeholder="Driver name" /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>Driver (optional)</FormLabel><FormControl><Input {...field} placeholder="Driver name" /></FormControl><FormMessage /></FormItem>
                 )} />
-                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                {dump && <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                       Billing Method & Calculation
@@ -575,10 +576,9 @@ export default function PortalSubmit() {
                     </div>
                   </div>
                   {billingError && <p className="text-xs font-medium text-red-600">{billingError}</p>}
-                </div>
-
+                </div>}
                 <FormField control={form.control} name="amount" render={({ field }) => (
-                  <FormItem><FormLabel>{billingMethod === "flat_rate" ? "Invoice Amount *" : "Calculated Net Amount *"}</FormLabel><FormControl><Input {...field} type="number" step="0.01" placeholder="0.00" readOnly={billingMethod !== "flat_rate"} onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>{billingMethod === "flat_rate" ? "Load Amount *" : "Calculated Load Amount *"}</FormLabel><FormControl><Input {...field} type="number" step="0.01" placeholder="0.00" readOnly={billingMethod !== "flat_rate"} onBlur={() => { field.onBlur(); void runPreflight(); }} /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="paymentType" render={({ field }) => (
                   <FormItem>
@@ -637,7 +637,7 @@ export default function PortalSubmit() {
                         </div>
                       ) : (
                         <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => fileInputRefs.current[item.key]?.click()}>
-                          <Upload className="h-5 w-5 text-slate-500" /><span className="text-xs font-medium">{item.label}{item.required && <span className="text-red-500"> *</span>}</span>
+                          <Upload className="h-5 w-5 text-slate-500" /><span className="text-xs font-medium">{item.label}{item.required && !dump && <span className="text-red-500"> *</span>}</span>
                         </button>
                       )}
                     </div>
@@ -646,8 +646,13 @@ export default function PortalSubmit() {
               </div>
             </section>
 
-            <Button type="submit" className="h-12 w-full bg-blue-600 text-base font-semibold hover:bg-blue-700" disabled={mutation.isPending || !accounts.length || preflightLoading || !!preflightError || blockingAlerts.length > 0 || unacknowledgedAlerts.length > 0}>
-              {mutation.isPending ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Submitting…</> : "Submit Invoice"}
+            <label className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+              <input type="checkbox" className="mt-1 h-4 w-4" checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} />
+              <span>{SUBMISSION_ACKNOWLEDGMENT}</span>
+            </label>
+
+            <Button type="submit" className="h-12 w-full bg-blue-600 text-base font-semibold hover:bg-blue-700" disabled={mutation.isPending || !acknowledged || !permitted.length || !accounts.length || preflightLoading || !!preflightError || blockingAlerts.length > 0 || unacknowledgedAlerts.length > 0}>
+              {mutation.isPending ? <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Submitting…</> : "Submit Load"}
             </Button>
           </form>
         </Form>
@@ -656,7 +661,7 @@ export default function PortalSubmit() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="presentation">
           <div className="w-full max-w-xl border-2 border-white bg-[#c0c0c0] p-1 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="preflight-title">
             <div className="flex items-center justify-between bg-[#000080] px-3 py-2 text-white">
-              <h2 id="preflight-title" className="font-bold">Invoice Preflight</h2>
+              <h2 id="preflight-title" className="font-bold">Load review</h2>
               <button type="button" aria-label="Close preflight alerts" className="border-2 border-t-white border-l-white border-b-[#404040] border-r-[#404040] bg-[#c0c0c0] px-2 font-bold text-black" onClick={() => setPreflightOpen(false)}>×</button>
             </div>
             <div className="max-h-[65vh] space-y-3 overflow-y-auto p-4">
@@ -686,7 +691,7 @@ export default function PortalSubmit() {
                   )}
                 </NeuNotice>
               ))}
-              {preflightLoading && <p className="text-sm">Checking invoice…</p>}
+              {preflightLoading && <p className="text-sm">Checking load…</p>}
             </div>
             <div className="flex justify-end gap-2 border-t border-[#808080] p-3">
               <Button type="button" variant="outline" className="border-2 border-t-white border-l-white border-b-[#404040] border-r-[#404040] bg-[#c0c0c0] text-black shadow-none hover:bg-[#d0d0d0]" onClick={() => setPreflightOpen(false)}>Close</Button>

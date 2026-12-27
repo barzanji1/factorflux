@@ -10,7 +10,7 @@ export type Submission = {
   id: number; invoiceNumber: string; invoiceDate?: string | null; loadNumber: string; brokerName: string; amount: string;
   status?: string; submittedAt: string; fundingStatus: "received" | "under_review" | "funded";
   step1ReceivedAt?: string | null; step2ReviewedAt?: string | null; step3FundedAt?: string | null;
-  loadType?: string; branchName?: string; code?: string; lumper?: boolean; driverName?: string;
+  loadType?: string; billingMethod?: string; hoursWorked?: string | null; hourlyRate?: string | null; quantity?: string | null; unitRate?: string | null; fuelSurchargeAmount?: string | null; branchName?: string; code?: string; lumper?: boolean; driverName?: string;
   paymentType?: string; instructionsSubject?: string; instructionsDetails?: string; createdAt?: string;
   progress?: { fundingStatus: "received" | "under_review" | "funded"; step1ReceivedAt?: string | null; step2ReviewedAt?: string | null; step3FundedAt?: string | null; fundingVerified?: boolean; fundedAmount?: string | null };
 };

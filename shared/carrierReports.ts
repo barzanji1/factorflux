@@ -3,17 +3,17 @@ export type ReportKind = (typeof reportKinds)[number];
 export const ageBands = ["Current", "1–30", "31–60", "61–90", "90+", "Missing due date"] as const;
 export const reports = {
   aging: {
-    title: "Invoice Aging",
-    date: "Invoice",
+    title: "Load Aging",
+    date: "Load",
     description:
-      "Open balances by days past due. Current includes invoices due today or later. 90+ starts on day 91.",
+      "Open balances by days past due. Current includes loads due today or later. 90+ starts on day 91.",
     columns: ["band", "invoice", "date", "due", "status", "balance"],
   },
   outstanding: {
-    title: "Outstanding Invoices",
-    date: "Invoice",
+    title: "Outstanding Loads",
+    date: "Load",
     description:
-      "Unpaid invoices after applied payments and recorded write-offs, including invoices still in review.",
+      "Unpaid loads after applied payments and recorded write-offs, including loads still in review.",
     columns: ["invoice", "date", "due", "status", "amount", "balance"],
   },
   funded: {
@@ -26,17 +26,17 @@ export const reports = {
     title: "Payment Tracking",
     date: "Payment",
     description:
-      "Carrier advances are payments to your company. Invoice collections are payments applied to invoices, not additional payouts.",
+      "Carrier advances are payments to your company. Load collections are payments applied to loads, not additional payouts.",
     columns: ["invoice", "date", "activity", "payment", "status", "value"],
   },
 } as const;
 export const columnNames = {
   band: "Age group",
-  invoice: "Invoice",
+  invoice: "Load number",
   date: "Date",
   due: "Due date",
-  status: "Invoice status",
-  amount: "Invoice amount",
+  status: "Load status",
+  amount: "Load amount",
   balance: "Balance",
   net: "Net payment",
   activity: "Activity",

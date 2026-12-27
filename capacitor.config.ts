@@ -5,6 +5,8 @@ const config: CapacitorConfig = {
   appName: "FactorFlux",
   webDir: "dist/public",
   server: { androidScheme: "https" },
+  // Matches the launch screen and Welcome so the web view never shows white.
+  ios: { backgroundColor: "#061925" },
   // Android 15 (target SDK 35) draws edge-to-edge; keep content clear of system bars.
   android: { adjustMarginsForEdgeToEdge: "auto" },
   // FirebaseMessaging supplies FCM tokens on both platforms. Do not load the
@@ -18,7 +20,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorHttp: { enabled: true },
     CapacitorCookies: { enabled: true },
-    SplashScreen: { launchAutoHide: true, backgroundColor: "#1a2744" },
+    SplashScreen: { launchAutoHide: true, backgroundColor: "#061925" },
     FirebaseMessaging: { presentationOptions: ["badge", "sound"] },
   },
 };

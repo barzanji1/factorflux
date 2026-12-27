@@ -21,7 +21,7 @@ export function EmptyState({ icon: Icon = FileCheck2, title, text, action }: { i
 }
 export function Status({ status }: { status: string }) {
   const s = status === "under_review" ? "review" : status;
-  const text = status === "under_review" ? "Under Review" : status === "received" ? "Received" : status === "funded" ? "Funded" : status === "rejected" ? "Rejected" : status.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
+  const text = status === "under_review" ? "Under Review" : status === "received" ? "Pending Review" : status === "funded" ? "Funded" : status === "rejected" ? "Rejected" : status.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
   return <span className={cx("cp-status", s)}><i aria-hidden="true">●</i>{text}</span>;
 }
 export function Progress({ item }: { item: Submission }) {
@@ -39,7 +39,7 @@ export function Progress({ item }: { item: Submission }) {
 }
 export function SubmissionRow({ item }: { item: Submission }) {
   return <Link href={`/portal/submissions/${item.id}`} className="cp-card cp-submission-row">
-    <div><div className="cp-submission-title">Invoice {item.invoiceNumber}</div><div className="cp-submission-meta">{item.brokerName} · Load {item.loadNumber}</div></div>
+    <div><div className="cp-submission-title">Load {item.loadNumber || "number not recorded"}</div><div className="cp-submission-meta">{item.brokerName}</div></div>
     <div className="cp-row-progress"><Progress item={item} /></div>
     <Status status={item.status==="rejected"?"rejected":item.fundingStatus} />
   </Link>;

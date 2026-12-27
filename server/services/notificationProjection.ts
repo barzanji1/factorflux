@@ -83,7 +83,9 @@ async function customers(tx: PoolClient, source: any) {
     // Existing original-recipient messages retain their exact inbox identity.
     await tx.query(`INSERT INTO client_notifications(event_key,portal_user_id,carrier_id,submission_id,title,body,destination)
       VALUES($1,$2,$3,$4,'Trucking Pros Financial',$5,$6) ON CONFLICT(portal_user_id,event_key) DO NOTHING`,
-    [source.existing_key || source.source_key, recipient.id, source.carrier_id, source.submission_id, source.body,
+    [source.existing_key || source.source_key, recipient.id, source.carrier_id, source.submission_id,
+      // Carriers know these records as loads; broker and staff wording is unchanged.
+      source.body.replace(/^Invoice status/, "Load status").replace("the invoice workflow", "your load"),
       source.submission_id ? `/portal/submissions/${source.submission_id}` : "/portal/notifications"]);
   }
   if (!source.broker_id || source.kind === "submission") return;

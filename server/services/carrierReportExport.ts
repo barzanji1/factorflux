@@ -11,11 +11,10 @@ import type { ReportFilters } from "./carrierReports";
 
 export function reportCsv(f: ReportFilters, result: ReportResult) {
   const columns = reports[f.kind].columns;
-  const header = [...columns.map((k) => columnTitle(f.kind, k)), "Carrier invoice", "Load", "Currency"];
+  const header = [...columns.map((k) => columnTitle(f.kind, k)), "Your reference", "Currency"];
   const lines = result.rows.map((row) => [
     ...columns.map((k) => row[k] ?? (k === "due" ? "Missing due date" : "Not recorded")),
     row.reference,
-    row.load,
     row.currency,
   ]);
   return [header, ...lines].map((line) => line.map(csvCell).join(",")).join("\r\n") + "\r\n";
@@ -26,7 +25,7 @@ export function reportPdf(f: ReportFilters, result: ReportResult): Promise<Buffe
   function rowValues(row: ReportRow) {
     return columns.map((k) => {
       if (k === "invoice")
-        return [row.invoice, row.reference && `Ref: ${row.reference}`, row.load && `Load: ${row.load}`]
+        return [row.invoice ?? "Not recorded", row.reference && `Ref: ${row.reference}`]
           .filter(Boolean)
           .join("\n");
       return monetary.has(k)
