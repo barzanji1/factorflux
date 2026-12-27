@@ -84,3 +84,4 @@
 - [Carrier legal integrity](carrier-legal-policy.md) — separate manual evidence from external verification; staff approval is not filing acceptance, and legal dates must not be inferred.
 - [Carrier load eligibility](carrier-load-eligibility.md) — categories decide load types and brokers on both portals; carriers see Load, staff keep Invoice.
 - [Production deploy trigger](railway-auto-deploy.md) — factorflux.io (Railway, push main) and factorflux.co (Replit Publish) share one Railway database; release both.
+- [Production database backup](production-backup.md) — live DB is PG18; use an ad-hoc 18 client and prove a restore before calling it a backup.
