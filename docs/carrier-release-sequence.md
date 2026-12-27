@@ -9,10 +9,14 @@ Nothing here has been run against production.
 - Activation is paused on both, because `PORTAL_INVITATION_ACTIVATION` is not `verified-web`.
 
 ## Compatibility
-Older carrier forms (an open browser tab, or an app built before this release) cannot
-search brokers or submit loads against the new server: it requires the load type and
-the submission acknowledgment. A page refresh or app update fixes it. Sign-in,
-history, documents and notifications keep their existing request formats.
+Older app builds and open tabs keep working: broker search without a load type returns
+the brokers the company may use, and their complete old-style submission is accepted.
+Load-type and broker checks still apply. No acknowledgment is recorded for those loads,
+and a Dump load from an older build has an amount but no billing breakdown.
+New intended limits also apply to them: a company with no load type, or an
+uncategorized broker, cannot be used.
+
+Set `CARRIER_LEGACY_CLIENTS=off` once no older build is in use.
 
 ## Sequence
 1. Back up the database (Railway backup, or `pg_dump -Fc`) and confirm the file is readable.
@@ -23,7 +27,8 @@ history, documents and notifications keep their existing request formats.
    It is one transaction and safe to rerun. If it fails, nothing changed.
 3. Push the release commit to `main` (Railway), then Publish the same commit right away (`factorflux.co`).
 4. On both domains: sign in as staff and as a test carrier, search a broker, open an old load.
-5. Only if activation should open: set `PORTAL_INVITATION_ACTIVATION=verified-web` in Railway
+5. Activation stays off until the migrated backend passes controlled account-activation
+   tests and you approve. Then set `PORTAL_INVITATION_ACTIVATION=verified-web` in Railway
    and in the Replit published app, then accept one test invitation on each domain.
 6. Build the iOS app last, from the local checkout that has the working Firebase setup.
    Commit those local changes before merging this branch (both touch `ios/`), then run

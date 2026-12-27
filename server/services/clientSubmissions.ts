@@ -8,7 +8,7 @@ import {
 import { LOAD_TYPES } from "../../shared/load-types";
 import { BILLING_METHODS, BillingValidationError, calculatePortalBilling } from "../../shared/portal-billing";
 import { SUBMISSION_ACKNOWLEDGMENT, SUBMISSION_ACKNOWLEDGMENT_CODE, isDumpType } from "../../shared/carrier-load";
-import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, permittedLoadTypes } from "./carrierLoadRules";
+import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, legacyCarrierClientsAllowed, permittedLoadTypes } from "./carrierLoadRules";
 import { recordInitialSubmissionRevision } from "./portalWorkflow";
 import { db, pool } from "../db";
 import type { ClientIdentity } from "./clientApiAuth";
@@ -39,12 +39,19 @@ const submissionInput = z.object({
   brokerFeePercent: decimalText, brokerFeeFixed: decimalText, fuelSurchargePercent: decimalText, fuelSurchargeFixed: decimalText,
   paymentType: z.enum(["ACH", "wire"]), instructionsSubject: z.string().trim().max(250).optional(),
   instructionsDetails: z.string().trim().max(4000).optional(),
-  acknowledged: z.literal("true", { errorMap: () => ({ message: "Accept the submission acknowledgment before submitting." }) }),
+  acknowledged: z.literal("true", { errorMap: () => ({ message: "Accept the submission acknowledgment before submitting." }) }).optional(),
   acknowledgements: z.array(z.object({ code: z.string().max(120), reason: z.string().max(2000).optional() })).max(100).default([]),
 }).strict();
 
-function loadAmounts(data: z.infer<typeof submissionInput>) {
-  if (!isDumpType(data.loadType)) {
+/** The complete request an older app build sends. Current forms never send an invoice number. */
+function isLegacyRequest(data: z.infer<typeof submissionInput>) {
+  return data.acknowledged === undefined && legacyCarrierClientsAllowed() && !data.billingMethod
+    && !!(data.invoiceNumber && data.code && data.driverName && data.branchId);
+}
+
+function loadAmounts(data: z.infer<typeof submissionInput>, legacy: boolean) {
+  // Older builds send only an amount, for Dump loads too.
+  if (legacy || !isDumpType(data.loadType)) {
     const amount = z.coerce.number().positive("Enter the load amount.").max(9999999999.99)
       .refine(v => /^\d+(\.\d{1,2})?$/.test(String(v)), "Use at most two decimal places.").parse(data.amount ?? "");
     return { amount: amount.toFixed(2), billing: null };
@@ -182,6 +189,8 @@ async function commitDocuments(tx: any, user: ClientIdentity, id: number, docs: 
 }
 export async function createClientSubmission(user: ClientIdentity, input: unknown, files: Express.Multer.File[], types: unknown, checks: ClientIntakeChecks, photos: unknown = []) {
   const data = submissionInput.parse(input);
+  const legacy = isLegacyRequest(data);
+  if (!legacy && data.acknowledged !== "true") throw new ClientApiError(400, "Accept the submission acknowledgment before submitting. If you don’t see it, update the app.");
   const current = (await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, user.id)).limit(1))[0];
   if (!current || current.status !== "active" || current.carrierId !== user.carrierId) throw new ClientApiError(403, "Carrier access changed.");
   // Reject ineligible choices before anything is uploaded.
@@ -190,7 +199,7 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
   if (!await isEligibleBroker(data.brokerId, data.loadType)) throw new ClientApiError(400, "Choose an eligible broker for this load type.");
   const hasBranches = await brokerHasBranches(data.brokerId);
   if (hasBranches && !data.branchId) throw new ClientApiError(400, "Choose the broker branch.");
-  const { amount, billing } = loadAmounts(data);
+  const { amount, billing } = loadAmounts(data, legacy);
   const attached = Array.isArray(types) ? types : [];
   if (isDumpType(data.loadType)) {
     if (!files.length) throw new ClientApiError(400, "Attach at least one truck ticket or supporting document.");
@@ -238,9 +247,10 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
         instructionsDetails: data.instructionsDetails, status: "submitted", fundingStatus: "received", step1ReceivedAt: new Date(),
       }).returning();
       await commitDocuments(tx, user, sub.id, uploads);
-      await tx.insert(carrierSubmissionAlertAcks).values([
-        { code: SUBMISSION_ACKNOWLEDGMENT_CODE, reason: SUBMISSION_ACKNOWLEDGMENT }, ...decision.acknowledgements,
-      ].map(ack => ({ submissionId: sub.id, portalUserId: user.id, alertCode: ack.code, reason: ack.reason || null })));
+      // Never record an acknowledgment an older build could not show.
+      const acks = [...(legacy ? [] : [{ code: SUBMISSION_ACKNOWLEDGMENT_CODE, reason: SUBMISSION_ACKNOWLEDGMENT }]), ...decision.acknowledgements];
+      if (acks.length) await tx.insert(carrierSubmissionAlertAcks).values(
+        acks.map(ack => ({ submissionId: sub.id, portalUserId: user.id, alertCode: ack.code, reason: ack.reason || null })));
       await tx.insert(carrierSubmissionPreflightEvents).values({
         submissionId: sub.id, eventType: "invoice_preflight", alerts, acknowledgements: decision.acknowledgements, portalUserId: user.id,
       });

@@ -81,7 +81,7 @@ import { db, workerDb, workerPool } from "./db";
 import { LOAD_TYPES, isLoadType } from "@shared/load-types";
 import { SUBMISSION_ACKNOWLEDGMENT, SUBMISSION_ACKNOWLEDGMENT_CODE } from "@shared/carrier-load";
 import { linkedInvoiceId } from "./services/clientFunding";
-import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, permittedLoadTypes, searchEligibleBrokers } from "./services/carrierLoadRules";
+import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, legacyCarrierClientsAllowed, permittedLoadTypes, searchEligibleBrokers } from "./services/carrierLoadRules";
 import {
   getFmcsaKeyStatus,
   saveConfiguredFmcsaWebKey,
@@ -13219,10 +13219,12 @@ RESPOND:
     try {
       const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
       const loadType = req.query.loadType;
-      if (!isLoadType(loadType) || !req.portalUser.carrierId || !(await permittedLoadTypes(req.portalUser.carrierId)).includes(loadType)) {
-        return res.status(403).json({ message: "That load type is not set up for your company." });
-      }
-      res.json((await searchEligibleBrokers(loadType, q, 20, 0)).items);
+      const permitted = req.portalUser.carrierId ? await permittedLoadTypes(req.portalUser.carrierId) : [];
+      // Older app builds send no load type; they see brokers for every type their company may use.
+      const types = loadType === undefined && legacyCarrierClientsAllowed() ? permitted
+        : isLoadType(loadType) && permitted.includes(loadType) ? [loadType] : null;
+      if (!types) return res.status(403).json({ message: "That load type is not set up for your company." });
+      res.json((await searchEligibleBrokers(types, q, 20, 0)).items);
     } catch {
       res.status(500).json({ message: "Failed to load brokers" });
     }
@@ -13527,7 +13529,10 @@ RESPOND:
       const [portalUser] = await db.select().from(carrierPortalUsers)
         .where(eq(carrierPortalUsers.id, req.portalUser.id)).limit(1);
       if (!portalUser?.carrierId) return res.status(409).json({ message: "Your account is not linked to a carrier profile" });
-      if (!isDraft && data.acknowledged !== "true") return res.status(400).json({ message: "Accept the submission acknowledgment before submitting." });
+      // The complete request an older app build sends; no acknowledgment is recorded for it.
+      const legacyClient = data.acknowledged === undefined && legacyCarrierClientsAllowed()
+        && !!(data.code && data.driverName && data.branchId);
+      if (!isDraft && !legacyClient && data.acknowledged !== "true") return res.status(400).json({ message: "Accept the submission acknowledgment before submitting." });
       if (!(await permittedLoadTypes(portalUser.carrierId)).includes(data.loadType)) {
         return res.status(403).json({ message: "Your company is not set up for that load type. Contact TPF." });
       }
@@ -13709,7 +13714,7 @@ RESPOND:
             uploadedDocuments.map((document) => ({ ...document, submissionId: createdSubmission.id })) as any,
           );
         }
-        if (!isDraft) {
+        if (!isDraft && !legacyClient) {
           await tx.insert(carrierSubmissionAlertAcks).values({
             submissionId: createdSubmission.id, portalUserId: req.portalUser.id,
             alertCode: SUBMISSION_ACKNOWLEDGMENT_CODE, reason: SUBMISSION_ACKNOWLEDGMENT,

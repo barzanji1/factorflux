@@ -75,7 +75,7 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
       VALUES($1,'bank_account','Fictional Bank','fixture-never-decrypted') RETURNING id`, [carrierA])).rows[0].id;
     const app = express(); app.use(express.json()); app.use(express.urlencoded({ extended: false }));
     app.use((req: any, _res, next) => { req.session = req.get("x-fixture-staff") ? { user: { id: req.get("x-fixture-staff") } } : {}; next(); });
-    registerClientApiRoutes(app, {
+    const deps: Parameters<typeof registerClientApiRoutes>[1] = {
       requireAuth: authenticateCurrentUser, requireSubmissionAccess: requirePermission("portal_submissions"),
       requireInvoiceRead: requireAnyPermission(["invoices", "factoring"]),
       canAccessInvoice: async (req, id) => req.user.role === "admin" || !!(await query("SELECT id FROM invoices WHERE id=$1 AND submitted_by=$2", [id, req.user.id])).rowCount,
@@ -85,7 +85,8 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
         const accepted = !alerts.some(alert => alert.severity === "block" || alert.severity === "ack" && !acknowledgements.some((ack: any) => ack.code === alert.code));
         return { accepted, acknowledgements };
       },
-    }, auth);
+    };
+    registerClientApiRoutes(app, deps, auth);
     server = app.listen(0, "127.0.0.1"); await new Promise<void>(resolve => server!.once("listening", resolve));
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const client = (path: string, token = tokenA, method = "GET", body?: any) => fetch(base + path, {
@@ -174,12 +175,12 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
       return done;
     };
     const file = await pdfFile();
-    const submit = (body: any, types = ["rate_confirmation", "bol"], token = tokenA) => {
+    const submit = (body: any, types = ["rate_confirmation", "bol"], token = tokenA, at = base) => {
       const data = new FormData();
       for (const [key, value] of Object.entries(body)) data.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
       types.forEach((_, i) => data.append("documents", new Blob([new Uint8Array(file)], { type: "application/pdf" }), `fictional-${i}.pdf`));
       data.append("documentTypes", JSON.stringify(types));
-      return fetch(base + "/api/client/submissions", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: data });
+      return fetch(at + "/api/client/submissions", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: data });
     };
     const submissionBody: any = { loadNumber: `LOAD-${suffix}`, loadType: "otr_load", brokerId: broker, branchId: branch, lumper: "no",
       bankAccountId: bank, amount: "1000.00", paymentType: "ACH", invoiceDate: "2026-11-19", acknowledged: "true" };
@@ -194,6 +195,33 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     const { acknowledged: _ack, ...unacknowledged } = submissionBody;
     assert.equal((await submit(unacknowledged)).status, 400);
     assert.equal((await submit(submissionBody, ["rate_confirmation"])).status, 400);
+    // Requests exactly as previously released app builds send them. A second router
+    // instance keeps them out of the main flow's per-minute upload allowance.
+    const oldApp = express(); registerClientApiRoutes(oldApp, deps, auth);
+    const oldServer = oldApp.listen(0, "127.0.0.1"); await new Promise<void>(resolve => oldServer.once("listening", resolve));
+    const oldBase = `http://127.0.0.1:${(oldServer.address() as { port: number }).port}`;
+    const oldGet = (path: string) => fetch(oldBase + path, { headers: { authorization: `Bearer ${tokenA}` } });
+    const oldSubmit = (body: any) => submit(body, undefined, undefined, oldBase);
+    const oldSearch = await (await oldGet(`/api/client/brokers?search=${suffix}&page=1`)).json();
+    assert.deepEqual(oldSearch.items.map((b: any) => b.id), [broker], "An older app sees only brokers its company may use");
+    const oldBody = { invoiceDate: "2026-11-19", invoiceNumber: `OLD-${suffix}`, loadNumber: `PRIOR-${suffix}`, loadType: "otr_load", code: "BRK", lumper: "no",
+      driverName: "Old Driver", bankAccountId: bank, amount: "250.00", paymentType: "ACH", instructionsSubject: "", instructionsDetails: "", brokerId: broker, branchId: branch, acknowledgements: [] as any[] };
+    assert.equal((await oldSubmit({ ...oldBody, brokerId: dumpBroker })).status, 400, "Broker eligibility still applies");
+    assert.equal((await oldSubmit({ ...oldBody, loadType: "dump_truck_ticket" })).status, 403, "Load-type authorization still applies");
+    process.env.CARRIER_LEGACY_CLIENTS = "off";
+    assert.equal((await oldSubmit(oldBody)).status, 400);
+    assert.equal((await oldGet("/api/client/brokers")).status, 400);
+    delete process.env.CARRIER_LEGACY_CLIENTS;
+    let oldSent = await oldSubmit(oldBody), oldPayload = await oldSent.json();
+    if (oldSent.status === 409 && oldPayload.details?.alerts) {
+      oldBody.acknowledgements = oldPayload.details.alerts.filter((a: any) => a.severity === "ack").map((a: any) => ({ code: a.code }));
+      oldSent = await oldSubmit(oldBody); oldPayload = await oldSent.json();
+    }
+    assert.equal(oldSent.status, 201, JSON.stringify(oldPayload));
+    assert.equal(oldPayload.invoiceNumber, `OLD-${suffix}`);
+    assert.equal((await query("SELECT 1 FROM carrier_submission_alert_acks WHERE submission_id=$1 AND alert_code='SUBMISSION_ACKNOWLEDGMENT'", [oldPayload.id])).rows.length, 0);
+    objectKeys.push(...(await query("SELECT s3_key FROM carrier_submission_documents WHERE submission_id=$1", [oldPayload.id])).rows.map(r => r.s3_key));
+    oldServer.close();
     let created = await submit(submissionBody), payload = await created.json();
     if (created.status === 409 && payload.details?.alerts) {
       submissionBody.acknowledgements = payload.details.alerts.filter((a: any) => a.severity === "ack").map((a: any) => ({ code: a.code, reason: "Fictional isolated integration test acknowledgement" }));

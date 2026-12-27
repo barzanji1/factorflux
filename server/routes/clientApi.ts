@@ -15,7 +15,7 @@ import { clientDashboard, clientSubmissionPage, clientSubmissionDetail, createCl
 import { registerClientPushToken, unregisterClientPushToken } from "../services/clientPush";
 import { escapeEmailHtml } from "../emailTemplate.js";
 import { LOAD_TYPES } from "../../shared/load-types";
-import { frequentBrokers, permittedLoadTypes, searchEligibleBrokers } from "../services/carrierLoadRules";
+import { frequentBrokers, legacyCarrierClientsAllowed, permittedLoadTypes, searchEligibleBrokers } from "../services/carrierLoadRules";
 import { clientProfile, clientNotificationPage, readClientNotification } from "../services/clientPortal";
 import { accessCors, accessOrigin, establishExternal, retireBrowserIdentity } from "../services/accessSession";
 import { tokenHash } from "../services/externalAccess";
@@ -209,6 +209,10 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   }));
   router.get("/brokers", wrap(async (req, res) => {
     const page = clientPage(req.query.page), search = z.string().trim().max(100).default("").parse(req.query.search);
+    if (req.query.loadType === undefined && legacyCarrierClientsAllowed()) {
+      const result = await searchEligibleBrokers(await permittedLoadTypes(req.clientUser.carrierId), search, 15, page.offset);
+      return void res.json({ ...result, frequent: [], page: page.page, pageSize: 15 });
+    }
     const loadType = z.enum(LOAD_TYPES).parse(req.query.loadType);
     if (!(await permittedLoadTypes(req.clientUser.carrierId)).includes(loadType)) throw new ClientApiError(403, "That load type is not set up for your company.");
     const [result, frequent] = await Promise.all([

@@ -14,6 +14,13 @@ const BROKER_CATEGORY_SLUGS: Record<LoadType, string[]> = {
 const ELIGIBLE = `b.status='active' AND EXISTS (SELECT 1 FROM broker_category_assignments a
   JOIN broker_categories k ON k.id=a.category_id WHERE a.broker_id=b.id AND k.active AND lower(k.slug)=ANY($1::text[]))`;
 
+/**
+ * Carrier app builds released before load-type filtering send no load type when
+ * searching brokers and have no acknowledgment to send. They keep working, with
+ * the same load-type and broker checks, until CARRIER_LEGACY_CLIENTS=off.
+ */
+export const legacyCarrierClientsAllowed = () => process.env.CARRIER_LEGACY_CLIENTS !== "off";
+
 /** The company record plus its active carrier categories. Nothing is inferred when both are empty. */
 export async function permittedLoadTypes(carrierId: number, db: Queryable = pool): Promise<LoadType[]> {
   const { rows } = await db.query(`SELECT cargo_type AS type FROM clients WHERE id=$1
@@ -28,8 +35,8 @@ export async function isEligibleBroker(brokerId: number, loadType: LoadType, db:
   return rows.length === 1;
 }
 
-export async function searchEligibleBrokers(loadType: LoadType, search: string, limit: number, offset: number, db: Queryable = pool) {
-  const values = [BROKER_CATEGORY_SLUGS[loadType], `%${search.replace(/[\\%_]/g, "\\$&")}%`];
+export async function searchEligibleBrokers(loadType: LoadType | LoadType[], search: string, limit: number, offset: number, db: Queryable = pool) {
+  const values = [[loadType].flat().flatMap(type => BROKER_CATEGORY_SLUGS[type]), `%${search.replace(/[\\%_]/g, "\\$&")}%`];
   const where = `${ELIGIBLE} AND b.name ILIKE $2 ESCAPE '\\'`;
   const [items, total] = await Promise.all([
     db.query(`SELECT b.id,b.name FROM brokers b WHERE ${where} ORDER BY b.name,b.id LIMIT $3 OFFSET $4`, [...values, limit, offset]),
