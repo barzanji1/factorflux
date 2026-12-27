@@ -27,9 +27,11 @@ Set `CARRIER_LEGACY_CLIENTS=off` once no older build is in use.
    It is one transaction and safe to rerun. If it fails, nothing changed.
 3. Push the release commit to `main` (Railway), then Publish the same commit right away (`factorflux.co`).
 4. On both domains: sign in as staff and as a test carrier, search a broker, open an old load.
-5. Activation stays off until the migrated backend passes controlled account-activation
-   tests and you approve. Then set `PORTAL_INVITATION_ACTIVATION=verified-web` in Railway
-   and in the Replit published app, then accept one test invitation on each domain.
+5. Activation stays off. For controlled testing only, set
+   `PORTAL_INVITATION_ACTIVATION=controlled-test` and
+   `PORTAL_ACTIVATION_TEST_COMPANIES=carrier:<id>,broker:<id>`. Only those companies can use an
+   invitation; an empty list allows nobody. Set `verified-web` only after general activation
+   is approved.
 6. Build the iOS app last, from the local checkout that has the working Firebase setup.
    Commit those local changes before merging this branch (both touch `ios/`), then run
    `npm ci`, `npm run build`, `npx cap sync ios`.

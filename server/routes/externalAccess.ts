@@ -27,7 +27,8 @@ const wrap = (work: (req: any, res: any) => Promise<unknown>): RequestHandler =>
 export function activationPaused(mode = process.env.NODE_ENV, policy = process.env.PORTAL_INVITATION_ACTIVATION,
   origin?: string, host?: string) {
   if (policy === undefined) return mode !== "test" && mode !== "development";
-  if (policy !== "verified-web" || !origin || !host) return true;
+  // "controlled-test" keeps the same web-only rule and adds a company list in the service.
+  if ((policy !== "verified-web" && policy !== "controlled-test") || !origin || !host) return true;
   try {
     const url = new URL(origin);
     return url.protocol !== "https:" || url.hostname === "localhost" || url.origin !== origin || url.host !== host;

@@ -64,7 +64,10 @@ test("Unified notifications: all principals, persistent history, leases, retries
       [`fixture/${p.role}/${suffix}`, p.role === "carrier" ? Number(p.id) : null, p.role === "carrier" ? carrier : null,
         p.role === "broker" ? Number(p.id) : null, p.role === "broker" ? broker : null, p.role === "carrier" ? "/portal/notifications" : "/broker"]);
     }
-    await projectExistingInboxes(); await projectExistingInboxes();
+    // Each pass projects a bounded batch, so drain rows left by earlier suites, then replay.
+    const receipts = async () => Number((await query("SELECT count(*) AS n FROM notification_projection_receipts")).rows[0].n);
+    for (let before = -1, pass = 0; pass < 100 && before !== await receipts(); pass++) { before = await receipts(); await projectExistingInboxes(); }
+    await projectExistingInboxes();
     const jobs = (await query("SELECT * FROM client_push_deliveries WHERE unified AND token_id IN(SELECT id FROM client_push_tokens WHERE token LIKE $1)", [`%${suffix}`])).rows;
     assert.equal(jobs.length, 3, "Exactly one delivery per source/device after replay");
     assert.ok(jobs.every(j => !j.body.includes("$")));

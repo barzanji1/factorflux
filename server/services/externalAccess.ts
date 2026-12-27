@@ -9,6 +9,7 @@ import { clientTransaction } from "./clientApiCommon";
 import { sendEmail } from "../emailService";
 import { wrapEmail, escapeEmailHtml } from "../emailTemplate.js";
 import { PRODUCTION_APP_URL } from "../../shared/production-urls";
+import { activationPause } from "../../shared/invitation-maintenance";
 import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
 
 export type AccessErrorDetails = {
@@ -199,6 +200,16 @@ export const sendAccessEmail: AccessSender = async ({ to, token, kind, companyNa
     emailLog: { templateName: `external_access_${kind}`, sensitive: true },
   });
 };
+/**
+ * PORTAL_INVITATION_ACTIVATION=controlled-test lets only the companies listed in
+ * PORTAL_ACTIVATION_TEST_COMPANIES ("carrier:12,broker:34") use an invitation.
+ * An empty or missing list allows nobody.
+ */
+function assertActivationAllowed(role: string, companyId: number) {
+  if (process.env.PORTAL_INVITATION_ACTIVATION !== "controlled-test") return;
+  const allowed = (process.env.PORTAL_ACTIVATION_TEST_COMPANIES ?? "").split(",").map(value => value.trim());
+  if (!allowed.includes(`${role}:${companyId}`)) throw new AccessError(503, activationPause.message, { code: activationPause.code });
+}
 function invitationCompany(row: any): number {
   const id = row.role === "carrier" ? row.carrier_id : row.broker_id;
   const conflicting = row.role === "carrier" ? row.broker_id : row.carrier_id;
@@ -309,6 +320,7 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
     const row = (await pool.query(`${invitationSelect} WHERE i.token_hash=$1 AND i.revoked_at IS NULL
       AND i.redeemed_at IS NULL AND i.expires_at>now()`, [tokenHash(accessToken.parse(token))])).rows[0];
     if (!row) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
+    assertActivationAllowed(row.role, invitationCompany(row));
     await companyFor(row.role, invitationCompany(row));
     return { email: row.email, role: row.role, companyName: row.company_name, expiresAt: row.expires_at };
   }
@@ -324,6 +336,7 @@ export function createExternalAccess(send: AccessSender = sendAccessEmail) {
       if (!row || row.revoked_at || row.redeemed_at || +row.expires_at <= Date.now()) throw new AccessError(410, "This invitation is invalid, expired, or no longer available.");
       const normalizedEmail = String(row.email).trim().toLowerCase();
       await lockEmail(tx, normalizedEmail);
+      assertActivationAllowed(row.role, invitationCompany(row));
       const companyId = invitationCompany(row), company = await companyFor(row.role, companyId, tx);
       // The issuing staff account must still have authority; the route layer also
       // rechecks permissions before issue/resend. Revoked issuers cannot activate.
