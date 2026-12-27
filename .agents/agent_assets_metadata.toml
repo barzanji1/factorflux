@@ -1142,3 +1142,31 @@ mtime_ms = 1798343037050
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/999818a2-498a-4caa-9990-647005a5e5b0/456bf25c-729c-469b-890b-477a25d41fed"
 storage_version_token = "1798343044503480"
 content_type = "text/csv"
+
+[[outputs]]
+id = "a6cocZC5mpIGf4J3wlcE8"
+uri = "file://generated-artifacts/sign-in/carrier-sign-in.jpg"
+type = "image"
+title = "Carrier sign-in (phone width)"
+description = "Development preview with the new TPF logo."
+logical_id = "d3a47af1-57c5-486c-a6ba-b85dbab128c7"
+content_hash = "sha256:ab018d233e53007b58ec43c72abf080c131cb1a59c025b14135d5e00f45cb7b4"
+size = 23801
+mtime_ms = 1798389193317
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/d3a47af1-57c5-486c-a6ba-b85dbab128c7/139cbac1-400b-4aaf-93f8-b2e39845be4c"
+storage_version_token = "1798389482877596"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "60to1MfVTfrMC5GRPcvjo"
+uri = "file://generated-artifacts/sign-in/broker-sign-in.jpg"
+type = "image"
+title = "Broker sign-in (desktop width)"
+description = "Development preview with the new TPF logo."
+logical_id = "e124f593-3b2c-45c0-83ed-990d1b472d49"
+content_hash = "sha256:db943cffff774ec8cd86ffc11b5966c775ab842c6b4220c4aec3e598f20eb3d9"
+size = 30735
+mtime_ms = 1798389194829
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/e124f593-3b2c-45c0-83ed-990d1b472d49/459aac8b-94fe-492d-b854-9df144d6e007"
+storage_version_token = "1798389483599442"
+content_type = "image/jpeg"
