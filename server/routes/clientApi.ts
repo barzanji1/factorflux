@@ -63,11 +63,14 @@ function intakeBody(req: any) {
   let types: unknown = body.documentTypes || [];
   if (typeof types === "string") { try { types = JSON.parse(types); } catch { throw new ClientApiError(400, "documentTypes must be a JSON array."); } }
   delete body.documentTypes;
+  let photos: unknown = body.photoDocuments || [];
+  if (typeof photos === "string") { try { photos = JSON.parse(photos); } catch { throw new ClientApiError(400, "photoDocuments must be a JSON array."); } }
+  delete body.photoDocuments;
   if (typeof body.acknowledgements === "string") {
     try { body.acknowledgements = JSON.parse(body.acknowledgements); }
     catch { throw new ClientApiError(400, "acknowledgements must be a JSON array."); }
   }
-  return { body, types, files: (req.files || []) as Express.Multer.File[] };
+  return { body, types, photos, files: (req.files || []) as Express.Multer.File[] };
 }
 export function registerClientApiRoutes(app: Express, deps: Dependencies, auth = createClientAuth()) {
   const router = Router();
@@ -172,7 +175,7 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
   router.get("/submissions", wrap(async (req, res) => res.json(await clientSubmissionPage(req.clientUser, req.query.page, req.query.search))));
   router.post("/submissions", uploadLimit, receiveDocuments, wrap(async (req, res) => {
     const value = intakeBody(req);
-    res.status(201).json(await createClientSubmission(req.clientUser, value.body, value.files, value.types, deps));
+    res.status(201).json(await createClientSubmission(req.clientUser, value.body, value.files, value.types, deps, value.photos));
   }));
   router.get("/submissions/:id", wrap(async (req, res) => {
     const id = clientId(req.params.id), detail = await clientSubmissionDetail(req.clientUser, id);
@@ -187,7 +190,7 @@ export function registerClientApiRoutes(app: Express, deps: Dependencies, auth =
     next();
   }), receiveDocuments, wrap(async (req, res) => {
     const value = intakeBody(req);
-    res.status(201).json(await addClientDocuments(req.clientUser, clientId(req.params.id), value.files, value.types));
+    res.status(201).json(await addClientDocuments(req.clientUser, clientId(req.params.id), value.files, value.types, value.photos));
   }));
   router.get("/submissions/:id/documents", wrap(async (req, res) =>
     res.json(await clientDocumentPage(req.clientUser, clientId(req.params.id), req.query.page))));

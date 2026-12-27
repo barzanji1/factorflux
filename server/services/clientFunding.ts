@@ -26,6 +26,12 @@ async function invoiceForSubmission(sub: any, tx: Pick<PoolClient, "query"> = po
     ORDER BY i.id LIMIT 2`, [sub.carrier_id, sub.funding_invoice_id, sub.invoice_number || null, sub.load_number || null, sub.broker_id])).rows;
   return matches.length === 1 ? matches[0] : null;
 }
+/** The one invoice a submission is linked to, using the same rule as funding progress. */
+export async function linkedInvoiceId(sub: { carrierId: number | null; fundingInvoiceId: number | null; invoiceNumber: string | null; loadNumber: string | null; brokerId: number | null }): Promise<number | null> {
+  const invoice = await invoiceForSubmission({ carrier_id: sub.carrierId, funding_invoice_id: sub.fundingInvoiceId,
+    invoice_number: sub.invoiceNumber, load_number: sub.loadNumber, broker_id: sub.brokerId });
+  return invoice?.id ?? null;
+}
 export async function clientFundingProgress(submissionId: number, canUpdate: boolean): Promise<ClientFundingProgress> {
   const sub = (await pool.query("SELECT * FROM carrier_submissions WHERE id=$1", [submissionId])).rows[0];
   if (!sub) throw new ClientApiError(404, "Submission not found.");

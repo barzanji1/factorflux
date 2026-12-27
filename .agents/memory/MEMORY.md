@@ -83,3 +83,4 @@
 - [SMS communication policy](sms-communication-policy.md) — confirmed sends, consent-safe carrier/broker threads, shared infrastructure and no live delivery without approval.
 - [Carrier legal integrity](carrier-legal-policy.md) — separate manual evidence from external verification; staff approval is not filing acceptance, and legal dates must not be inferred.
 - [Carrier load eligibility](carrier-load-eligibility.md) — categories decide load types and brokers on both portals; carriers see Load, staff keep Invoice.
+- [Production deploy trigger](railway-auto-deploy.md) — pushing main auto-deploys Railway; factorflux.io is Railway, factorflux.co DNS is not.

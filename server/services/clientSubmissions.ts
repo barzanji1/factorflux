@@ -15,7 +15,7 @@ import type { ClientIdentity } from "./clientApiAuth";
 import { ClientApiError, clientPage, clientTransaction } from "./clientApiCommon";
 import { ownedClientSubmission } from "./clientFunding";
 import { uploadDocumentToS3, deleteFromS3Strict, getSignedDownloadUrl } from "./s3Service";
-import { documentSizeMetadata } from "./documentCompression";
+import { documentSizeMetadata, photoToPdf } from "./documentCompression";
 
 export interface ClientIntakeChecks {
   preflight: (input: any, tx: any) => Promise<{ alerts: any[] }>;
@@ -125,11 +125,25 @@ function validateFile(file: Express.Multer.File) {
     : ["image/heic", "image/heif"].includes(file.mimetype) ? b.subarray(4, 8).toString() === "ftyp" : false;
   if (!valid) throw new ClientApiError(400, "Upload valid PDF, JPEG, PNG, TIFF or HEIC documents.");
 }
-async function prepareUploads(user: ClientIdentity, files: Express.Multer.File[], types: unknown): Promise<UploadedClientDocument[]> {
+/** Rewrites only the files the client marked as camera photos; returns nothing else changed. */
+async function convertPhotos(files: Express.Multer.File[], photos: unknown) {
+  const indexes = z.array(z.number().int().min(0).max(5)).max(6).parse(photos);
+  for (const index of new Set(indexes)) {
+    const file = files[index];
+    if (!file?.mimetype.startsWith("image/")) throw new ClientApiError(400, "A photo attachment is missing or is not an image.");
+    try { file.buffer = await photoToPdf(file.buffer); }
+    catch { throw new ClientApiError(400, "That photo could not be converted to PDF. Take it again."); }
+    file.mimetype = "application/pdf";
+    file.size = file.buffer.length;
+    file.originalname = `${file.originalname.replace(/\.[^./\\]*$/, "")}.pdf`;
+  }
+}
+async function prepareUploads(user: ClientIdentity, files: Express.Multer.File[], types: unknown, photos: unknown): Promise<UploadedClientDocument[]> {
   if (files.reduce((total, file) => total + file.size, 0) > 40 * 1024 * 1024) throw new ClientApiError(413, "Combined documents exceed 40 MB.");
   const parsedTypes = z.array(documentType).max(6).parse(types);
   if (parsedTypes.length !== files.length) throw new ClientApiError(400, "Supply one documentTypes entry for every uploaded document.");
   files.forEach(validateFile);
+  await convertPhotos(files, photos);
   const uploaded: UploadedClientDocument[] = [];
   try {
     for (let i = 0; i < files.length; i++) {
@@ -166,7 +180,7 @@ async function commitDocuments(tx: any, user: ClientIdentity, id: number, docs: 
     });
   }
 }
-export async function createClientSubmission(user: ClientIdentity, input: unknown, files: Express.Multer.File[], types: unknown, checks: ClientIntakeChecks) {
+export async function createClientSubmission(user: ClientIdentity, input: unknown, files: Express.Multer.File[], types: unknown, checks: ClientIntakeChecks, photos: unknown = []) {
   const data = submissionInput.parse(input);
   const current = (await db.select().from(carrierPortalUsers).where(eq(carrierPortalUsers.id, user.id)).limit(1))[0];
   if (!current || current.status !== "active" || current.carrierId !== user.carrierId) throw new ClientApiError(403, "Carrier access changed.");
@@ -184,7 +198,7 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
     throw new ClientApiError(400, "Rate confirmation and bill of lading are required.");
   }
   if (data.lumper === "yes" && !attached.includes("lumper_receipt")) throw new ClientApiError(400, "Attach the lumper receipt.");
-  const uploads = await prepareUploads(user, files, types);
+  const uploads = await prepareUploads(user, files, types, photos);
   try {
     const created = await db.transaction(async tx => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(92734012)`);
@@ -236,10 +250,10 @@ export async function createClientSubmission(user: ClientIdentity, input: unknow
     return clientSubmissionDetail(user, created.id);
   } catch (error) { await compensateUploads(uploads); throw error; }
 }
-export async function addClientDocuments(user: ClientIdentity, id: number, files: Express.Multer.File[], types: unknown) {
+export async function addClientDocuments(user: ClientIdentity, id: number, files: Express.Multer.File[], types: unknown, photos: unknown = []) {
   await ownedClientSubmission(user, id);
   if (!files.length) throw new ClientApiError(400, "Choose at least one document.");
-  const uploads = await prepareUploads(user, files, types);
+  const uploads = await prepareUploads(user, files, types, photos);
   try {
     await db.transaction(async tx => {
       const [sub] = await tx.select().from(carrierSubmissions).where(and(eq(carrierSubmissions.id, id), eq(carrierSubmissions.portalUserId, user.id))).for("update").limit(1);

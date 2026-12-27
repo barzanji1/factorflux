@@ -7,7 +7,9 @@ import PDFDocument from "pdfkit";
 import { pool } from "../db";
 import { createClientAuth, consumeClientRegistrationAttempt } from "./clientApiAuth";
 import { registerClientApiRoutes } from "../routes/clientApi";
-import { changeClientFundingStep, clientFundingProgress } from "./clientFunding";
+import { changeClientFundingStep, clientFundingProgress, linkedInvoiceId } from "./clientFunding";
+import { compressDocument } from "./documentCompression";
+import sharp from "sharp";
 import { deliverClientPush } from "./clientPush";
 import { deleteFromS3Strict } from "./s3Service";
 import { runInvoicePreflight } from "./invoicePreflight";
@@ -230,6 +232,28 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     assert.equal(dumpLoad.amount, "907.50"); assert.equal(dumpLoad.billingMethod, "hourly");
     assert.equal(dumpLoad.branchId, null, "Brokers without branches do not require one");
     objectKeys.push(...(await query("SELECT s3_key FROM carrier_submission_documents WHERE submission_id=$1", [dumpLoad.id])).rows.map(r => r.s3_key));
+    // Take a Photo arrives as an image and is stored as a PDF; a picked image stays an image.
+    const photo = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#336699" } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    const attach = (marks: string, name: string) => {
+      const data = new FormData();
+      data.append("documents", new Blob([new Uint8Array(photo)], { type: "image/jpeg" }), name);
+      data.append("documentTypes", JSON.stringify(["other"]));
+      data.append("photoDocuments", marks);
+      return fetch(`${base}/api/client/submissions/${dumpLoad.id}/documents`, { method: "POST", headers: { authorization: `Bearer ${tokenB}` }, body: data });
+    };
+    const converted = await attach("[0]", "camera-1.jpg"), convertedBody = await converted.json();
+    assert.equal(converted.status, 201, JSON.stringify(convertedBody));
+    assert.equal(convertedBody.items[0].mimeType, "application/pdf");
+    assert.equal(convertedBody.items[0].originalName, "camera-1.pdf");
+    const signed = await (await client(`/api/client/submissions/${dumpLoad.id}/documents/${convertedBody.items[0].id}/download`, tokenB)).json();
+    const stored = Buffer.from(await (await fetch(signed.url)).arrayBuffer());
+    assert.equal(stored.subarray(0, 5).toString(), "%PDF-");
+    assert.match(stored.toString("latin1"), /\/MediaBox \[0 0 612 459\]/, "EXIF rotation is applied to the page");
+    assert.ok((await compressDocument(stored, "application/pdf", 1)).buffer.subarray(0, 5).toString() === "%PDF-");
+    const picked = await (await attach("[]", "picked.jpg")).json();
+    assert.equal(picked.items[0].mimeType, "image/jpeg"); assert.equal(picked.items[0].originalName, "picked.jpg");
+    assert.equal((await attach("[1]", "camera-2.jpg")).status, 400);
+    objectKeys.push(...(await query("SELECT s3_key FROM carrier_submission_documents WHERE submission_id=$1", [dumpLoad.id])).rows.map(r => r.s3_key));
     const frequent = await (await client("/api/client/brokers?loadType=dump_truck_ticket", tokenB)).json();
     assert.deepEqual(frequent.frequent.map((b: any) => b.id), [dumpBroker]);
     assert.equal((await client(`/api/client/submissions/${submissionId}`, tokenB)).status, 404);
@@ -287,6 +311,8 @@ test("Client API: verified contact binding, JWT isolation, intake, real S3 docum
     const invoice = (await query(`INSERT INTO invoices(invoice_number,carrier_invoice_number,load_number,client_id,broker_id,load_id,amount,status,submitted_by)
       VALUES($1,$2,$3,$4,$5,NULL,'1000.00','funded',$6) RETURNING id`, [`INT-${suffix}`, null, submissionBody.loadNumber, carrierA, broker, admin])).rows[0].id;
     await assert.rejects(changeClientFundingStep(submissionId, admin, { fundingStatus: "funded", expectedStatus: "under_review" }), /completed and verified/);
+    assert.equal(await linkedInvoiceId({ carrierId: carrierA, fundingInvoiceId: null, invoiceNumber: null, loadNumber: submissionBody.loadNumber, brokerId: broker }), invoice,
+      "A load without a carrier invoice reference still links to its invoice, so funding receipts stay reachable");
     const payout = (await query(`INSERT INTO payouts(invoice_id,client_id,invoice_amount,advance_rate,fee_rate,advance_amount,fee_amount,reserve_amount,net_payout)
       VALUES($1,$2,1000,95,2,950,19.88,50,930.12) RETURNING id`, [invoice, carrierA])).rows[0].id;
     assert.equal((await clientFundingProgress(submissionId, true)).fundingVerified, false);

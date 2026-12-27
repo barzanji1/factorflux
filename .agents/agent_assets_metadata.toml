@@ -1128,3 +1128,17 @@ mtime_ms = 1798136224949
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/065cb522-3b81-4463-a284-17381f4a8901/26d58f91-fabb-471a-a34a-35389d76a44e"
 storage_version_token = "1798136247199424"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "lMQaXdKJgb6yN2VWodKcP"
+uri = "file://generated-artifacts/classification-report/classification-exceptions.csv"
+type = "table"
+title = "OTR/Dump classification exceptions"
+description = "Read-only list from live data: 2 active carriers and 303 active brokers with no OTR or Dump category."
+logical_id = "999818a2-498a-4caa-9990-647005a5e5b0"
+content_hash = "sha256:4e657057a812a79869b30740656caf19fd5985fd5546a9545f458488bf7ed9ea"
+size = 46203
+mtime_ms = 1798343037050
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/999818a2-498a-4caa-9990-647005a5e5b0/456bf25c-729c-469b-890b-477a25d41fed"
+storage_version_token = "1798343044503480"
+content_type = "text/csv"

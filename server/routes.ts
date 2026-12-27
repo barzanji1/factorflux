@@ -80,6 +80,7 @@ import { deleteClientMirror } from "./services/firestore-record";
 import { db, workerDb, workerPool } from "./db";
 import { LOAD_TYPES, isLoadType } from "@shared/load-types";
 import { SUBMISSION_ACKNOWLEDGMENT, SUBMISSION_ACKNOWLEDGMENT_CODE } from "@shared/carrier-load";
+import { linkedInvoiceId } from "./services/clientFunding";
 import { brokerHasBranches, carrierSafeAlerts, isEligibleBroker, permittedLoadTypes, searchEligibleBrokers } from "./services/carrierLoadRules";
 import {
   getFmcsaKeyStatus,
@@ -13359,9 +13360,16 @@ RESPOND:
       const docs = subIds.length
         ? await db.select().from(carrierSubmissionDocs).where(inArray(carrierSubmissionDocs.submissionId, subIds))
         : [];
+      const linkedInvoices = new Map<number, number>();
+      for (const s of subs) {
+        const invoiceId = await linkedInvoiceId(s);
+        if (invoiceId) linkedInvoices.set(s.id, invoiceId);
+      }
       const submissionInvoiceNumbers = subs.map(s => s.invoiceNumber).filter((value): value is string => Boolean(value));
-      const receiptRows = submissionInvoiceNumbers.length
+      const linkedIds = Array.from(linkedInvoices.values());
+      const receiptRows = submissionInvoiceNumbers.length || linkedIds.length
         ? await db.select({
+            invoiceId: invoices.id,
             carrierInvoiceNumber: invoices.carrierInvoiceNumber,
             carrierId: invoices.clientId,
             receipt: fundingReceipts,
@@ -13369,7 +13377,10 @@ RESPOND:
             .innerJoin(invoices, eq(fundingReceipts.invoiceId, invoices.id))
             .where(and(
               eq(invoices.clientId, req.portalUser.carrierId),
-              inArray(invoices.carrierInvoiceNumber, submissionInvoiceNumbers),
+              or(
+                submissionInvoiceNumbers.length ? inArray(invoices.carrierInvoiceNumber, submissionInvoiceNumbers) : undefined,
+                linkedIds.length ? inArray(invoices.id, linkedIds) : undefined,
+              ),
             ))
             .orderBy(desc(fundingReceipts.version))
         : [];
@@ -13377,7 +13388,8 @@ RESPOND:
         ...s,
         documents: docs.filter((d) => d.submissionId === s.id),
         receipts: receiptRows
-          .filter(row => row.carrierInvoiceNumber === s.invoiceNumber && row.carrierId === s.carrierId)
+          .filter(row => row.carrierId === s.carrierId && (row.invoiceId === linkedInvoices.get(s.id)
+            || Boolean(s.invoiceNumber) && row.carrierInvoiceNumber === s.invoiceNumber))
           .map(row => ({
             receiptNo: row.receipt.receiptNo,
             version: row.receipt.version,
@@ -13885,12 +13897,14 @@ RESPOND:
         eq(carrierSubmissions.portalUserId, req.portalUser.id),
         eq(carrierSubmissions.carrierId, req.portalUser.carrierId),
       )).limit(1);
-      if (!submission?.invoiceNumber || !submission.carrierId) return res.status(404).json({ message: "Funding receipt not found" });
+      if (!submission?.carrierId) return res.status(404).json({ message: "Funding receipt not found" });
       const receipt = await getFundingReceipt(receiptNo, version);
       if (!receipt) return res.status(404).json({ message: "Funding receipt not found" });
+      const linkedId = await linkedInvoiceId(submission);
+      if (linkedId !== receipt.invoiceId && !submission.invoiceNumber) return res.status(404).json({ message: "Funding receipt not found" });
       const [invoice] = await db.select({ id: invoices.id }).from(invoices).where(and(
         eq(invoices.id, receipt.invoiceId),
-        eq(invoices.carrierInvoiceNumber, submission.invoiceNumber),
+        linkedId === receipt.invoiceId ? undefined : eq(invoices.carrierInvoiceNumber, submission.invoiceNumber!),
         eq(invoices.clientId, submission.carrierId),
       )).limit(1);
       if (!invoice) return res.status(404).json({ message: "Funding receipt not found" });

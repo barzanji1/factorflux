@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import PDFDocument from "pdfkit";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
@@ -68,6 +69,20 @@ export async function compressDocument(buffer: Buffer, mimeType: string, thresho
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** One upright, one-page PDF from a camera photo. Ordinary uploads are never passed here. */
+export async function photoToPdf(image: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(image).rotate().resize({ width: 2400, height: 2400, fit: "inside", withoutEnlargement: true })
+    .flatten({ background: "#ffffff" }).jpeg({ quality: 88 }).toBuffer({ resolveWithObject: true });
+  const size: [number, number] = [612, Math.round(612 * info.height / info.width * 100) / 100];
+  const doc = new PDFDocument({ size, margin: 0 }), chunks: Buffer[] = [];
+  const done = new Promise<Buffer>((resolve, reject) => {
+    doc.on("data", chunk => chunks.push(chunk)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
+  });
+  doc.image(data, 0, 0, { width: size[0], height: size[1] });
+  doc.end();
+  return done;
 }
 
 type UploadFile = Pick<Express.Multer.File, "buffer" | "mimetype" | "size" | "originalname"> & {

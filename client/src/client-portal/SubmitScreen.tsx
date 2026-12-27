@@ -11,7 +11,7 @@ import { useBrokers, useBranches, useOptions } from "./hooks";
 import { ErrorBox, Field, LoadingRows, Topline } from "./shared";
 
 type DocType="rate_confirmation"|"bol"|"lumper_receipt"|"other";
-type UploadDoc={file:File;type:DocType};
+type UploadDoc={file:File;type:DocType;photo?:boolean};
 type Choice={id:number;name:string};
 const blockingAlert=(a:Alert)=>a.blocking===true||a.severity==="block"||a.severity==="blocking";
 const needsAck=(a:Alert)=>a.requiresAcknowledgement===true||a.severity==="ack";
@@ -73,7 +73,7 @@ export function SubmitPage() {
   function addFiles(files:FileList|null,type:DocType){const added=Array.from(files||[]).map(file=>({file,type}));if(!added.length)return;setDocs(old=>[...old,...added]);setError("");}
   async function camera(){
     setError("");setCameraBusy(true);
-    try{const camera=await import("@capacitor/camera");const photo=await camera.Camera.getPhoto({quality:85,allowEditing:false,resultType:camera.CameraResultType.DataUrl,source:camera.CameraSource.Camera});if(photo.dataUrl){const blob=await (await fetch(photo.dataUrl)).blob();const file=new File([blob],`camera-${Date.now()}.${photo.format||"jpg"}`,{type:blob.type||"image/jpeg"});setDocs(old=>[...old,{file,type:slots.some(s=>s.type===cameraType)?cameraType:"other" as DocType}].slice(0,6));}}
+    try{const camera=await import("@capacitor/camera");const photo=await camera.Camera.getPhoto({quality:85,allowEditing:false,resultType:camera.CameraResultType.DataUrl,source:camera.CameraSource.Camera});if(photo.dataUrl){const blob=await (await fetch(photo.dataUrl)).blob();const file=new File([blob],`camera-${Date.now()}.${photo.format||"jpg"}`,{type:blob.type||"image/jpeg"});setDocs(old=>[...old,{file,type:slots.some(s=>s.type===cameraType)?cameraType:"other" as DocType,photo:true}].slice(0,6));}}
     catch(e){setError(e instanceof Error?e.message:"Camera was unavailable.");}finally{setCameraBusy(false);}
   }
   function startAnother(){setSuccess(null);setValues(emptyValues);setBilling(emptyBilling);chooseBroker(null);setSearch("");setTerm("");setDocs([]);setAcknowledged(false);setError("");setProgress(0);}
@@ -95,6 +95,7 @@ export function SubmitPage() {
       ...(dump?billingInputs(billing,amount):{amount}),acknowledged:String(acknowledged)}).forEach(([key,value])=>data.append(key,String(value)));
     docs.forEach(({file})=>data.append("documents",file,file.name));
     data.append("documentTypes",JSON.stringify(docs.map(doc=>doc.type)));
+    data.append("photoDocuments",JSON.stringify(docs.flatMap((doc,index)=>doc.photo?[index]:[])));
     data.append("acknowledgements",JSON.stringify(requiredAlerts.filter(a=>acks[a.code]).map(a=>({code:a.code}))));
     const session=await getSession();if(!session){navigate("/portal/sign-in");return;}
     setProgress(0);setSubmitting(true);
@@ -178,9 +179,9 @@ export function SubmitPage() {
           <label className="cp-filebox" style={{cursor:"pointer"}}><span className="cp-file-icon"><Paperclip size={17}/></span><span className="cp-file-copy"><strong>{docs.filter(d=>d.type===slot.type).length?`${docs.filter(d=>d.type===slot.type).length} selected`:"Choose file"}</strong><small>{docs.filter(d=>d.type===slot.type).map(d=>d.file.name).join(", ")||"Select a document from this device"}</small></span><input type="file" data-doc={slot.type} accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.heic,.heif,application/pdf,image/jpeg,image/png,image/tiff,image/heic,image/heif" multiple={slot.type==="other"} onChange={e=>{addFiles(e.target.files,slot.type);e.target.value="";}}/></label>
         </Field>)}
         <Field label="Photo document type"><select value={slots.some(s=>s.type===cameraType)?cameraType:"other"} onChange={e=>setCameraType(e.target.value as DocType)}>{slots.map(s=><option key={s.type} value={s.type}>{s.label}</option>)}</select></Field>
-        <div className="cp-field"><label>Use camera</label><button type="button" className="cp-btn outline" disabled={cameraBusy||docs.length>=6} onClick={()=>void camera()}><Upload size={16}/>{cameraBusy?"Opening camera…":"Take a Photo"}</button><span className="cp-help">Available on supported mobile devices.</span></div>
+        <div className="cp-field"><label>Use camera</label><button type="button" className="cp-btn outline" disabled={cameraBusy||docs.length>=6} onClick={()=>void camera()}><Upload size={16}/>{cameraBusy?"Opening camera…":"Take a Photo"}</button><span className="cp-help">Photos are attached as PDF.</span></div>
       </div>
-      {docs.length>0&&<div className="cp-list" style={{marginTop:12}}>{docs.map((d,i)=><div className="cp-filebox" key={`${d.file.name}-${i}`}><div className="cp-file-icon"><FileText size={17}/></div><div className="cp-file-copy"><strong>{docLabel(d.type)}</strong><small>{d.file.name} · {(d.file.size/1024/1024).toFixed(1)} MB</small></div><button type="button" className="cp-icon-btn" aria-label={`Remove ${d.file.name}`} onClick={()=>setDocs(old=>old.filter((_,n)=>n!==i))}><X size={15}/></button></div>)}</div>}
+      {docs.length>0&&<div className="cp-list" style={{marginTop:12}}>{docs.map((d,i)=><div className="cp-filebox" key={`${d.file.name}-${i}`}><div className="cp-file-icon"><FileText size={17}/></div><div className="cp-file-copy"><strong>{docLabel(d.type)}</strong><small>{d.file.name} · {(d.file.size/1024/1024).toFixed(1)} MB{d.photo?" · will attach as PDF":""}</small></div><button type="button" className="cp-icon-btn" aria-label={`Remove ${d.file.name}`} onClick={()=>setDocs(old=>old.filter((_,n)=>n!==i))}><X size={15}/></button></div>)}</div>}
       {fileBad&&<div className="cp-error">Choose up to six documents, no more than 20 MB each or 40 MB total.</div>}
 
       <hr className="cp-divider"/>
