@@ -832,7 +832,7 @@ export default function PortalSubmissionsPage() {
                     )}
                   </div>
                   {(detail as any).brokerNotes && (
-                    <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <p className="rounded-lg bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] px-3 py-2 text-xs text-amber-900">
                       <strong>Broker Note:</strong> {(detail as any).brokerNotes}
                     </p>
                   )}
@@ -842,16 +842,16 @@ export default function PortalSubmissionsPage() {
                     </p>
                   )}
                   {(detail as any).diffs?.length > 0 && (
-                    <div className="overflow-x-auto rounded-lg border border-amber-200/80 bg-white">
+                    <div className="overflow-x-auto rounded-lg border border-[var(--ff-backoffice-line)]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-amber-50/70 text-[11px] text-amber-900">
+                        <thead className="bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_12%,var(--ff-backoffice-panel))] text-[11px] text-amber-900">
                           <tr>
                             <th className="px-3 py-1.5">Field</th>
                             <th className="px-3 py-1.5">Original</th>
                             <th className="px-3 py-1.5">Revised</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[var(--ff-backoffice-line)]">
                           {(detail as any).diffs.map((d: any) => (
                             <tr key={d.field}>
                               <td className="px-3 py-1.5 font-medium text-slate-700">{d.label}</td>
@@ -941,7 +941,7 @@ export default function PortalSubmissionsPage() {
 
               <NeuCard className="space-y-3 p-4">
                 {(detail as any).ruleEvaluation && (
-                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-xs space-y-1.5">
+                  <div className="rounded-lg border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] p-3 text-xs space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold uppercase tracking-[0.08em] text-[#555]">Applicable Document Rules</span>
                       {(detail as any).ruleEvaluation.carrierCategories?.length > 0 && (
@@ -985,7 +985,7 @@ export default function PortalSubmissionsPage() {
                     onChange={(event) => setEditNotes(event.target.value)}
                     rows={3}
                     placeholder="Add notes for the carrier"
-                    className="min-w-0 resize-none rounded-xl border-0 bg-[#e0e0e0] text-[#333] shadow-[inset_5px_5px_10px_#b8b8b8,inset_-5px_-5px_10px_#fff]"
+                    className="min-w-0 resize-none rounded-xl border border-[var(--ff-backoffice-line)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-ink)]"
                   />
                 </div>
                 <div className="flex flex-wrap justify-end gap-2">

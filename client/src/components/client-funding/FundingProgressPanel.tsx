@@ -59,21 +59,21 @@ function StepTimeline({ progress }: { progress: ClientFundingProgress }) {
     <ol aria-label="Client funding progress" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-0">
       {STEP_ORDER.map((step, index) => {
         const complete = index <= currentIndex;
-        const tone = step === "received" ? "border-[#b95454] bg-[#f5e5e5] text-[#963f3f]"
-          : step === "under_review" ? "border-[#c79b42] bg-[#f4eddb] text-[#80621f]"
-          : "border-[#57927b] bg-[#e2eee8] text-[#326c56]";
+        const tone = step === "received" ? "border-[color-mix(in_srgb,var(--ff-backoffice-cyan)_45%,transparent)] bg-[color-mix(in_srgb,var(--ff-backoffice-cyan)_14%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-cyan)]"
+          : step === "under_review" ? "border-[color-mix(in_srgb,var(--ff-backoffice-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--ff-backoffice-warning)_14%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-warning)]"
+          : "border-[color-mix(in_srgb,var(--ff-backoffice-success)_45%,transparent)] bg-[color-mix(in_srgb,var(--ff-backoffice-success)_14%,var(--ff-backoffice-panel))] text-[var(--ff-backoffice-success)]";
         return (
           <li key={step} className="relative min-w-0 sm:px-3 first:sm:pl-0 last:sm:pr-0">
             {index < STEP_ORDER.length - 1 && (
-              <span aria-hidden="true" className={`absolute left-[1.15rem] top-6 hidden h-px w-[calc(100%-1rem)] sm:block ${index < currentIndex ? "bg-[#8aa99a]" : "bg-[#c7c7c7]"}`} />
+              <span aria-hidden="true" className={`absolute left-[1.15rem] top-6 hidden h-px w-[calc(100%-1rem)] sm:block ${index < currentIndex ? "bg-[var(--ff-backoffice-success)]" : "bg-[var(--ff-backoffice-line-strong)]"}`} />
             )}
             <div className="relative flex items-start gap-3 sm:flex-col sm:gap-2">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${complete ? tone : "border-[#c8c8c8] bg-[#e0e0e0] text-[#888]"}`}>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${complete ? tone : "border-[var(--ff-backoffice-line-strong)] bg-[var(--ff-backoffice-panel-raised)] text-[var(--ff-backoffice-muted)]"}`}>
                 {complete ? <Check className="h-4 w-4" aria-hidden="true" /> : index + 1}
               </span>
               <span className="min-w-0 pt-0.5 sm:pt-0">
-                <span className={`block text-sm font-semibold ${complete ? "text-[#333]" : "text-[#777]"}`}>{STEP_DETAILS[step].label}</span>
-                <span className="mt-0.5 block text-xs text-[#777]">
+                <span className={`block text-sm font-semibold ${complete ? "text-[var(--ff-backoffice-ink)]" : "text-[var(--ff-backoffice-muted)]"}`}>{STEP_DETAILS[step].label}</span>
+                <span className="mt-0.5 block text-xs text-[var(--ff-backoffice-muted)]">
                   {timestamps[step] ? formatDate(timestamps[step]) : `Not yet · ${STEP_DETAILS[step].description}`}
                 </span>
               </span>
@@ -112,16 +112,16 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
   const trimmedMessage = message.trim();
 
   return (
-    <section aria-labelledby={`funding-notes-heading-${submissionId}`} className="space-y-4 border-t border-[#c9c9c9] pt-5">
+    <section aria-labelledby={`funding-notes-heading-${submissionId}`} className="space-y-4 border-t border-[var(--ff-backoffice-line)] pt-5">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 id={`funding-notes-heading-${submissionId}`} className="flex items-center gap-2 text-base font-semibold text-[#333]">
+          <h3 id={`funding-notes-heading-${submissionId}`} className="flex items-center gap-2 text-base font-semibold text-[var(--ff-backoffice-ink)]">
             <MessageSquareText className="h-4 w-4 text-[#168d99]" aria-hidden="true" />
             Notes shared with client
           </h3>
-          <p className="mt-1 text-xs text-[#777]">These notes are visible to the carrier. Private staff notes are kept separate.</p>
+          <p className="mt-1 text-xs text-[var(--ff-backoffice-muted)]">These notes are visible to the carrier. Private staff notes are kept separate.</p>
         </div>
-        {notes && <span className="text-xs text-[#777]">{notes.total} {notes.total === 1 ? "message" : "messages"}</span>}
+        {notes && <span className="text-xs text-[var(--ff-backoffice-muted)]">{notes.total} {notes.total === 1 ? "message" : "messages"}</span>}
       </header>
 
       {notesQuery.isLoading ? (
@@ -129,7 +129,7 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
           <p role="status">Loading notes…</p>
         </div>
       ) : notesQuery.isError ? (
-        <div role="alert" className="rounded-xl bg-[#f4e5e2] p-3 text-sm text-[#8b4e4e]">
+        <div role="alert" className="rounded-xl bg-[color-mix(in_srgb,var(--ff-backoffice-danger)_12%,var(--ff-backoffice-panel))] p-3 text-sm text-[var(--ff-backoffice-danger)]">
           <p>{errorText(notesQuery.error)}</p>
           <NeuButton type="button" onClick={() => void notesQuery.refetch()} className="mt-2 min-h-9 px-3 py-1.5 text-xs">
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Retry
@@ -140,23 +140,23 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
           {notes?.items.length ? (
             <ol className="max-h-80 space-y-3 overflow-y-auto pr-1" aria-label="Client-visible note history">
               {notes.items.map((note) => (
-                <li key={note.id} className={`rounded-xl p-3 ${note.senderType === "staff" ? "ml-0 bg-[#dcebed] sm:ml-8" : "mr-0 bg-[#e9e5dc] sm:mr-8"}`}>
+                <li key={note.id} className={`rounded-xl p-3 ${note.senderType === "staff" ? "ml-0 bg-[color-mix(in_srgb,var(--ff-backoffice-cyan)_12%,var(--ff-backoffice-panel))] sm:ml-8" : "mr-0 bg-[var(--ff-backoffice-panel-raised)] sm:mr-8"}`}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <span className="text-xs font-semibold text-[#444]"><StaffName userId={note.senderType === "staff" ? note.staffUserId : undefined}>{note.authorName}</StaffName>{note.senderType === "staff" ? " · TPF staff" : " · Carrier"}</span>
-                    <time dateTime={note.createdAt} className="text-[11px] text-[#777]">{formatDate(note.createdAt)}</time>
+                    <span className="text-xs font-semibold text-[var(--ff-backoffice-ink)]"><StaffName userId={note.senderType === "staff" ? note.staffUserId : undefined}>{note.authorName}</StaffName>{note.senderType === "staff" ? " · TPF staff" : " · Carrier"}</span>
+                    <time dateTime={note.createdAt} className="text-[11px] text-[var(--ff-backoffice-muted)]">{formatDate(note.createdAt)}</time>
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#444]">{note.message}</p>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--ff-backoffice-ink)]">{note.message}</p>
                 </li>
               ))}
             </ol>
           ) : (
-            <div className="rounded-xl bg-[#dedede] px-4 py-5 text-center text-sm text-[#777]">
+            <div className="rounded-xl bg-[var(--ff-backoffice-panel-raised)] px-4 py-5 text-center text-sm text-[var(--ff-backoffice-muted)]">
               No client-visible notes yet. Use this thread for funding updates the carrier should see.
             </div>
           )}
 
           {pageCount > 1 && (
-            <div className="flex items-center justify-between gap-3 text-xs text-[#666]">
+            <div className="flex items-center justify-between gap-3 text-xs text-[var(--ff-backoffice-muted)]">
               <span>Page {page} of {pageCount}</span>
               <div className="flex gap-2">
                 <NeuButton type="button" size="sm" disabled={page <= 1 || notesQuery.isFetching} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</NeuButton>
@@ -175,7 +175,7 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
             if (trimmedMessage.length > 0 && trimmedMessage.length <= 2000 && !sendNote.isPending) sendNote.mutate(trimmedMessage);
           }}
         >
-          <label htmlFor={`funding-note-message-${submissionId}`} className="text-xs font-semibold text-[#555]">Reply as TPF staff</label>
+          <label htmlFor={`funding-note-message-${submissionId}`} className="text-xs font-semibold text-[var(--ff-backoffice-ink)]">Reply as TPF staff</label>
           <NeuTextarea
             id={`funding-note-message-${submissionId}`}
             value={message}
@@ -187,16 +187,16 @@ function FundingNotes({ submissionId, canUpdate }: { submissionId: number; canUp
             className="min-h-20"
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] text-[#777]">{message.length}/2000 characters</span>
+            <span className="text-[11px] text-[var(--ff-backoffice-muted)]">{message.length}/2000 characters</span>
             <NeuButton type="submit" variant="accent" size="sm" disabled={!trimmedMessage || trimmedMessage.length > 2000 || sendNote.isPending} className="min-h-9">
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
               {sendNote.isPending ? "Sending…" : "Send client-visible note"}
             </NeuButton>
           </div>
-          {sendNote.isError && <p role="alert" className="text-xs text-[#963f3f]">{errorText(sendNote.error)}</p>}
+          {sendNote.isError && <p role="alert" className="text-xs text-[var(--ff-backoffice-danger)]">{errorText(sendNote.error)}</p>}
         </form>
       ) : (
-        <p className="rounded-lg bg-[#e0e0e0] px-3 py-2 text-xs text-[#777]">You have view-only access to this client-visible thread.</p>
+        <p className="rounded-lg bg-[var(--ff-backoffice-panel-raised)] px-3 py-2 text-xs text-[var(--ff-backoffice-muted)]">You have view-only access to this client-visible thread.</p>
       )}
     </section>
   );
@@ -263,7 +263,7 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
   if (progressQuery.isError) {
     return (
       <NeuCard className="flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <p role="alert" className="flex items-start gap-2 text-sm text-[#8b4e4e]">
+        <p role="alert" className="flex items-start gap-2 text-sm text-[var(--ff-backoffice-danger)]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           {errorText(progressQuery.error)}
         </p>
@@ -285,40 +285,40 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
     <NeuCard className="space-y-5 p-4 sm:p-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#888]">Carrier funding update</p>
-          <h2 className="mt-1 break-words text-lg font-semibold text-[#333]">Funding progress <span className="font-mono text-sm font-medium text-[#777]">· {progress.number}</span></h2>
-          <p className="mt-1 text-xs text-[#777]">Shared progress for the carrier submission. This is not a payment action.</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--ff-backoffice-muted)]">Carrier funding update</p>
+          <h2 className="mt-1 break-words text-lg font-semibold text-[var(--ff-backoffice-ink)]">Funding progress <span className="font-mono text-sm font-medium text-[var(--ff-backoffice-muted)]">· {progress.number}</span></h2>
+          <p className="mt-1 text-xs text-[var(--ff-backoffice-muted)]">Shared progress for the carrier submission. This is not a payment action.</p>
         </div>
         <NeuBadge tone={progress.fundingStatus === "received" ? "neutral" : progress.fundingStatus === "under_review" ? "warning" : "success"} className="w-fit capitalize">
           {STEP_DETAILS[progress.fundingStatus].label}
         </NeuBadge>
       </header>
 
-      <div className="rounded-2xl bg-[#e0e0e0] p-4 sm:p-5">
+      <div className="rounded-2xl bg-[var(--ff-backoffice-panel-raised)] p-4 sm:p-5">
         <StepTimeline progress={progress} />
       </div>
 
       {lastChange && (
-        <div className="flex flex-wrap items-start gap-2 rounded-xl bg-[#e0e0e0] px-3 py-2.5 text-xs text-[#666]">
+        <div className="flex flex-wrap items-start gap-2 rounded-xl bg-[var(--ff-backoffice-panel-raised)] px-3 py-2.5 text-xs text-[var(--ff-backoffice-muted)]">
           <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#168d99]" aria-hidden="true" />
-          <p>Last changed by <span className="font-semibold text-[#444]"><StaffName userId={(lastChange as typeof lastChange & { actorId?: string | null }).actorId}>{lastChange.actorName}</StaffName></span> on {formatDate(lastChange.changedAt)}.</p>
+          <p>Last changed by <span className="font-semibold text-[var(--ff-backoffice-ink)]"><StaffName userId={(lastChange as typeof lastChange & { actorId?: string | null }).actorId}>{lastChange.actorName}</StaffName></span> on {formatDate(lastChange.changedAt)}.</p>
         </div>
       )}
 
       {progress.fundingStatus === "funded" && (
-        <div role="note" className="flex items-start gap-2 rounded-xl bg-[#e2eee8] px-3 py-2.5 text-xs text-[#326c56]">
+        <div role="note" className="flex items-start gap-2 rounded-xl bg-[color-mix(in_srgb,var(--ff-backoffice-success)_12%,var(--ff-backoffice-panel))] px-3 py-2.5 text-xs text-[var(--ff-backoffice-success)]">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>Funded reflects verified funding progress only. This panel never initiates or reverses a payment.</p>
         </div>
       )}
 
       {progress.canUpdate && (
-        <div className="space-y-4 border-t border-[#c9c9c9] pt-4">
+        <div className="space-y-4 border-t border-[var(--ff-backoffice-line)] pt-4">
           {nextStep && (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-semibold text-[#444]">Advance progress</p>
-                <p className="mt-0.5 text-xs text-[#777]">Only the next sequential step can be selected.</p>
+                <p className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">Advance progress</p>
+                <p className="mt-0.5 text-xs text-[var(--ff-backoffice-muted)]">Only the next sequential step can be selected.</p>
               </div>
               <NeuButton
                 type="button"
@@ -333,20 +333,20 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
           )}
 
           {nextStep === "funded" && !progress.fundingVerified && (
-            <p className="text-xs text-[#80621f]">Funding cannot be marked complete until funding verification is confirmed.</p>
+            <p className="text-xs text-[var(--ff-backoffice-warning)]">Funding cannot be marked complete until funding verification is confirmed.</p>
           )}
 
           {earlierSteps.length > 0 && (
-            <div className="space-y-3 rounded-xl bg-[#e0e0e0] p-3">
-              <label htmlFor={`funding-revert-step-${progress.submissionId}`} className="block text-sm font-semibold text-[#444]">Correct a previous step</label>
-              <p className="text-xs text-[#777]">Reversing progress changes the client-visible status only; it does not reverse a payment.</p>
+            <div className="space-y-3 rounded-xl bg-[var(--ff-backoffice-panel-raised)] p-3">
+              <label htmlFor={`funding-revert-step-${progress.submissionId}`} className="block text-sm font-semibold text-[var(--ff-backoffice-ink)]">Correct a previous step</label>
+              <p className="text-xs text-[var(--ff-backoffice-muted)]">Reversing progress changes the client-visible status only; it does not reverse a payment.</p>
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
                 <select
                   id={`funding-revert-step-${progress.submissionId}`}
                   aria-label="Earlier funding step"
                   value={reverseTarget}
                   onChange={(event) => setReverseTarget(event.target.value as FundingStep | "")}
-                  className="min-h-11 w-full rounded-xl border-0 bg-[#e0e0e0] px-3 text-sm text-[#333] shadow-[inset_4px_4px_8px_#b8b8b8,inset_-4px_-4px_8px_#fff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]"
+                  className="min-h-11 w-full rounded-xl border-0 bg-[var(--ff-backoffice-panel-raised)] px-3 text-sm text-[var(--ff-backoffice-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27aab8]"
                 >
                   <option value="">Choose earlier step</option>
                   {earlierSteps.map((step) => <option key={step} value={step}>{STEP_DETAILS[step].label}</option>)}
@@ -368,30 +368,30 @@ export function FundingProgressPanel({ submissionId, invoiceId }: FundingProgres
                   {updateStep.isPending ? "Saving…" : "Revert Step"}
                 </NeuButton>
               </div>
-              <p className="text-right text-[11px] text-[#777]">{reason.length}/1000 characters</p>
+              <p className="text-right text-[11px] text-[var(--ff-backoffice-muted)]">{reason.length}/1000 characters</p>
             </div>
           )}
-          {updateStep.isError && <p role="alert" className="flex items-start gap-2 text-sm text-[#963f3f]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{errorText(updateStep.error)}</p>}
+          {updateStep.isError && <p role="alert" className="flex items-start gap-2 text-sm text-[var(--ff-backoffice-danger)]"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{errorText(updateStep.error)}</p>}
         </div>
       )}
 
-      <section aria-labelledby={`funding-history-heading-${progress.submissionId}`} className="border-t border-[#c9c9c9] pt-4">
-        <h3 id={`funding-history-heading-${progress.submissionId}`} className="text-sm font-semibold text-[#444]">Progress audit history</h3>
+      <section aria-labelledby={`funding-history-heading-${progress.submissionId}`} className="border-t border-[var(--ff-backoffice-line)] pt-4">
+        <h3 id={`funding-history-heading-${progress.submissionId}`} className="text-sm font-semibold text-[var(--ff-backoffice-ink)]">Progress audit history</h3>
         {history.length ? (
           <ol className="mt-3 space-y-3">
             {history.map((entry) => (
               <li key={entry.id} className="flex gap-3 text-xs">
                 <span aria-hidden="true" className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-[#168d99]" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[#444]"><span className="font-semibold">{STEP_DETAILS[entry.from].label}</span> → <span className="font-semibold">{STEP_DETAILS[entry.to].label}</span></p>
-                  <p className="mt-1 text-[#777]"><StaffName userId={(entry as typeof entry & { actorId?: string | null }).actorId}>{entry.actorName}</StaffName> · {formatDate(entry.changedAt)}</p>
-                  {entry.reason && <p className="mt-1 whitespace-pre-wrap break-words text-[#666]">Reason: {entry.reason}</p>}
+                  <p className="text-[var(--ff-backoffice-ink)]"><span className="font-semibold">{STEP_DETAILS[entry.from].label}</span> → <span className="font-semibold">{STEP_DETAILS[entry.to].label}</span></p>
+                  <p className="mt-1 text-[var(--ff-backoffice-muted)]"><StaffName userId={(entry as typeof entry & { actorId?: string | null }).actorId}>{entry.actorName}</StaffName> · {formatDate(entry.changedAt)}</p>
+                  {entry.reason && <p className="mt-1 whitespace-pre-wrap break-words text-[var(--ff-backoffice-muted)]">Reason: {entry.reason}</p>}
                 </div>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="mt-2 text-xs text-[#777]">No status changes have been recorded.</p>
+          <p className="mt-2 text-xs text-[var(--ff-backoffice-muted)]">No status changes have been recorded.</p>
         )}
       </section>
 
