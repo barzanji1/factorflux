@@ -33,7 +33,7 @@ export async function prepareNativeSwitch() {
 }
 
 export function installIdentityBoundary() {
-  const protectedPage = () => !/^\/(?:login|activate|register|reset-password|forgot-password|privacy|sms-consent|sms-terms)\/?$/.test(location.pathname);
+  const protectedPage = () => !/^\/(?:login|activate|register|reset-password|forgot-password|privacy|sms-consent|sms-terms|support)\/?$/.test(location.pathname);
   function conceal() { document.documentElement.style.visibility = 'hidden'; }
   window.addEventListener('storage', event => {
     if (!protectedPage()) return;

@@ -11,9 +11,9 @@ test("staff source has no native literal record links or document-assignment nav
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const file = join(directory, entry.name);
       if (entry.isDirectory()) {
-        // Public consent/policy pages are an independent entry root too; their
+        // Public consent/policy and support pages are independent entry roots too; their
         // native links must reload the correct root instead of the staff router.
-        if (!["portal", "broker", "client-portal", "sms-public"].includes(entry.name)) audit(file);
+        if (!["portal", "broker", "client-portal", "sms-public", "support"].includes(entry.name)) audit(file);
         continue;
       }
       if (!file.endsWith(".tsx") || file.endsWith(".test.tsx") || file.endsWith("neu-preview.tsx")) continue;
