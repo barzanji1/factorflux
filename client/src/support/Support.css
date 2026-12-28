@@ -1,0 +1,42 @@
+/* Additions to the Arctic Glass account styles (AccountEntry.css). */
+.ff-support { display: block; padding: 0 18px; scroll-behavior: smooth; }
+.ff-support a { color: #7ddbd7; }
+.ff-support a:focus-visible, .ff-support summary:focus-visible { outline: 2px solid var(--entry-teal); outline-offset: 3px; border-radius: 6px; }
+.ff-support__skip { position: absolute; left: -10000px; }
+.ff-support__skip:focus { left: 18px; top: 10px; z-index: 2; padding: 8px 12px; background: var(--entry-navy); }
+.ff-support__header, .ff-support__main, .ff-support__footer { width: min(100%, 880px); margin: 0 auto; }
+.ff-support__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 18px 0; border-bottom: 1px solid var(--entry-line); }
+.ff-support__brand { display: flex; align-items: center; gap: 12px; }
+.ff-support__brand svg { width: 40px; height: 37px; }
+.ff-support__nav, .ff-support__footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.ff-support__nav a, .ff-support__footer a { display: inline-flex; align-items: center; min-height: 40px; font-size: 13px; font-weight: 700; text-decoration: none; }
+.ff-support .ff-support__signin { padding: 0 16px; border: 1px solid #4b7f86; border-radius: 10px; color: var(--entry-ink); }
+.ff-support__main { display: grid; gap: 34px; padding: 26px 0 40px; outline: none; }
+.ff-support section[id] { scroll-margin-top: 16px; }
+.ff-support__hero, .ff-support__contact { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.ff-support__hero h1 { font-size: clamp(30px, 6vw, 44px); }
+.ff-support__hero p, .ff-support__contact p { margin: 0; color: var(--entry-slate); font-size: 15px; line-height: 1.6; }
+.ff-support h2 { margin: 0 0 14px; font-size: 21px; letter-spacing: -.03em; }
+.ff-support__contact h2 { margin: 0; }
+.ff-support .ff-support__button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; min-height: 48px; padding: 10px 20px; border-radius: 10px; background: #6bc7bd; color: #0d2230; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+.ff-support__button svg { flex: 0 0 auto; }
+.ff-support__topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ff-support__topics li { display: grid; }
+.ff-support .ff-support__card { display: grid; align-content: start; gap: 8px; padding: 18px; border: 1px solid #4b7f86; border-radius: 16px; background: rgba(22, 52, 70, .72); color: var(--entry-ink); text-decoration: none; }
+.ff-support__card svg { color: var(--entry-teal); }
+.ff-support__card span { color: var(--entry-slate); font-size: 13px; line-height: 1.5; }
+.ff-support__group { margin-top: 14px; }
+.ff-support__group h3 { margin: 0 0 8px; font-size: 17px; }
+.ff-support details { border-top: 1px solid var(--entry-line); }
+.ff-support summary { padding: 14px 0; cursor: pointer; font-size: 14px; font-weight: 700; line-height: 1.45; }
+.ff-support summary::marker { color: var(--entry-teal); }
+.ff-support details p { margin: 0 0 16px; color: var(--entry-slate); font-size: 14px; line-height: 1.7; }
+.ff-support__topic-mail { display: inline-flex; min-height: 40px; align-items: center; font-size: 13px; font-weight: 700; }
+.ff-support__warning { font-size: 12px !important; }
+.ff-support__footer { padding: 16px 0 28px; border-top: 1px solid var(--entry-line); color: var(--entry-slate); font-size: 12px; }
+@media (max-width: 520px) {
+  .ff-support { padding: 0 14px; }
+  .ff-support .ff-support__button { padding: 10px 14px; font-size: 13px; }
+  .ff-support__nav { width: 100%; justify-content: space-between; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .ff-support { scroll-behavior: auto; } }

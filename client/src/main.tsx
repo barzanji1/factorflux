@@ -18,6 +18,7 @@ installIdentityBoundary();
 const openedAtRoot = location.pathname === "/";
 const applicationPath = /^\/(?:welcome|apply(?:\/(?:carrier|broker|status))?)\/?$/;
 const publicSmsPaths = new Set(["/sms-consent", "/privacy", "/sms-terms"]);
+const supportPath = /^\/support\/?$/;
 
 // Only select the anonymous entry page here. Server authentication and route
 // permission checks remain the authority for all protected content.
@@ -33,7 +34,7 @@ Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   enabled: Boolean(import.meta.env.VITE_SENTRY_DSN) &&
     !["/activate", "/reset-password", "/forgot-password", "/register", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")) &&
-    !applicationPath.test(location.pathname),
+    !applicationPath.test(location.pathname) && !supportPath.test(location.pathname),
   environment: import.meta.env.MODE,
   dataCollection: sentryDataCollection,
   tracePropagationTargets: [],
@@ -53,6 +54,11 @@ async function loadEntry() {
   if (publicSmsPaths.has(location.pathname.replace(/\/+$/, ""))) {
     document.documentElement.removeAttribute("data-login-entry");
     return import("./sms-public/Entry");
+  }
+  // Public help page: no session check or application shell.
+  if (supportPath.test(location.pathname)) {
+    document.documentElement.removeAttribute("data-login-entry");
+    return import("./support/Entry");
   }
   await initializeNativePlatform();
   // One answer serves both startup decisions below; a failed request is retried.
