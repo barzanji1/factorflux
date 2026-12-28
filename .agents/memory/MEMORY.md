@@ -86,3 +86,4 @@
 - [Production deploy trigger](railway-auto-deploy.md) — factorflux.io (Railway, push main) and factorflux.co (Replit Publish) share one Railway database; release both.
 - [Production database backup](production-backup.md) — live DB is PG18; use an ad-hoc 18 client and prove a restore before calling it a backup.
 - [iOS native startup](ios-native-startup.md) — splash readiness markers, UIScene needs Capacitor 8.5, Firebase plist lives on the Mac.
+- [Public support contact](public-support-contact.md) — verified, monitored address for customer-facing help and legal pages.
