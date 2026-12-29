@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { PRODUCTION_APP_URL, PRODUCTION_PORTAL_URL, productionAppUrl, isProductionAppOrigin } from "./production-urls.js";
 
-test("login and distribution URLs always use the verified production domain", () => {
+test("client download links use the verified production domain", () => {
   assert.equal(PRODUCTION_APP_URL, "https://factorflux.co");
   assert.equal(PRODUCTION_PORTAL_URL, "https://factorflux.io/portal");
   assert.equal(productionAppUrl("/login"), "https://factorflux.co/login");
@@ -29,7 +29,7 @@ test("only verified custom production origins are allowed in outbound confirmati
 test("both credential email formats use the production login URL, never the admin request host", () => {
   const source = readFileSync("server/routes.ts", "utf8");
   const route = source.slice(source.indexOf('app.post("/api/admin/users"'), source.indexOf('app.patch("/api/admin/users/:id"'));
-  assert.match(route, /const loginUrl = productionAppUrl\("\/login"\)/);
+  assert.match(route, /const loginUrl = publicAppUrl\("\/login"\)/);
   assert.match(route, /href="\$\{loginUrl\}"/);
   assert.match(route, /Please log in at \$\{loginUrl\}/);
   assert.doesNotMatch(route, /req\.protocol|req\.get\(["']host|REPLIT_|localhost/);

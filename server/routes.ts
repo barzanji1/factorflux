@@ -20,7 +20,7 @@ import { isSelfTimeTrackingRequest } from "./timeTrackingAccess";
 import { registerBackupRoute } from "./routes/maintenance";
 import { registerStaffPresenceRoutes } from "./routes/staffPresence";
 import { markStaffSessionOnline } from "./services/staffPresence";
-import { PRODUCTION_APP_URL, productionAppUrl } from "../shared/production-urls.js";
+import { publicAppUrl } from "./services/publicAppUrl";
 import { registerOcrIntakeRoutes } from "./routes/ocrIntake";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
@@ -1885,8 +1885,9 @@ ${message}
         createdBy: adminUser.id,
       });
 
-      // Send welcome email
-      const loginUrl = productionAppUrl("/login");
+      // Send welcome email. Without a configured public address no email is sent.
+      const loginUrl = publicAppUrl("/login");
+      if (loginUrl) {
       const welcomeHtml = `
         <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:24px;">
           <div style="background:#1e40af;color:#fff;border-radius:12px 12px 0 0;padding:20px 24px;">
@@ -1913,6 +1914,7 @@ ${message}
         text: `Welcome to FactorFlux!\n\nEmail: ${email}\nTemporary Password: ${password}\n\nPlease log in at ${loginUrl}`,
         html: welcomeHtml,
       });
+      }
 
       // Seed default permissions for the new user
       await storage.seedDefaultPermissions(id, role, adminUser.id);
@@ -1925,7 +1927,7 @@ ${message}
         description: `Created new agent account: ${firstName} ${lastName} (${email}) with role: ${role}`,
       });
 
-      res.status(201).json(adminUserOutput(newUser));
+      res.status(201).json({ ...adminUserOutput(newUser), welcomeEmailSent: !!loginUrl });
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors[0]?.message });
       if (isStaffEmailConflict(error)) return res.status(409).json({ error: "An account with this email already exists." });
@@ -6232,7 +6234,8 @@ ${message}
         return res.status(400).json({ message: "Email address is required" });
       }
 
-      const appUrl = PRODUCTION_APP_URL;
+      const appUrl = publicAppUrl("/")?.replace(/\/$/, "");
+      if (!appUrl) return res.status(503).json({ message: "The public application address is not configured, so no links were created." });
 
       const htmlContent = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">

@@ -8,7 +8,7 @@ import { pool } from "../db";
 import { clientTransaction } from "./clientApiCommon";
 import { sendEmail } from "../emailService";
 import { wrapEmail, escapeEmailHtml } from "../emailTemplate.js";
-import { PRODUCTION_APP_URL } from "../../shared/production-urls";
+import { publicAppUrl } from "./publicAppUrl";
 import { activationPause } from "../../shared/invitation-maintenance";
 import { ROLE_DEFAULT_PERMISSIONS } from "../../shared/schema";
 
@@ -188,7 +188,9 @@ function isAccessEmailDeliveryEnabled(): boolean {
 export const sendAccessEmail: AccessSender = async ({ to, token, kind, companyName }) => {
   if (!isAccessEmailDeliveryEnabled()) return false;
   const path = kind === "invitation" ? "/activate" : "/reset-password";
-  const url = new URL(path, PRODUCTION_APP_URL);
+  const link = publicAppUrl(path);
+  if (!link) return false;
+  const url = new URL(link);
   url.hash = new URLSearchParams({ token }).toString();
   const subject = kind === "invitation" ? "Your Trucking Pros Financial invitation" : "Reset your Trucking Pros Financial password";
   return sendEmail({

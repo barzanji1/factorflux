@@ -1894,7 +1894,7 @@ export default function DocumentRules() {
             qc.invalidateQueries({ queryKey: ["/api/rules/agent-assignments"] }),
             qc.invalidateQueries({ queryKey: ["/api/admin/users"] }),
           ]);
-          toast({ title: "Staff agent added", description: `${payload.firstName} ${payload.lastName} is now available in Active Staff Agents.` });
+          toast({ title: "Staff agent added", description: `${payload.firstName} ${payload.lastName} is now available in Active Staff Agents.${created?.welcomeEmailSent === false ? " No welcome email was sent, so share the sign-in details securely." : ""}` });
           return created?.id ? { id: String(created.id) } : null;
         }}
         onRemoveAgent={async (agentId: string) => {

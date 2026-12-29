@@ -1198,3 +1198,17 @@ mtime_ms = 1798565796729
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/fdb0d4c8-04fb-4730-af10-614866494bec/20beb2b3-b372-45c3-ad59-f6b7445441e5"
 storage_version_token = "1798565799164747"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "QZKdHd_DWgEPC2UT-2mKW"
+uri = "file://docs/aging-alert-and-link-release.md"
+type = "text"
+title = "Release runbook and test results"
+description = "Migration order, risks, rollback and results. Nothing released yet."
+logical_id = "2ea6496a-c0eb-4965-bde1-00d4fe2348a0"
+content_hash = "sha256:c65e7b045c5845c7e6988fec72b18e940a12eec2ba91ba59a1b08a5dcde19af5"
+size = 3527
+mtime_ms = 1798566884277
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2ea6496a-c0eb-4965-bde1-00d4fe2348a0/4a5c7fc3-541b-4c2d-8d21-da23a89d0afe"
+storage_version_token = "1798566885096841"
+content_type = "text/markdown"

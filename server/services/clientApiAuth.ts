@@ -6,7 +6,7 @@ import type { RequestHandler } from "express";
 import { pool } from "../db";
 import { sendEmail } from "../emailService";
 import { escapeEmailHtml, wrapEmail } from "../emailTemplate.js";
-import { PRODUCTION_APP_URL } from "../../shared/production-urls.js";
+import { publicAppUrl } from "./publicAppUrl";
 import { ClientApiError, clientTransaction } from "./clientApiCommon";
 import { assertExternalRealm, currentExternal, isTrustedAccessOrigin } from "./accessSession";
 import { AccessError } from "./externalAccess";
@@ -54,7 +54,9 @@ export async function consumeClientRegistrationAttempt(ip: string) {
 type VerificationSender = (email: string, token: string) => Promise<boolean>;
 async function verificationEmail(to: string, token: string) {
   if (process.env.NODE_ENV !== "production") return false;
-  const url = new URL("/api/client/verify-email", PRODUCTION_APP_URL); url.searchParams.set("token", token);
+  const link = publicAppUrl("/api/client/verify-email");
+  if (!link) return false;
+  const url = new URL(link); url.searchParams.set("token", token);
   return sendEmail({
     to, subject: "Verify your Trucking Pros Financial carrier account",
     text: `Verify your email using this link within one hour: ${url.href}\nIf you did not register, ignore this message.`,

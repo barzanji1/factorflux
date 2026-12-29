@@ -402,10 +402,12 @@ export default function Admin() {
       if (!res.ok) throw new Error(json.error || "Failed to create agent");
       return json;
     },
-    onSuccess: () => {
+    onSuccess: (created: { welcomeEmailSent?: boolean }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setAddOpen(false);
-      toast({ title: "Agent created", description: "Welcome email sent with login credentials." });
+      toast({ title: "Agent created", description: created.welcomeEmailSent === false
+        ? "No welcome email was sent: the public application address is not configured. Share the sign-in details securely."
+        : "Welcome email sent with login credentials." });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });

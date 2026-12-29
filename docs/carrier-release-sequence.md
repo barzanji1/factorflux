@@ -5,7 +5,10 @@ Nothing here has been run against production.
 ## What is live today
 - `factorflux.io`: Railway, deploys automatically when `main` is pushed.
 - `factorflux.co`: the Replit published app, updated only by Publish.
-- Both use the same Railway database. Invitation and password links point to `factorflux.co`.
+- Both use the same Railway database. Invitation, password reset, email verification and staff
+  sign-in links use `PUBLIC_APP_URL` (releases before that setting use `factorflux.co`).
+  **Before releasing, set `PUBLIC_APP_URL=https://factorflux.io` on Railway and in the Replit
+  publishing environment.** Without it no account link is sent.
 - Activation is paused on both, because `PORTAL_INVITATION_ACTIVATION` is not `verified-web`.
 
 ## Compatibility
