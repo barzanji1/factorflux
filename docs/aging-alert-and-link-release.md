@@ -1,6 +1,6 @@
 # Release: aging alert guard, unique indexes, account link address
 
-Status: **built and tested, not released**. Needs approval for each production step.
+Status: **migrations applied 29 December, 17:59 UTC. Code not released.**
 
 ## What changes
 | Change | Where |
@@ -63,3 +63,11 @@ No name collisions or invalid indexes. Without the last index, profile email sen
 | Both migrations on a restored production copy | Under 20 ms each, data unchanged |
 
 Server tests: `npm run build && TEST_FILES=scripts/test-support/release-rehearsal.ts npm test`
+
+## Production run (29 December)
+- Encrypted backup restored with all 161 tables matching by content.
+- 0098 applied in 405 ms, 0099 in 446 ms (each including connection). No lock waits or deadlocks.
+- 51 data fingerprints unchanged right after the migrations; 89 alerts before and after.
+- Two Railway restarts: the job ran each time and added no alert. Second restart: 2 failed probes (502).
+- Profile email to a test carrier sent once; repeating the request did not send again.
+- The Replit published app is web-only and does not run the alert job.
