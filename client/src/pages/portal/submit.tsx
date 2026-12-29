@@ -22,6 +22,7 @@ const BILLING_METHOD_LABELS: Record<BillingMethod, string> = {
   per_mile: "Per Mile",
 };
 import { NeuNotice } from "@/components/shared/NeuNotice";
+import { preferredLoadType } from "@/lib/carrier-entry";
 
 interface PortalUser { id: number; status: string; carrierId?: number | null; loadTypes?: LoadType[]; }
 interface Broker { id: number; name: string; }
@@ -134,7 +135,7 @@ export default function PortalSubmit() {
 
   useEffect(() => {
     if (!me) setLocation("/portal/login");
-    if (me?.loadTypes?.length && !me.loadTypes.includes(form.getValues("loadType"))) form.setValue("loadType", me.loadTypes[0]);
+    if (me?.loadTypes?.length && !me.loadTypes.includes(form.getValues("loadType"))) form.setValue("loadType", preferredLoadType(me.loadTypes) || me.loadTypes[0]);
   }, [me, setLocation, form]);
   useEffect(() => {
     const timer = window.setTimeout(() => setBrokerQuery(brokerSearch.trim()), 250);
