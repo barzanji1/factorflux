@@ -1,6 +1,6 @@
 # Controlled production validation: OTR, Dump and dual-category carriers
 
-Status: **proposed, not approved**. No step here has been run.
+Status: **run and cleaned up on 2026-12-29**. Results are at the end.
 Release under test: `7a6d3e9` on factorflux.io (Railway). No code change, no iOS build.
 
 ## Ground rules
@@ -122,3 +122,22 @@ outside the three activates; activation stays open after removing the variables.
 
 ## Not covered
 Native iOS app, broker activation, staff funding workflow, and factorflux.co behaviour.
+
+## Results (2026-12-29, finished 10:36 AM Denver)
+| Check | Result |
+|---|---|
+| Backup restored before the test (161 tables) | Pass |
+| Approval and load type persistence (3 carriers) | Pass |
+| Unlisted carrier refused, then activated once listed | Pass |
+| Activation settings removed; both domains 503 | Pass |
+| Form preselection (6 sign-in cases) | Pass |
+| Load submission (4 loads of $1.00) | Pass |
+| Wrong load type: search and both submit paths | Pass (403) |
+| Sign out and back in | Pass |
+| Invoices, payouts, fuel advances, funding events unchanged | Pass |
+| Existing carrier types and category memberships unchanged | Pass |
+| Test loads, files, bank entries, memberships removed | Pass |
+
+Deviations: the three invitations were reissued with factorflux.io links through the app's resend
+function (audit shows the approving manager); SMS consent was ticked at activation (no text sent).
+Six duplicate day-60 aging alerts were added for invoices 207 and 310 during redeploys.
