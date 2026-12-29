@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, ChevronDown, ChevronRight, FileText, HardDriv
 import { apiUrl } from "@/lib/native-platform";
 import { BILLING_METHODS, BILLING_METHOD_META, calculatePortalBilling, type BillingMethod } from "@shared/portal-billing";
 import { CARRIER_LOAD_TYPE_LABELS, SUBMISSION_ACKNOWLEDGMENT, isDumpType } from "@shared/carrier-load";
+import { preferredLoadType } from "../lib/carrier-entry";
 import type { LoadType } from "@shared/load-types";
 import { ApiError, clearSession, fmtMoney, getSession, portalPath, type Alert, type Submission } from "./api";
 import { useBrokers, useBranches, useOptions } from "./hooks";
@@ -32,7 +33,7 @@ export function SubmitPage() {
   const options=useOptions();
   const permitted=(options.data?.loadTypes||[]) as LoadType[];
   const [chosenType,setChosenType]=useState<LoadType|"">("");
-  const loadType:LoadType|""=chosenType&&permitted.includes(chosenType)?chosenType:permitted.length===1?permitted[0]:"";
+  const loadType:LoadType|""=chosenType&&permitted.includes(chosenType)?chosenType:permitted.length===1?permitted[0]:preferredLoadType(permitted);
   const dump=isDumpType(loadType);
   const [values,setValues]=useState(emptyValues);const [billing,setBilling]=useState(emptyBilling);
   const [search,setSearch]=useState("");const [term,setTerm]=useState("");const [brokerPage,setBrokerPage]=useState(1);

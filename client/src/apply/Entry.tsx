@@ -1,7 +1,8 @@
 import { FormEvent, useState } from "react";
-import { ArrowLeft, Building2, Check, Truck } from "lucide-react";
+import { ArrowLeft, Building2, Check, Shovel, Truck } from "lucide-react";
 import { FactorFluxLogo } from "@/components/brand/factorflux-logo";
 import "../access/AccountEntry.css";
+import { isDumpApplication, WELCOME_ENTRIES } from "@/lib/carrier-entry";
 import "./Apply.css";
 
 type Role = "carrier" | "broker";
@@ -21,20 +22,22 @@ const Back = () => <footer className="ff-entry__footer">
   <a href="/apply/status" className="ff-entry__back">Check application status</a>
 </footer>;
 
+const ENTRY_ICONS = { carrier: Truck, dump: Shovel, broker: Building2 };
+
 function Welcome() {
-  const card = (role: Role, title: string, detail: string, Icon: typeof Truck) =>
-    <section className={`ff-apply__card ff-apply__card--${role}`} aria-label={title}>
-      <h2><Icon size={20} aria-hidden="true" /> {title}</h2><p>{detail}</p>
-      <a className="ff-apply__button ff-apply__button--primary" href="/login?portal=1">{role === "carrier" ? "Carrier" : "Broker"} Sign In</a>
-      <a className="ff-apply__button" href={`/apply/${role}`}>Apply for Access</a>
-    </section>;
   return <Frame>
     <div className="ff-apply__hero">
       <FactorFluxLogo showWordmark={false} linkToDashboard={false} />
       <h1>Welcome to FactorFlux</h1><p>Your freight financing workspace.</p>
     </div>
-    {card("carrier", "Carriers", "Manage loads, funding and documents.", Truck)}
-    {card("broker", "Brokers", "Confirm invoices and review activity.", Building2)}
+    {WELCOME_ENTRIES.map(({ id, title, detail, signIn, signInPath, applyPath }) => {
+      const Icon = ENTRY_ICONS[id];
+      return <section key={id} className={`ff-apply__card ff-apply__card--${id}`} aria-label={title}>
+        <h2><Icon size={20} aria-hidden="true" /> {title}</h2><p>{detail}</p>
+        <a className="ff-apply__button ff-apply__button--primary" href={signInPath}>{signIn}</a>
+        <a className="ff-apply__button" href={applyPath}>Apply for Access</a>
+      </section>;
+    })}
     <footer className="ff-entry__footer">
       <a href="/apply/status" className="ff-entry__back">Check application status</a>
       <a href="/login" className="ff-entry__back">TPF staff sign in</a>
@@ -45,11 +48,11 @@ function Welcome() {
 type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & { label: string; name: string };
 const Field = ({ label, ...props }: FieldProps) => <label className="ff-entry__field"><span>{label}</span><input required {...props} /></label>;
 
-function ApplicationForm({ role }: { role: Role }) {
+function ApplicationForm({ role, dump = false }: { role: Role; dump?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<{ reference: string; message: string } | null>(null);
-  const name = role === "carrier" ? "Carrier" : "Broker";
+  const name = dump ? "Dump carrier" : role === "carrier" ? "Carrier" : "Broker";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -89,7 +92,7 @@ function ApplicationForm({ role }: { role: Role }) {
       <Field label="Your name and last name" name="contactName" autoComplete="name" maxLength={150} />
       <Field label="Work email" name="email" type="email" autoComplete="email" maxLength={254} />
       <Field label="Phone" name="phone" type="tel" autoComplete="tel" maxLength={40} />
-      <label className="ff-entry__field"><span>Anything we should know? (optional)</span><textarea name="comments" rows={3} maxLength={1000} /><small>Do not include tax IDs, bank details or passwords.</small></label>
+      <label className="ff-entry__field"><span>Anything we should know? (optional)</span><textarea name="comments" rows={3} maxLength={1000} defaultValue={dump ? "Dump Truck carrier." : ""} /><small>Do not include tax IDs, bank details or passwords.</small></label>
       <input className="ff-apply__trap" name="faxExtension" tabIndex={-1} autoComplete="off" aria-hidden="true" />
       {error && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
       <button className="ff-entry__submit" type="submit" disabled={busy}>{busy ? "Sending…" : "Submit application"}</button>
@@ -124,7 +127,8 @@ function Status() {
 
 export default function ApplyEntry() {
   const path = window.location.pathname.replace(/\/+$/, "");
-  if (path === "/apply/carrier" || path === "/apply/broker") return <ApplicationForm role={path.endsWith("broker") ? "broker" : "carrier"} />;
+  if (path === "/apply/broker") return <ApplicationForm role="broker" />;
+  if (path === "/apply/carrier") return <ApplicationForm role="carrier" dump={isDumpApplication(window.location.search)} />;
   if (path === "/apply/status") return <Status />;
   return <Welcome />;
 }

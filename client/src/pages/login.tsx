@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import { isDumpSignIn, rememberCarrierEntry } from "@/lib/carrier-entry";
 import { loadPage } from "@/lib/lazy-page";
 import { loadStaffRoute } from "@/lib/staff-entry";
 import { animateLoginLogo, prepareLoginGateway } from "@/lib/login-gateway";
@@ -27,6 +28,8 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export default function LoginPage() {
   // Presentation only. The verified response still determines the destination.
   const portalEntry = new URLSearchParams(window.location.search).get("portal") === "1";
+  const dumpEntry = portalEntry && isDumpSignIn(window.location.search);
+  useEffect(() => { if (portalEntry) rememberCarrierEntry(window.location.search); }, [portalEntry]);
   const [, setLocation] = useLocation();
   const { login } = useAuth();
   const warmDestination = () => {
@@ -155,7 +158,7 @@ export default function LoginPage() {
             {portalEntry ? <>
               <img src="/images/tpf-lockup-white.png" alt="TPF Integrated Financial Solutions" width={900} height={259} className="ff-login-lockup" />
               <p className="ff-login-company">Trucking Pros Financial</p>
-              <p className="ff-login-tagline">Secure access</p>
+              <p className="ff-login-tagline">{dumpEntry ? "Dump Carrier Sign In" : "Secure access"}</p>
             </> : <><div className="ff-login-logo-stage flex justify-center">
               <FactorFluxLogo
                 linkToDashboard={false}
