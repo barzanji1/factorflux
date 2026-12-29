@@ -1184,3 +1184,17 @@ mtime_ms = 1798557850801
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/0d88ac66-d67a-4fc1-9f83-e2f32d5c624d/5b96a919-a504-40da-a758-1efa2c121eb7"
 storage_version_token = "1798557855201102"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "SVI1tgHxDOauGwQVhbANB"
+uri = "file://docs/dump-carrier-production-validation.md"
+type = "text"
+title = "Production validation plan (awaiting approval)"
+description = "OTR, Dump and dual test carriers: steps, cleanup and rollback."
+logical_id = "fdb0d4c8-04fb-4730-af10-614866494bec"
+content_hash = "sha256:239d0447e6474bc6af7ade8d1194cead3294e901fed8ecadea28833f18e809b7"
+size = 6597
+mtime_ms = 1798562750490
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/fdb0d4c8-04fb-4730-af10-614866494bec/dca29dee-7058-411f-a853-cb235d23efdc"
+storage_version_token = "1798562751975758"
+content_type = "text/markdown"
