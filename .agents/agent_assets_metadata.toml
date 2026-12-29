@@ -1170,3 +1170,17 @@ mtime_ms = 1798389194829
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/e124f593-3b2c-45c0-83ed-990d1b472d49/459aac8b-94fe-492d-b854-9df144d6e007"
 storage_version_token = "1798389483599442"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "8Uoeu_6Tk63kGj1Le0iSP"
+uri = "file://screenshots/dump-carriers-welcome-iphone.jpg"
+type = "image"
+title = "Welcome screen with Dump Carriers (iPhone width)"
+description = "Built from the release branch; not deployed."
+logical_id = "0d88ac66-d67a-4fc1-9f83-e2f32d5c624d"
+content_hash = "sha256:52272fa18cf542aff2f4be321a50525e4b95c2f1758e57733afc61ae5445c104"
+size = 35229
+mtime_ms = 1798557850801
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/0d88ac66-d67a-4fc1-9f83-e2f32d5c624d/5b96a919-a504-40da-a758-1efa2c121eb7"
+storage_version_token = "1798557855201102"
+content_type = "image/jpeg"
