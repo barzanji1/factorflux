@@ -269,6 +269,7 @@ import { IntakeError } from "./services/ocrIntakeMapping";
 import { reusableIntakePaperwork } from "./services/ocrIntakePaperwork";
 import { getInvoiceOcrAlerts } from "./services/invoiceOcrAlerts";
 import { DOCUMENT_UPLOAD_LIMIT, documentSizeMetadata } from "./services/documentCompression";
+import { clientMessageEmailHtml, supportEmailHtml } from "./services/userTextEmail";
 
 const escapeHtml = (value: unknown): string => String(value ?? "")
   .replace(/&/g, "&amp;")
@@ -1392,20 +1393,7 @@ export async function registerRoutes(app: Express, httpServer = createServer(app
 
       const supportEmail = "dosh@truckingprosfinancial.com";
 
-      const html = `
-        <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 24px;">
-          <h2 style="margin-bottom: 16px; color: #111827;">New FactorFlux Help Message</h2>
-          <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 16px;">
-            <p style="margin: 0 0 8px;"><strong>Name:</strong> ${name}</p>
-            <p style="margin: 0 0 8px;"><strong>Email:</strong> ${email}</p>
-            <p style="margin: 0 0 8px;"><strong>Subject:</strong> ${subject}</p>
-          </div>
-          <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px;">
-            <p style="margin: 0 0 10px;"><strong>Message:</strong></p>
-            <p style="white-space: pre-wrap; margin: 0; color: #374151;">${message}</p>
-          </div>
-        </div>
-      `;
+      const html = supportEmailHtml({ name, email, subject, message });
 
       const text = `
 New FactorFlux Help Message
@@ -1468,20 +1456,7 @@ ${message}
       });
 
 
-      const html = `
-        <div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 24px;">
-          <h2 style="margin-bottom: 16px; color: #111827;">New FactorFlux Help Message</h2>
-          <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; margin-bottom: 16px;">
-            <p style="margin: 0 0 8px;"><strong>Name:</strong> ${name}</p>
-            <p style="margin: 0 0 8px;"><strong>Email:</strong> ${email}</p>
-            <p style="margin: 0 0 8px;"><strong>Subject:</strong> ${subject}</p>
-          </div>
-          <div style="background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px;">
-            <p style="margin: 0 0 10px;"><strong>Message:</strong></p>
-            <p style="white-space: pre-wrap; margin: 0; color: #374151;">${message}</p>
-          </div>
-        </div>
-      `;
+      const html = supportEmailHtml({ name, email, subject, message });
 
       const text = `
 New FactorFlux Help Message
@@ -1808,20 +1783,11 @@ ${message}
           follow_up: "Follow Up",
         };
 
-        const html = `
-          <div style="font-family:Arial,sans-serif;max-width:680px;margin:0 auto;padding:24px;">
-            <div style="background:#1e40af;color:#fff;border-radius:12px 12px 0 0;padding:20px 24px;">
-              <h2 style="margin:0;font-size:20px;">Trucking Pros Financial</h2>
-              <p style="margin:4px 0 0;opacity:.8;font-size:13px;">${messageTypeLabel[messageType] || messageType}</p>
-            </div>
-            <div style="background:#fff;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 12px 12px;padding:24px;">
-              <p style="color:#374151;font-size:15px;margin:0 0 16px;">Dear ${client.name},</p>
-              <div style="white-space:pre-wrap;color:#111827;font-size:15px;line-height:1.6;">${body}</div>
-              <hr style="margin:24px 0;border:none;border-top:1px solid #e5e7eb;" />
-              <p style="color:#9ca3af;font-size:12px;margin:0;">Trucking Pros Financial &bull; Support@Truckingprosfinancial.com &bull; 385-495-4962</p>
-            </div>
-          </div>
-        `;
+        const html = clientMessageEmailHtml({
+          clientName: client.name,
+          typeLabel: messageTypeLabel[messageType] || messageType,
+          body,
+        });
 
         const sent = await sendEmail({
           to: client.email,
