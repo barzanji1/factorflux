@@ -213,6 +213,7 @@ export const accessApplications = pgTable("access_applications", {
   fleetSize: integer("fleet_size"),
   website: varchar("website", { length: 200 }),
   comments: varchar("comments", { length: 1000 }),
+  requestedLoadType: varchar("requested_load_type", { length: 20 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
   reviewedBy: varchar("reviewed_by").references(() => users.id, { onDelete: "set null" }),

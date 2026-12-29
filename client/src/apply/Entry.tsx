@@ -58,7 +58,8 @@ function ApplicationForm({ role, dump = false }: { role: Role; dump?: boolean })
     if (busy) return;
     setBusy(true); setError("");
     try {
-      setReceipt(await post("/api/auth/apply", { role, ...Object.fromEntries(new FormData(event.currentTarget)) }));
+      const requested = role === "carrier" ? { requestedLoadType: dump ? "dump_truck_ticket" : "otr_load" } : {};
+      setReceipt(await post("/api/auth/apply", { role, ...requested, ...Object.fromEntries(new FormData(event.currentTarget)) }));
       window.scrollTo(0, 0);
     } catch (cause) { setError((cause as Error).message); }
     finally { setBusy(false); }
@@ -92,7 +93,7 @@ function ApplicationForm({ role, dump = false }: { role: Role; dump?: boolean })
       <Field label="Your name and last name" name="contactName" autoComplete="name" maxLength={150} />
       <Field label="Work email" name="email" type="email" autoComplete="email" maxLength={254} />
       <Field label="Phone" name="phone" type="tel" autoComplete="tel" maxLength={40} />
-      <label className="ff-entry__field"><span>Anything we should know? (optional)</span><textarea name="comments" rows={3} maxLength={1000} defaultValue={dump ? "Dump Truck carrier." : ""} /><small>Do not include tax IDs, bank details or passwords.</small></label>
+      <label className="ff-entry__field"><span>Anything we should know? (optional)</span><textarea name="comments" rows={3} maxLength={1000} /><small>Do not include tax IDs, bank details or passwords.</small></label>
       <input className="ff-apply__trap" name="faxExtension" tabIndex={-1} autoComplete="off" aria-hidden="true" />
       {error && <p className="ff-entry__message ff-entry__message--error" role="alert">{error}</p>}
       <button className="ff-entry__submit" type="submit" disabled={busy}>{busy ? "Sending…" : "Submit application"}</button>

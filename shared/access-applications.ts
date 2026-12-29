@@ -5,6 +5,9 @@ const digits = (label: string) => z.string().trim().max(20).default("")
   .transform(value => value.replace(/^(MC|USDOT|DOT)[\s#-]*/i, ""))
   .refine(value => /^\d{0,10}$/.test(value), `Enter the ${label} number using digits only.`);
 
+/** The two programs an applicant can ask for and a reviewer can assign. */
+export const applicationLoadType = z.enum(["otr_load", "dump_truck_ticket"]);
+
 /** Deliberately no tax ID, banking or identity-document fields. */
 const shared = {
   companyName: text(2, 200),
@@ -23,7 +26,9 @@ const shared = {
 };
 
 export const accessApplicationInput = z.discriminatedUnion("role", [
-  z.object({ role: z.literal("carrier"), ...shared, fleetSize: z.coerce.number().int().min(1).max(100000) }).strict(),
+  z.object({ role: z.literal("carrier"), ...shared, fleetSize: z.coerce.number().int().min(1).max(100000),
+    // Installed apps released before this field send only the standard carrier form.
+    requestedLoadType: applicationLoadType.default("otr_load") }).strict(),
   z.object({ role: z.literal("broker"), ...shared, website: z.string().trim().max(200).default("")
     .refine(value => !value || /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(value), "Enter a valid website.") }).strict(),
 ]).superRefine((value, ctx) => {
@@ -34,6 +39,7 @@ export const accessApplicationInput = z.discriminatedUnion("role", [
 export const accessDecision = z.object({
   companyId: z.number().int().positive().optional(),
   createCompany: z.boolean().default(false),
+  loadType: applicationLoadType.optional(),
   verified: z.literal(true),
   note: z.string().trim().max(1000).default(""),
 }).strict().refine(value => Boolean(value.companyId) !== value.createCompany, "Choose one company option.");

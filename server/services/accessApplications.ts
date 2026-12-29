@@ -24,8 +24,8 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
     // repeat costs the same single round trip. Alerts carry no applicant data.
     const managerDefaults: readonly string[] = ROLE_DEFAULT_PERMISSIONS.manager ?? [];
     await pool.query(`WITH application AS (INSERT INTO access_applications(role,reference_hash,company_name,contact_name,email,phone,mc_number,dot_number,
-        address,city,state,zip_code,fleet_size,website,comments)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+        address,city,state,zip_code,fleet_size,website,comments,requested_load_type)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$18)
       ON CONFLICT (role,email) WHERE status='pending' DO NOTHING RETURNING id,role)
       INSERT INTO notifications(user_id,title,message,type,entity_type,entity_id,action_url)
       SELECT u.id, 'New ' || a.role || ' access application',
@@ -38,7 +38,8 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
     [value.role, tokenHash(reference), value.companyName, value.contactName, value.email, value.phone, value.mcNumber, value.dotNumber,
       value.address, value.city, value.state, value.zipCode, value.role === "carrier" ? value.fleetSize : null,
       value.role === "broker" ? value.website || null : null, value.comments || null,
-      managerDefaults.includes("carriers"), managerDefaults.includes("brokers")]);
+      managerDefaults.includes("carriers"), managerDefaults.includes("brokers"),
+      value.role === "carrier" ? value.requestedLoadType : null]);
     return receipt;
   }
 
@@ -54,7 +55,7 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
 
   const select = `SELECT a.id,a.role,a.status,a.company_name AS "companyName",a.contact_name AS "contactName",a.email,a.phone,
     a.mc_number AS "mcNumber",a.dot_number AS "dotNumber",a.address,a.city,a.state,a.zip_code AS "zipCode",a.fleet_size AS "fleetSize",
-    a.website,a.comments,a.created_at AS "createdAt",a.reviewed_at AS "reviewedAt",a.review_note AS "reviewNote",
+    a.website,a.comments,a.requested_load_type AS "requestedLoadType",a.created_at AS "createdAt",a.reviewed_at AS "reviewedAt",a.review_note AS "reviewNote",
     coalesce(a.carrier_id,a.broker_id) AS "companyId",
     nullif(trim(concat_ws(' ',u.first_name,u.last_name)),'') AS "reviewedBy",
     i.delivery_status AS "deliveryStatus",i.redeemed_at AS "activatedAt"
@@ -85,6 +86,18 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
       ORDER BY id LIMIT 15`, [row.mcNumber, row.dotNumber, nameKey(row.companyName), row.email])).rows;
   }
 
+  /** Fills an empty classification; changing an existing one stays on the carrier profile. */
+  async function classify(tx: Pick<PoolClient, "query">, companyId: number, loadType: string) {
+    const company = (await tx.query("SELECT cargo_type FROM clients WHERE id=$1 FOR UPDATE", [companyId])).rows[0];
+    if (!company || company.cargo_type === loadType) return;
+    const viaCategory = await tx.query(`SELECT 1 FROM carrier_category_assignments a JOIN carrier_categories k ON k.id=a.category_id
+      WHERE a.client_id=$1 AND k.active AND k.cargo_type=$2`, [companyId, loadType]);
+    if (viaCategory.rows.length) return;
+    if (company.cargo_type) throw new AccessError(409,
+      "This company already has a different load type. Choose that type, or change it on the carrier profile first.");
+    await tx.query("UPDATE clients SET cargo_type=$2 WHERE id=$1", [companyId, loadType]);
+  }
+
   async function find(id: number, roles: AccessRole[]) {
     const row = (await pool.query(`${select} WHERE a.id=$1 AND a.role=ANY($2)`, [id, roles])).rows[0];
     if (!row) throw new AccessError(404, "Application not found.");
@@ -108,6 +121,8 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
     const decision = accessDecision.parse(input);
     const application = await find(id, roles);
     const role = application.role as AccessRole;
+    const loadType = role === "carrier" ? decision.loadType : undefined;
+    if (role === "carrier" && !loadType) throw new AccessError(400, "Choose the carrier's load type.");
     const result = await access.issue(role, async tx => {
       const locked = (await tx.query("SELECT status FROM access_applications WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (locked?.status !== "pending") throw new AccessError(409, "This application has already been reviewed.");
@@ -118,6 +133,7 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
           if (applied && onFile && applied !== onFile)
             throw new AccessError(409, `The selected company's ${label} number does not match the application.`);
         }
+        if (loadType) await classify(tx, decision.companyId, loadType);
         return decision.companyId;
       }
       // Serialize creations so two approvals cannot make the same company twice.
@@ -126,9 +142,9 @@ export function createAccessApplications(access: Pick<typeof externalAccess, "is
         throw new AccessError(409, "A matching company already exists. Link the application to it instead.");
       const a = application;
       const created = role === "carrier"
-        ? await tx.query(`INSERT INTO clients(name,contact_person,email,phone,mc_number,dot_number,address,city,state,zip_code,source)
-            VALUES($1,$2,$3,$4,nullif($5,''),nullif($6,''),$7,$8,$9,$10,'access_application') RETURNING id`,
-          [a.companyName, a.contactName, a.email, a.phone, a.mcNumber, a.dotNumber, a.address, a.city, a.state, a.zipCode])
+        ? await tx.query(`INSERT INTO clients(name,contact_person,email,phone,mc_number,dot_number,address,city,state,zip_code,source,cargo_type)
+            VALUES($1,$2,$3,$4,nullif($5,''),nullif($6,''),$7,$8,$9,$10,'access_application',$11) RETURNING id`,
+          [a.companyName, a.contactName, a.email, a.phone, a.mcNumber, a.dotNumber, a.address, a.city, a.state, a.zipCode, loadType])
         : await tx.query(`INSERT INTO brokers(name,contact_person,email,phone,mc_number,dot_number,address,city,state,zip_code,website,source)
             VALUES($1,$2,$3,$4,nullif($5,''),nullif($6,''),$7,$8,$9,$10,$11,'access_application') RETURNING id`,
           [a.companyName, a.contactName, a.email, a.phone, a.mcNumber, a.dotNumber, a.address, a.city, a.state, a.zipCode, a.website]);

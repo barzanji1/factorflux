@@ -23,6 +23,7 @@ test("access applications: submit, duplicates, review, approval, activation, rej
   assert.deepEqual([where.db, where.actor], ["postgres", "incident_test"]);
   // The versioned migration is the only source of this table and is rerunnable.
   await pool.query(await readFile("migrations/0096_access_applications.sql", "utf8"));
+  await pool.query(await readFile("migrations/0097_access_application_load_type.sql", "utf8"));
   assert.doesNotMatch(await readFile("server/index.ts", "utf8"), /ensureAccessApplications|CREATE TABLE|ALTER TABLE/);
 
   const users: Record<string, string> = {};
@@ -148,12 +149,12 @@ test("access applications: submit, duplicates, review, approval, activation, rej
   await t.test("approval creates the company, invites, and only activation creates the account", async () => {
     const id = await idOf(carrier.email), path = `/api/access/applications/${id}/approve`;
     assert.equal((await call("POST", path, { createCompany: true }, "admin")).status, 400);
-    const approved = await call("POST", path, { createCompany: true, verified: true, note: "internal only" }, "admin");
+    const approved = await call("POST", path, { createCompany: true, verified: true, note: "internal only", loadType: "otr_load" }, "admin");
     assert.equal(approved.status, 200, approved.body.message);
     assert.equal(approved.body.deliverySent, true);
     assert.equal(mail.at(-1)!.to, carrier.email);
     assert.equal((await credentialRealms(carrier.email)).length, 0);
-    assert.equal((await call("POST", path, { createCompany: true, verified: true }, "admin")).status, 409);
+    assert.equal((await call("POST", path, { createCompany: true, verified: true, loadType: "otr_load" }, "admin")).status, 409);
     const publicStatus = (await call("POST", "/api/auth/apply/status", { reference: carrierRef, email: carrier.email })).body;
     assert.equal(publicStatus.status, "approved");
     assert.doesNotMatch(JSON.stringify(publicStatus), /internal only|companyId|reviewed/);
@@ -185,7 +186,7 @@ test("access applications: submit, duplicates, review, approval, activation, rej
     const clash = form("carrier", "staffclash", { email: `${users.employee}@example.invalid` });
     await submit(clash);
     const clients = await count("clients");
-    const blocked = await call("POST", `/api/access/applications/${await idOf(clash.email)}/approve`, { createCompany: true, verified: true }, "admin");
+    const blocked = await call("POST", `/api/access/applications/${await idOf(clash.email)}/approve`, { createCompany: true, verified: true, loadType: "otr_load" }, "admin");
     assert.equal(blocked.status, 409);
     assert.equal(await count("clients"), clients);
     assert.equal((await pool.query("SELECT status FROM access_applications WHERE email=$1", [clash.email])).rows[0].status, "pending");
@@ -198,16 +199,55 @@ test("access applications: submit, duplicates, review, approval, activation, rej
     const company = async (mc: string, status = "active") => (await pool.query(
       "INSERT INTO clients(name,mc_number,status) VALUES($1,$2,$3) RETURNING id", [`link-${mc}-${run}`, mc, status])).rows[0].id;
     const sent = mail.length;
-    assert.equal((await call("POST", path, { companyId: await company("7700999"), verified: true }, "admin")).status, 409);
-    assert.equal((await call("POST", path, { companyId: await company("", "inactive"), verified: true }, "admin")).status, 404);
-    assert.equal((await call("POST", path, { companyId: 2000000000, verified: true }, "admin")).status, 404);
+    assert.equal((await call("POST", path, { companyId: await company("7700999"), verified: true, loadType: "otr_load" }, "admin")).status, 409);
+    assert.equal((await call("POST", path, { companyId: await company("", "inactive"), verified: true, loadType: "otr_load" }, "admin")).status, 404);
+    assert.equal((await call("POST", path, { companyId: 2000000000, verified: true, loadType: "otr_load" }, "admin")).status, 404);
     assert.equal(mail.length, sent);
     const right = await company("MC-7700001");
-    const both = await Promise.all([1, 2].map(() => call("POST", path, { companyId: right, verified: true }, "admin")));
+    const both = await Promise.all([1, 2].map(() => call("POST", path, { companyId: right, verified: true, loadType: "otr_load" }, "admin")));
     assert.deepEqual(both.map(response => response.status).sort(), [200, 409]);
     assert.equal(mail.length, sent + 1);
     assert.equal((await pool.query("SELECT carrier_id FROM external_access_invitations WHERE email=$1", [applicant.email])).rows[0].carrier_id, right);
     assert.equal((await credentialRealms(applicant.email)).length, 0);
+  });
+
+  await t.test("the requested load type is stored, and the reviewer's assignment persists without overwriting", async () => {
+    const review = async (key: string, requested?: string) => {
+      const applicant = form("carrier", key, requested ? { requestedLoadType: requested } : {});
+      assert.equal((await submit(applicant)).status, 202);
+      const id = await idOf(applicant.email);
+      return { id, path: `/api/access/applications/${id}/approve`, detail: (await call("GET", `/api/access/applications/${id}`, undefined, "admin")).body.application };
+    };
+    const cargo = async (id: number) => (await pool.query("SELECT cargo_type FROM clients WHERE id=$1", [id])).rows[0].cargo_type;
+    assert.equal((await submit(form("carrier", "badtype", { requestedLoadType: "hotshot" }))).status, 400);
+    assert.equal((await submit(form("broker", "brokertype", { requestedLoadType: "otr_load" }))).status, 400);
+    assert.equal((await review("standard")).detail.requestedLoadType, "otr_load");
+
+    const dump = await review("tipper", "dump_truck_ticket");
+    assert.equal(dump.detail.requestedLoadType, "dump_truck_ticket");
+    assert.equal((await call("POST", dump.path, { createCompany: true, verified: true }, "admin")).status, 400);
+    const approved = await call("POST", dump.path, { createCompany: true, verified: true, loadType: "dump_truck_ticket" }, "admin");
+    assert.equal(approved.status, 200, approved.body.message);
+    assert.equal(await cargo(approved.body.application.companyId), "dump_truck_ticket");
+
+    const link = await review("relink", "dump_truck_ticket");
+    const existing = (await pool.query("INSERT INTO clients(name,status,cargo_type) VALUES($1,'active','otr_load') RETURNING id", [`existing-${run}`])).rows[0].id;
+    const body = { companyId: existing, verified: true, loadType: "dump_truck_ticket" };
+    const sent = mail.length;
+    assert.equal((await call("POST", link.path, body, "admin")).status, 409);
+    assert.equal(await cargo(existing), "otr_load");
+    assert.equal(mail.length, sent);
+    // A dual carrier holds the second type through a category; the profile value stays.
+    const category = (await pool.query(`INSERT INTO carrier_categories(name,slug,cargo_type,active) VALUES($1,$1,'dump_truck_ticket',true)
+      ON CONFLICT (cargo_type) DO UPDATE SET active=true RETURNING id`, [`dump-${run}`])).rows[0].id;
+    await pool.query("INSERT INTO carrier_category_assignments(client_id,category_id) VALUES($1,$2)", [existing, category]);
+    assert.equal((await call("POST", link.path, body, "admin")).status, 200);
+    assert.equal(await cargo(existing), "otr_load");
+
+    const blank = await review("unclassified", "dump_truck_ticket");
+    const empty = (await pool.query("INSERT INTO clients(name,status) VALUES($1,'active') RETURNING id", [`empty-${run}`])).rows[0].id;
+    assert.equal((await call("POST", blank.path, { companyId: empty, verified: true, loadType: "dump_truck_ticket" }, "admin")).status, 200);
+    assert.equal(await cargo(empty), "dump_truck_ticket");
   });
 
   await t.test("decline records the decision and sends nothing", async () => {

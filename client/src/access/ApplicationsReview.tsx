@@ -2,15 +2,17 @@ import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronLeft, ChevronRight, Truck } from "lucide-react";
+import { CARRIER_LOAD_TYPE_LABELS } from "@shared/carrier-load";
 import "./AccessManager.css";
 
 type Role = "carrier" | "broker";
 type Application = {
   id: number; role: Role; status: "pending" | "approved" | "declined"; companyName: string; contactName: string; email: string; phone: string;
   mcNumber: string; dotNumber: string; address: string; city: string; state: string; zipCode: string; fleetSize: number | null;
-  website: string | null; comments: string | null; createdAt: string; reviewedAt: string | null; reviewedBy: string | null;
+  website: string | null; comments: string | null; requestedLoadType: "otr_load" | "dump_truck_ticket" | null; createdAt: string; reviewedAt: string | null; reviewedBy: string | null;
   reviewNote: string | null; companyId: number | null; deliveryStatus: string | null; activatedAt: string | null;
 };
+const requestedLabel = (item: Application) => item.requestedLoadType ? CARRIER_LOAD_TYPE_LABELS[item.requestedLoadType] : "Not specified";
 type Company = { id: number; name: string; matchedOn?: string[] };
 type Detail = { application: Application; warnings: string[]; matches: Company[] };
 
@@ -36,15 +38,18 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
   const [verified, setVerified] = useState(false);
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
+  const [assigned, setAssigned] = useState<string | null>(null);
   const detail = useQuery<Detail>({ queryKey: ["/api/access/applications", id], queryFn: () => json(`/api/access/applications/${id}`), staleTime: 0 });
   const role = detail.data?.application.role;
   const companies = useQuery<{ items: Company[] }>({
     queryKey: ["/api/access/companies", role, search], enabled: !!role && search.trim().length > 1,
     queryFn: () => json(`/api/access/companies?role=${role}&search=${encodeURIComponent(search.trim())}&page=1`),
   });
+  // The applicant's request is the starting point; the reviewer's choice is what gets saved.
+  const loadType = assigned ?? detail.data?.application.requestedLoadType ?? "";
   const decide = useMutation({
     mutationFn: (action: "approve" | "decline") => json<{ deliverySent?: boolean; deliveryNotice?: string }>(`/api/access/applications/${id}/${action}`,
-      action === "decline" ? { note } : { verified, note, ...(choice === "new" ? { createCompany: true } : { companyId: choice?.id }) }),
+      action === "decline" ? { note } : { verified, note, ...(role === "carrier" ? { loadType } : {}), ...(choice === "new" ? { createCompany: true } : { companyId: choice?.id }) }),
     onSuccess: (result, action) => {
       setNotice(action === "decline" ? "Application declined."
         : result.deliverySent ? "Approved. The invitation was emailed."
@@ -62,6 +67,7 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
     <p>{a.contactName} · {a.email} · {a.phone}<br />{a.address}, {a.city}, {a.state} {a.zipCode}<br />
       MC {a.mcNumber || "—"} · DOT {a.dotNumber || "—"}{a.fleetSize ? ` · ${a.fleetSize} trucks` : ""}{a.website ? ` · ${a.website}` : ""}<br />
       Submitted {day(a.createdAt)}{a.reviewedAt ? ` · Reviewed ${day(a.reviewedAt)} by ${a.reviewedBy || "staff"}` : ""}</p>
+    {a.role === "carrier" && <p><strong>Requested load type:</strong> {requestedLabel(a)}</p>}
     {a.comments && <p><strong>Applicant note:</strong> {a.comments}</p>}
     {a.reviewNote && <p><strong>Internal note:</strong> {a.reviewNote}</p>}
     {warnings.map(warning => <p key={warning} className="ff-access__feedback ff-access__feedback--error">{warning}</p>)}
@@ -75,13 +81,20 @@ function Review({ id, onDone }: { id: number; onDone: () => void }) {
         <label style={{ display: "block" }}><input type="radio" name="company" checked={choice === "new"} onChange={() => setChoice("new")} /> Create a new {a.role} company</label>
       </fieldset>
       <label className="ff-access__select-field"><span>Search existing companies</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Company name" /></label>
+      {a.role === "carrier" && <label className="ff-access__select-field"><span>Assign load type</span>
+        <select value={loadType} onChange={e => setAssigned(e.target.value)}>
+          <option value="" disabled>Choose a load type</option>
+          <option value="otr_load">{CARRIER_LOAD_TYPE_LABELS.otr_load}</option>
+          <option value="dump_truck_ticket">{CARRIER_LOAD_TYPE_LABELS.dump_truck_ticket}</option>
+        </select></label>}
       <label className="ff-access__select-field"><span>Internal note (never shown to the applicant)</span><input value={note} maxLength={1000} onChange={e => setNote(e.target.value)} /></label>
       <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> I verified this company and that the applicant represents it.</label>
       {decide.error && <p className="ff-access__feedback ff-access__feedback--error" role="alert">{(decide.error as Error).message}</p>}
       <div className="ff-access__actions">
-        <button type="button" disabled={!verified || choice === null || decide.isPending} onClick={() => {
+        <button type="button" disabled={!verified || choice === null || (a.role === "carrier" && !loadType) || decide.isPending} onClick={() => {
           const company = choice === "new" ? `a new company "${a.companyName}"` : `"${choice?.name}" (#${choice?.id})`;
-          if (window.confirm(`Invite ${a.email} to ${company} as a ${a.role}?`)) decide.mutate("approve");
+          const program = a.role === "carrier" ? ` (${CARRIER_LOAD_TYPE_LABELS[loadType as "otr_load" | "dump_truck_ticket"]})` : "";
+          if (window.confirm(`Invite ${a.email} to ${company} as a ${a.role}${program}?`)) decide.mutate("approve");
         }}>Approve and send invitation</button>
         <button type="button" className="ff-access__danger-btn" disabled={decide.isPending}
           onClick={() => { if (window.confirm(`Decline the application from ${a.companyName}?`)) decide.mutate("decline"); }}>Decline</button>
@@ -120,7 +133,7 @@ export default function ApplicationsReview() {
       : <div className="ff-access__table-wrap"><table>
         <thead><tr><th>Type</th><th>Company</th><th>Representative</th><th>Submitted</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody>{list.data.items.map(item => <tr key={item.id}>
-          <td><RoleBadge role={item.role} /></td><td>{item.companyName}</td><td>{item.contactName}<br />{item.email}</td>
+          <td><RoleBadge role={item.role} />{item.role === "carrier" && <><br />{requestedLabel(item)}</>}</td><td>{item.companyName}</td><td>{item.contactName}<br />{item.email}</td>
           <td>{day(item.createdAt)}</td><td>{progress(item)}</td>
           <td className="ff-access__actions"><button type="button" onClick={() => setSelected(item.id)}>{item.status === "pending" ? "Review" : "View"}</button></td>
         </tr>)}</tbody>

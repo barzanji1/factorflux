@@ -11,6 +11,9 @@ test("carrier and broker applications validate separately and normalize identity
   const carrier = accessApplicationInput.parse({ ...base, role: "carrier", fleetSize: "2" });
   assert.equal(carrier.email, "a@example.invalid");
   assert.equal(carrier.mcNumber, "123456");
+  assert.equal(carrier.role === "carrier" && carrier.requestedLoadType, "otr_load");
+  const form = readFileSync("client/src/apply/Entry.tsx", "utf8");
+  assert.match(form, /requestedLoadType: dump \? "dump_truck_ticket" : "otr_load"/);
   assert.equal(accessApplicationInput.safeParse({ ...base, role: "broker", fleetSize: 2 }).success, false);
   assert.equal(accessApplicationInput.safeParse({ ...base, role: "carrier", fleetSize: 2, password: "x" }).success, false);
 });
