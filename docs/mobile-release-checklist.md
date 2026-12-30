@@ -11,13 +11,10 @@ yet**: see "Blockers". No Xcode build has been run on this branch.
    target (it is not in the Xcode project, and the push plugin needs it at
    launch). `android/app/google-services.json` has the same problem.
 2. **Signing:** no Apple team is set in the project; APNs key is not verified.
-3. **Access applications are not deployed.** "Apply for Access" and "Check
-   application status" fail against `factorflux.io` until
-   `docs/access-applications-release.md` is carried out.
-4. **Invitation links point to `factorflux.co`** (`shared/production-urls.js`),
-   which is served separately from the Railway app at `factorflux.io`. Confirm
-   both use the same database before relying on invitations.
+3. **No active test login** for signed-in TestFlight testing (test accounts are suspended).
 
+Build with Xcode 26, not 27: Capacitor 7 has no UIScene support.
+All testing targets `https://factorflux.io`.
 ## Before any TestFlight or App Store build
 - `ios.webContentsDebuggingEnabled` is removed on this branch. Keep it out.
 - Do not add `server.url`. The app must load its bundled files.
@@ -33,7 +30,7 @@ The open and download buttons use the share sheet.
 |---|---|
 | Native projects | `ios/` and `android/` already existed; none created |
 | `capacitor.config.ts` | `appId`, `appName`, `webDir: dist/public` correct; no `server.url`; added Android edge-to-edge margins |
-| Production API host | `https://factorflux.io` in `client/.env.production` and the Replit shared variable (`.replit`) |
+| Production API host | `https://factorflux.io` in `client/.env.production` |
 | Replit / localhost URLs | No Replit URLs in app code. Kept on purpose: Capacitor's own `localhost` origins in `server/routes/clientApi.ts` and `server/services/accessSession.ts`, URL-rejection checks, the Vite dev proxy |
 | File open/download | Native app only: files are fetched with the signed-in session, saved to the app cache and opened in the share sheet (`client/src/lib/native-files.ts`). Untested on a device |
 | Android target API | `targetSdkVersion 36` in `android/app/build.gradle` |

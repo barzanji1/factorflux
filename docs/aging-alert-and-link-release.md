@@ -1,6 +1,7 @@
 # Release: aging alert guard, unique indexes, account link address
 
-Status: **migrations applied 29 December, 17:59 UTC. Code not released.**
+Status: **migrations applied and code released (ce5ad6e) 29 December.**
+The Order and Rollback sections are historical: production is now factorflux.io on Railway only.
 
 ## What changes
 | Change | Where |
@@ -27,8 +28,7 @@ No name collisions or invalid indexes. Without the last index, profile email sen
 3. `psql -X -v ON_ERROR_STOP=1 -f migrations/0099_missing_unique_indexes.sql`
    Never with --single-transaction. Avoid the 03:00 UTC backup.
 4. Check: trigger present, four valid indexes, alert count unchanged after a restart.
-5. Code (separate approval): set PUBLIC_APP_URL=https://factorflux.io on Railway
-   (already set in Replit production), push to main, then Publish.
+5. Code (separate approval): set PUBLIC_APP_URL=https://factorflux.io on Railway, then push to main.
 6. Check: a password reset for a test address arrives with a factorflux.io link; activation still returns 503.
 
 ## Risks
@@ -46,7 +46,7 @@ No name collisions or invalid indexes. Without the last index, profile email sen
 ## Rollback
 - Guard: `psql -X -v ON_ERROR_STOP=1 -f migrations/rollback/0098_invoice_aging_alert_guard.down.sql`
 - Indexes: same with 0099_missing_unique_indexes.down.sql. This breaks profile email sending again.
-- Code: redeploy Railway commit 7a6d3e9 and republish the previous Replit version
+- Code: redeploy Railway commit 7a6d3e9
   (links return to factorflux.co). The migrations can stay.
 - No migration changes or deletes rows. Restore the backup only for real data damage.
 
