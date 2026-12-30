@@ -1,5 +1,7 @@
 # FactorFlux mobile release checklist
 
+**Paused.** Open items are tracked in `ios-release-backlog.md`.
+
 iOS 1.0.0 (build 1) release branch: `release/ios-1.0.0`. **Not ready to upload
 yet**: see "Blockers". No Xcode build has been run on this branch.
 

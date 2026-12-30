@@ -1212,3 +1212,17 @@ mtime_ms = 1798567371604
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2ea6496a-c0eb-4965-bde1-00d4fe2348a0/7f7c5899-7ebd-4e47-b36f-d9326f4bfa88"
 storage_version_token = "1798567373317238"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "No7p_BWl9yxHogr3WV_Xv"
+uri = "file://docs/ios-release-backlog.md"
+type = "text"
+title = "iOS release backlog"
+description = "Open requirements to resolve before TestFlight."
+logical_id = "2e6e627d-126d-4872-984e-0345db3ccfc0"
+content_hash = "sha256:91893863c1ed1f10bdd7ca25eb1f9fcc836a88b67cfc79858c7510e7b3dc3710"
+size = 2540
+mtime_ms = 1798596956388
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:e603594c-e028-4700-8f9c-83ea4151f86f/2e6e627d-126d-4872-984e-0345db3ccfc0/03c146fb-8cb3-4c6b-a2f9-d2a7e0d22cdf"
+storage_version_token = "1798596964399217"
+content_type = "text/markdown"
