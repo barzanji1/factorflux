@@ -38,6 +38,7 @@ import { ALL_PERMISSIONS } from "@shared/schema";
 import { getPermissionCatalog, getRolePresetPermissions } from "@/lib/adminPermissions";
 import { StaffName } from "@/components/staff/AgentPresence";
 import AccessManager from "@/access/AccessManager";
+import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, accessExpiryDate, isAccessExpired, type AccountType } from "@shared/staff-accounts";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface UserRecord {
@@ -50,6 +51,9 @@ interface UserRecord {
   createdAt?: string;
   jobTitle?: string;
   profileImageUrl?: string;
+  accountType?: AccountType;
+  accessExpiresAt?: string | null;
+  invitation?: "pending" | "expired" | null;
 }
 
 interface DocRequirement {
@@ -121,13 +125,18 @@ const addAgentSchema = z.object({
   lastName: z.string().min(1, "Last name required"),
   email: z.string().email("Valid email required"),
   role: z.enum(["employee", "manager", "admin"]),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-});
+  accountType: z.enum(ACCOUNT_TYPES),
+  accessExpiresOn: z.string(),
+  signIn: z.enum(["password", "invitation"]),
+  password: z.string(),
+}).refine(d => d.signIn === "invitation" || d.password.length >= 6, { message: "Password must be at least 6 characters", path: ["password"] });
 const editUserSchema = z.object({
   firstName: z.string().min(1, "First name required"),
   lastName: z.string().min(1, "Last name required"),
   email: z.string().email("Valid email required"),
   role: z.enum(["employee", "manager", "admin"]),
+  accountType: z.enum(ACCOUNT_TYPES),
+  accessExpiresOn: z.string(),
 });
 const notifySchema = z.object({
   userId: z.string().min(1, "Select a recipient"),
@@ -402,18 +411,35 @@ export default function Admin() {
       if (!res.ok) throw new Error(json.error || "Failed to create agent");
       return json;
     },
-    onSuccess: (created: { welcomeEmailSent?: boolean }) => {
+    onSuccess: (created: { welcomeEmailSent?: boolean; invitationSent?: boolean }, data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setAddOpen(false);
-      toast({ title: "Agent created", description: created.welcomeEmailSent === false
+      toast({ title: "Agent created", description: data.signIn === "invitation"
+        ? (created.invitationSent ? "Invitation link emailed." : "The invitation email was not sent. Use Resend invitation in the agent table.")
+        : created.welcomeEmailSent === false
         ? "No welcome email was sent: the public application address is not configured. Share the sign-in details securely."
         : "Welcome email sent with login credentials." });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const inviteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/admin/users/${id}/invitation`, { method: "POST", credentials: "include" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to resend the invitation");
+      return json as { invitationSent: boolean };
+    },
+    onSuccess: ({ invitationSent }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast(invitationSent ? { title: "Invitation sent" }
+        : { title: "Invitation not sent", description: "Check the email configuration and try again.", variant: "destructive" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
   const updateMutation = useMutation({
-    mutationFn: async ({ id, updates }: { id: string; updates: Partial<UserRecord> }) => {
+    mutationFn: async ({ id, updates }: { id: string; updates: Partial<UserRecord> & { accessExpiresOn?: string } }) => {
       const res = await fetch(`/api/admin/users/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -585,11 +611,12 @@ export default function Admin() {
   // ─── Forms ────────────────────────────────────────────────────────────────
   const addForm = useForm<AddAgentForm>({
     resolver: zodResolver(addAgentSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", role: "employee", password: "" },
+    defaultValues: { firstName: "", lastName: "", email: "", role: "employee", accountType: "staff", accessExpiresOn: "", signIn: "password", password: "" },
   });
+  const addSignIn = addForm.watch("signIn");
   const editForm = useForm<EditUserForm>({
     resolver: zodResolver(editUserSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", role: "employee" },
+    defaultValues: { firstName: "", lastName: "", email: "", role: "employee", accountType: "staff", accessExpiresOn: "" },
   });
   const notifyForm = useForm<NotifyForm>({
     resolver: zodResolver(notifySchema),
@@ -603,14 +630,14 @@ export default function Admin() {
 
   const openEdit = (u: UserRecord) => {
     setEditUser(u);
-    editForm.reset({ firstName: u.firstName || "", lastName: u.lastName || "", email: u.email || "", role: u.role as any });
+    editForm.reset({ firstName: u.firstName || "", lastName: u.lastName || "", email: u.email || "", role: u.role as any, accountType: u.accountType ?? "staff", accessExpiresOn: accessExpiryDate(u.accessExpiresAt) });
   };
   const handleSuspend = (u: UserRecord) => {
     if (u.id === currentUser?.id) {
       toast({ title: "Not allowed", description: "You cannot suspend your own account.", variant: "destructive" });
       return;
     }
-    updateMutation.mutate({ id: u.id, updates: { status: u.status === "suspended" ? "active" : "suspended" } });
+    updateMutation.mutate({ id: u.id, updates: { status: u.status === "active" ? "suspended" : "active" } });
   };
   const isSelf = (id: string) => id === currentUser?.id;
 
@@ -786,6 +813,9 @@ export default function Admin() {
                                       {isSelf(u.id) && <span className="ml-2 text-xs text-slate-400">(you)</span>}
                                     </div>
                                     {u.jobTitle && <div className="text-xs text-slate-400">{u.jobTitle}</div>}
+                                    {u.accountType === "demo" && <Badge className="ff-badge ff-badge-pending mt-1 whitespace-nowrap">{ACCOUNT_TYPE_LABELS.demo}</Badge>}
+                                    {u.accessExpiresAt && <div className="text-xs text-slate-400">{isAccessExpired(u.accessExpiresAt) ? "Access expired" : "Access ends"} {accessExpiryDate(u.accessExpiresAt)}</div>}
+                                    {u.invitation && <div className="text-xs text-slate-400">{u.invitation === "pending" ? "Invitation pending" : "Invitation expired"}</div>}
                                   </div>
                                 </div>
                               </TableCell>
@@ -800,12 +830,17 @@ export default function Admin() {
                                   <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => { setPermToggles({}); openPermissions(u); }} title="Manage Permissions">
                                     <KeyRound className="h-4 w-4 text-blue-500" />
                                   </Button>
+                                  {u.invitation && u.status === "active" && (
+                                    <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => inviteMutation.mutate(u.id)} disabled={inviteMutation.isPending} title="Resend invitation">
+                                      <Mail className="h-4 w-4" />
+                                    </Button>
+                                  )}
                                   <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(u)} title="Edit">
                                     <Pencil className="h-4 w-4" />
                                   </Button>
                                   {!isSelf(u.id) && (
-                                    <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => handleSuspend(u)} disabled={updateMutation.isPending} title={u.status === "suspended" ? "Reactivate" : "Suspend"}>
-                                      {u.status === "suspended" ? <CheckCircle className="h-4 w-4 text-emerald-600" /> : <Ban className="h-4 w-4 text-amber-600" />}
+                                    <Button variant="outline" size="sm" className="h-8 w-8 p-0" onClick={() => handleSuspend(u)} disabled={updateMutation.isPending} title={u.status === "active" ? "Suspend" : "Reactivate"}>
+                                      {u.status !== "active" ? <CheckCircle className="h-4 w-4 text-emerald-600" /> : <Ban className="h-4 w-4 text-amber-600" />}
                                     </Button>
                                   )}
                                   {!isSelf(u.id) && (
@@ -1444,7 +1479,7 @@ export default function Admin() {
         <DialogContent className="ff-admin-surface sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><UserPlus className="h-5 w-5" /> Add New Agent</DialogTitle>
-            <DialogDescription>Create a new agent account. A welcome email with login credentials will be sent automatically.</DialogDescription>
+            <DialogDescription>Create a new agent account. {addSignIn === "invitation" ? "An invitation link to set a password will be emailed." : "A welcome email with login credentials will be sent automatically."}</DialogDescription>
           </DialogHeader>
           <Form {...addForm}>
             <form onSubmit={addForm.handleSubmit((d) => createMutation.mutate(d))} className="space-y-4">
@@ -1474,13 +1509,44 @@ export default function Admin() {
                     <FormMessage />
                   </FormItem>
                 )} />
-                <FormField control={addForm.control} name="password" render={({ field }) => (
-                  <FormItem><FormLabel>Temporary Password</FormLabel><FormControl><Input {...field} type="password" placeholder="Min 6 characters" /></FormControl><FormMessage /></FormItem>
+                <FormField control={addForm.control} name="accountType" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Account Type</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                      <SelectContent>
+                        {ACCOUNT_TYPES.map(type => <SelectItem key={type} value={type}>{ACCOUNT_TYPE_LABELS[type]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
                 )} />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField control={addForm.control} name="signIn" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sign-in Setup</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                      <SelectContent>
+                        <SelectItem value="password">Temporary password</SelectItem>
+                        <SelectItem value="invitation">Invitation link</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={addForm.control} name="accessExpiresOn" render={({ field }) => (
+                  <FormItem><FormLabel>Access Expires</FormLabel><FormControl><Input {...field} type="date" /></FormControl>
+                    <p className="text-xs text-slate-500">Optional. Blank means no expiration.</p><FormMessage /></FormItem>
+                )} />
+              </div>
+              {addSignIn === "password" && <FormField control={addForm.control} name="password" render={({ field }) => (
+                <FormItem><FormLabel>Temporary Password</FormLabel><FormControl><Input {...field} type="password" placeholder="Min 6 characters" /></FormControl><FormMessage /></FormItem>
+              )} />}
               <NeuNotice severity="info" className="flex items-center gap-2 text-sm">
                 <Mail className="h-4 w-4 flex-shrink-0" />
-                Login credentials will be emailed to the agent automatically.
+                {addSignIn === "invitation" ? "A single-use link, valid for 48 hours, will be emailed." : "Login credentials will be emailed to the agent automatically."}
               </NeuNotice>
               <div className="flex justify-end gap-2 pt-1">
                 <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
@@ -1528,6 +1594,24 @@ export default function Admin() {
                   <FormMessage />
                 </FormItem>
               )} />
+              <div className="grid grid-cols-2 gap-3">
+                <FormField control={editForm.control} name="accountType" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Account Type</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value} disabled={isSelf(editUser?.id || "")}>
+                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                      <SelectContent>
+                        {ACCOUNT_TYPES.map(type => <SelectItem key={type} value={type}>{ACCOUNT_TYPE_LABELS[type]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={editForm.control} name="accessExpiresOn" render={({ field }) => (
+                  <FormItem><FormLabel>Access Expires</FormLabel><FormControl><Input {...field} type="date" disabled={isSelf(editUser?.id || "")} /></FormControl>
+                    <p className="text-xs text-slate-500">Blank means no expiration.</p><FormMessage /></FormItem>
+                )} />
+              </div>
               <div className="flex justify-end gap-2 pt-1">
                 <Button type="button" variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
                 <Button type="submit" disabled={updateMutation.isPending}>
@@ -1548,7 +1632,7 @@ export default function Admin() {
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
-                <p>Are you sure you want to permanently remove this account? This cannot be undone.</p>
+                <p>They lose access immediately and leave the staff list. Their records and history are kept. This cannot be undone.</p>
                 <div className="ff-admin-surface px-4 py-3">
                   <p className="font-semibold text-[var(--ff-backoffice-ink)] text-sm"><StaffName userId={deleteTarget?.id}>{deleteTarget?.firstName} {deleteTarget?.lastName}</StaffName></p>
                   {deleteTarget?.email && <p className="text-sm text-[var(--ff-backoffice-muted)]">{deleteTarget.email}</p>}

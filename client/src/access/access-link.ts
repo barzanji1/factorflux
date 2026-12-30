@@ -1,7 +1,7 @@
 // Bearer links are memory-only and removed before telemetry starts.
 let pendingToken = "";
 export function captureAccessLink() {
-  if (!["/activate", "/reset-password"].includes(location.pathname)) return;
+  if (!["/activate", "/reset-password", "/staff-invite"].includes(location.pathname)) return;
   const url = new URL(location.href);
   pendingToken = new URLSearchParams(url.hash.slice(1)).get("token") || url.searchParams.get("token") || "";
   url.searchParams.delete("token");

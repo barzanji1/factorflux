@@ -264,6 +264,7 @@ export async function startServer(
   if (runtimeRole.schedulersEnabled) {
     void initializeRouteBackgroundWork().catch(err => console.warn("[startup] background initialization failed:", err?.message));
     startAuthorityScheduler();
+    import("./services/staffAccess").then(m => m.startStaffAccessExpiry()).catch(error => console.error("[staff-access] not started:", error?.name));
     startBrokerCreditScheduler();
     startDatabaseBackupScheduler();
     import("./services/brokerCollections")

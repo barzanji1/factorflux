@@ -41,7 +41,7 @@ export const insightDefinitions: Record<InsightEntity, Definition> = {
   "release-letters": { table: schema.releaseLetters, permission: "release_letters" },
   "bulk-invoices": { table: schema.bulkInvoiceBatches, permission: "bulk_invoices", amount: "totalAmount", owner: "createdBy" },
   "portal-submissions": { table: schema.carrierSubmissions, permission: "portal_submissions", amount: "amount" },
-  admin: { table: schema.users, permission: "admin" },
+  admin: { table: schema.users, permission: "admin", filter: sql`${schema.users.status} IS DISTINCT FROM 'deleted'` },
    payroll: { table: schema.payrollEntries, permission: "payroll", amount: "netPay", date: "payPeriodEnd" },
    expenses: { table: schema.expenses, permission: "expenses", amount: "amountCents", cents: true, owner: "submittedBy", date: "expenseDate" },
   vault: { table: schema.clientVault, permission: "vault", state: "isActive" },

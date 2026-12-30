@@ -33,7 +33,7 @@ try {
 Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN,
   enabled: Boolean(import.meta.env.VITE_SENTRY_DSN) &&
-    !["/activate", "/reset-password", "/forgot-password", "/register", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")) &&
+    !["/activate", "/reset-password", "/forgot-password", "/register", "/staff-invite", ...publicSmsPaths].includes(location.pathname.replace(/\/+$/, "")) &&
     !applicationPath.test(location.pathname) && !supportPath.test(location.pathname),
   environment: import.meta.env.MODE,
   dataCollection: sentryDataCollection,
@@ -76,7 +76,7 @@ async function loadEntry() {
     document.documentElement.removeAttribute("data-login-entry");
     return import("./apply/Entry");
   }
-  if (["/activate", "/forgot-password", "/reset-password", "/register"].includes(location.pathname)) {
+  if (["/activate", "/forgot-password", "/reset-password", "/register", "/staff-invite"].includes(location.pathname)) {
     document.documentElement.removeAttribute("data-login-entry");
     return import("./access/AccountEntry");
   }

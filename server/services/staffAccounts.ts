@@ -6,7 +6,8 @@ import { normalizeStaffEmail, staffEmailSchema } from "../../shared/staff-auth";
 type Store = Pick<typeof db, "select" | "insert">;
 export type NewStaffAgent = {
   id: string; firstName: string; lastName: string; email: string;
-  role: string; password: string; createdBy: string;
+  role: string; password: string | null; createdBy: string;
+  accountType?: "staff" | "demo"; accessExpiresAt?: Date | null;
 };
 export class StaffEmailConflictError extends Error {}
 export function isStaffEmailConflict(error: unknown): boolean {
@@ -34,7 +35,9 @@ export async function createStaffAgent(data: NewStaffAgent, store: Store = db) {
   if (await findStaffByEmail(email, store)) throw new StaffEmailConflictError("An account with this email already exists");
   const [row] = await store.insert(users).values({
     ...data, email, role: data.role as "employee" | "manager" | "admin",
-    authType: "local", status: "active", verified: true,
+    authType: "local", status: "active",
+    // An invited account is verified when it sets its password.
+    verified: data.password !== null,
   }).returning();
   return row;
 }

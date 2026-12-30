@@ -74,15 +74,31 @@ export const users = pgTable("users", {
   // Verification status
   verified: boolean("verified").default(false),
   // Account status
-  status: varchar("status", { enum: ["active", "suspended", "inactive"] }).default("active").notNull(),
+  status: varchar("status", { enum: ["active", "suspended", "inactive", "deleted"] }).default("active").notNull(),
+  // Independent of role. Demo accounts are left out of employee productivity metrics.
+  accountType: varchar("account_type", { enum: ["staff", "demo"] }).default("staff").notNull(),
+  accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
   createdBy: varchar("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
+  check("users_account_type_check", sql`${table.accountType} IN ('staff','demo')`),
   uniqueIndex("users_single_it_support_idx").on(table.isItSupport).where(sql`${table.isItSupport} = true`),
   uniqueIndex("users_normalized_email_unique").on(sql`lower(btrim(${table.email}))`)
     .where(sql`${table.email} is not null and btrim(${table.email}) <> ''`),
 ]);
+
+export const staffInvitations = pgTable("staff_invitations", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  createdBy: varchar("created_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  redeemedAt: timestamp("redeemed_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  deliveryStatus: varchar("delivery_status", { length: 20 }).notNull().default("pending"),
+}, t => [index("staff_invitations_user_idx").on(t.userId, t.id)]);
 
 // Encrypted application-level integration settings.
 export const integrationSettings = pgTable("integration_settings", {

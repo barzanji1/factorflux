@@ -1,6 +1,6 @@
 import { refreshInvoiceDocumentRequirements } from "./services/invoiceDocumentWorkflow";
 import { releaseHeldInvoice } from "./services/invoiceCreationHold";
-import { createStaffAgent, findStaffByEmail } from "./services/staffAccounts";
+import { createStaffAgent, findStaffByEmail, type NewStaffAgent } from "./services/staffAccounts";
 import { normalizeStaffEmail } from "../shared/staff-auth";
 import { latestBrokerAuthorityQuery, latestCarrierAuthorityQuery } from "./services/authorityLatest";
 import {
@@ -155,8 +155,7 @@ export interface IStorage {
   updateUserProfile(id: string, updates: Partial<User>): Promise<User>;
   getAllUsers(): Promise<User[]>;
   getUserByEmailAndType(email: string, authType: string): Promise<User[]>;
-  createAgent(data: { id: string; firstName: string; lastName: string; email: string; role: string; password: string; createdBy: string }): Promise<User>;
-  deleteUser(id: string): Promise<void>;
+  createAgent(data: NewStaffAgent): Promise<User>;
   getUserPermissions(userId: string): Promise<string[]>;
   setUserPermissions(userId: string, granted: string[], updatedBy: string): Promise<void>;
   seedDefaultPermissions(userId: string, role: string, updatedBy: string): Promise<void>;
@@ -407,12 +406,8 @@ export class DatabaseStorage implements IStorage {
       .where(and(sql`lower(btrim(${users.email})) = ${normalizeStaffEmail(email)}`, eq(users.authType, authType as "replit" | "local")));
   }
 
-  async createAgent(data: { id: string; firstName: string; lastName: string; email: string; role: string; password: string; createdBy: string }): Promise<User> {
+  async createAgent(data: NewStaffAgent): Promise<User> {
     return createStaffAgent(data);
-  }
-
-  async deleteUser(id: string): Promise<void> {
-    await db.delete(users).where(eq(users.id, id));
   }
 
   // Client operations

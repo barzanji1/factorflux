@@ -47,7 +47,7 @@ export const accessPassword = z.string().min(12, "Use at least 12 characters.")
   .refine(v => Buffer.byteLength(v, "utf8") <= 72, "Use at most 72 UTF-8 bytes.");
 export const accessToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
-const newToken = () => randomBytes(32).toString("base64url");
+export const newToken = () => randomBytes(32).toString("base64url");
 type Queryable = Pick<PoolClient, "query">;
 const accountTable = (role: AccessRole) => role === "carrier" ? "carrier_portal_users" : "broker_portal_users";
 const companyTable = (role: AccessRole) => role === "carrier" ? "clients" : "brokers";
@@ -59,7 +59,8 @@ export async function credentialRealms(address: string, tx: Queryable = pool, fo
   // identity round trip without bypassing bcrypt, ambiguity or status checks.
   const staffSnapshot = forLogin ? `jsonb_build_object('id',id,'email',email,'password',password,
     'firstName',first_name,'lastName',last_name,'role',role,'status',status,
-    'verified',verified,'profileImageUrl',profile_image_url,'accentTheme',accent_theme)` : "NULL::jsonb";
+    'verified',verified,'profileImageUrl',profile_image_url,'accentTheme',accent_theme,
+    'accessExpiresAt',access_expires_at)` : "NULL::jsonb";
   return (await tx.query(`SELECT 'staff' AS role,id::text,${staffSnapshot} AS staff_user FROM users WHERE lower(btrim(email))=$1
     UNION ALL SELECT 'carrier',id::text,NULL::jsonb FROM carrier_portal_users WHERE lower(btrim(email))=$1
     UNION ALL SELECT 'broker',id::text,NULL::jsonb FROM broker_portal_users WHERE lower(btrim(email))=$1`, [normalized])).rows;
@@ -179,7 +180,7 @@ export async function companyFor(role: AccessRole, id: number, tx: Queryable = p
   return row;
 }
 export type AccessSender = (data: { to: string; token: string; kind: "invitation" | "reset"; companyName: string }) => Promise<boolean>;
-function isAccessEmailDeliveryEnabled(): boolean {
+export function isAccessEmailDeliveryEnabled(): boolean {
   if (process.env.ACCESS_EMAIL_DELIVERY_ENABLED === "false") return false;
   if (process.env.NODE_ENV === "test") return process.env.ACCESS_EMAIL_DELIVERY_ENABLED === "true";
   return true;

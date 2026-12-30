@@ -88,3 +88,4 @@
 - [iOS native startup](ios-native-startup.md) — splash readiness markers, UIScene needs Capacitor 8.5, Firebase plist lives on the Mac.
 - [Public support contact](public-support-contact.md) — verified, monitored address for customer-facing help and legal pages.
 - [Production missing indexes](production-missing-indexes.md) — declared unique indexes may be absent live; verify before relying on conflict handling.
+- [Verification scope](verification-scope.md) — targeted tests, not the full suite, for routine work; concise reports; deploys need approval.

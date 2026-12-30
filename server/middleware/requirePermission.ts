@@ -1,3 +1,4 @@
+import { isAccessExpired } from "../../shared/staff-accounts";
 import type { NextFunction, Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
@@ -58,8 +59,11 @@ async function authenticateUser(req: Request, res: Response, next: NextFunction,
     if (current.status === "suspended") {
       return res.status(403).json({ message: "Your account has been suspended. Contact your administrator." });
     }
-    if (current.status === "inactive") {
+    if (current.status === "inactive" || current.status === "deleted") {
       return res.status(403).json({ message: "This account has been deactivated." });
+    }
+    if (isAccessExpired(current.accessExpiresAt)) {
+      return res.status(403).json({ message: "Your account access has expired. Contact your administrator." });
     }
     const user = {
       ...stored,

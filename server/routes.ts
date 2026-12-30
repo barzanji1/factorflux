@@ -21,6 +21,10 @@ import { registerBackupRoute } from "./routes/maintenance";
 import { registerStaffPresenceRoutes } from "./routes/staffPresence";
 import { markStaffSessionOnline } from "./services/staffPresence";
 import { publicAppUrl } from "./services/publicAppUrl";
+import { ACCOUNT_TYPES, accessExpiryDate, accessExpiryFromDate, isAccessExpired } from "../shared/staff-accounts";
+import { removeStaffAccount, auditStaffAccount, revokeStaffAccess, staffAccess } from "./services/staffAccess";
+import { registerStaffInvitationRoutes } from "./routes/staffInvitations";
+import { AccessError, credentialRealms } from "./services/externalAccess";
 import { registerOcrIntakeRoutes } from "./routes/ocrIntake";
 import { createServer, type Server } from "http";
 import bcrypt from "bcryptjs";
@@ -584,6 +588,7 @@ export async function initializeRouteBackgroundWork(): Promise<void> {
 export async function registerRoutes(app: Express, httpServer = createServer(app)): Promise<Server> {
   const requireAuth = authenticateCurrentUser;
   registerUnifiedAuth(app, requireAuth);
+  registerStaffInvitationRoutes(app);
   registerNotificationCenter(app);
   // Before external access, whose /api/access router rejects unknown paths.
   registerAccessApplicationRoutes(app, requireAuth);
@@ -1192,8 +1197,11 @@ export async function registerRoutes(app: Express, httpServer = createServer(app
       if ((dbUser as any).status === "suspended") {
         return res.status(403).json({ message: "Your account has been suspended. Contact your administrator." });
       }
-      if ((dbUser as any).status === "inactive") {
+      if (["inactive", "deleted"].includes((dbUser as any).status)) {
         return res.status(403).json({ message: "This account has been deactivated." });
+      }
+      if (isAccessExpired((dbUser as any).accessExpiresAt)) {
+        return res.status(403).json({ message: "Your account access has expired. Contact your administrator." });
       }
 
       const sessionUser = {
@@ -1848,8 +1856,9 @@ ${message}
 
   app.get("/api/admin/users", requireAdmin, async (_req: any, res) => {
     try {
-      const allUsers = await storage.getAllUsers();
-      res.json(allUsers.map(adminUserOutput));
+      const allUsers = (await storage.getAllUsers()).filter(user => user.status !== "deleted");
+      const invitations = await staffAccess.pending();
+      res.json(allUsers.map(user => ({ ...adminUserOutput(user), invitation: invitations.get(user.id) ?? null })));
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ message: "Failed to fetch users" });
@@ -1863,17 +1872,30 @@ ${message}
         lastName: z.string().trim().min(1, "Last name required"),
         email: staffEmailSchema,
         role: z.enum(["employee", "manager", "admin"]),
-        password: z.string().min(6, "Password must be at least 6 characters"),
+        accountType: z.enum(ACCOUNT_TYPES).default("staff"),
+        accessExpiresOn: z.string().nullish(),
+        signIn: z.enum(["password", "invitation"]).default("password"),
+        password: z.string().optional(),
       });
-      const { firstName, lastName, email, role, password } = schema.parse(req.body);
+      const { firstName, lastName, email, role, accountType, accessExpiresOn, signIn, password } = schema.parse(req.body);
       const adminUser = req.user;
+      const invited = signIn === "invitation";
+      if (!invited && (password?.length ?? 0) < 6) return res.status(400).json({ error: "Password must be at least 6 characters" });
+      let accessExpiresAt: Date | null = null;
+      if (accessExpiresOn) {
+        try { accessExpiresAt = accessExpiryFromDate(accessExpiresOn); }
+        catch { return res.status(400).json({ error: "Enter a valid expiration date." }); }
+        if (isAccessExpired(accessExpiresAt)) return res.status(400).json({ error: "The expiration date must be today or later." });
+      }
 
       // Check for duplicate email
       const existing = await storage.getUserByEmail(email);
       if (existing) return res.status(409).json({ error: "An account with this email already exists" });
+      // A staff email that also has a customer login could not sign in to either.
+      if ((await credentialRealms(email)).length) return res.status(409).json({ error: "This email already has a customer portal account. Use a different email." });
 
       const id = `agent-${Date.now()}`;
-      const passwordHash = await bcrypt.hash(password, 10);
+      const passwordHash = invited ? null : await bcrypt.hash(password!, 10);
 
       const newUser = await storage.createAgent({
         id,
@@ -1883,11 +1905,17 @@ ${message}
         role,
         password: passwordHash,
         createdBy: adminUser.id,
+        accountType,
+        accessExpiresAt,
       });
+      await auditStaffAccount("staff_account_created", id, adminUser.id, { role, accountType, accessExpiresAt, signIn });
+      // Permissions exist before anyone can follow the invitation.
+      await storage.seedDefaultPermissions(id, role, adminUser.id);
+      const invitationSent = invited ? (await staffAccess.invite(id, adminUser.id)).invitationSent : false;
 
       // Send welcome email. Without a configured public address no email is sent.
       const loginUrl = publicAppUrl("/login");
-      if (loginUrl) {
+      if (loginUrl && !invited) {
       const welcomeHtml = `
         <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:24px;">
           <div style="background:#1e40af;color:#fff;border-radius:12px 12px 0 0;padding:20px 24px;">
@@ -1916,9 +1944,6 @@ ${message}
       });
       }
 
-      // Seed default permissions for the new user
-      await storage.seedDefaultPermissions(id, role, adminUser.id);
-
       await storage.createActivity({
         userId: adminUser.id,
         type: "user_created",
@@ -1927,12 +1952,22 @@ ${message}
         description: `Created new agent account: ${firstName} ${lastName} (${email}) with role: ${role}`,
       });
 
-      res.status(201).json({ ...adminUserOutput(newUser), welcomeEmailSent: !!loginUrl });
+      res.status(201).json({ ...adminUserOutput(newUser), welcomeEmailSent: !!loginUrl && !invited, invitationSent });
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors[0]?.message });
       if (isStaffEmailConflict(error)) return res.status(409).json({ error: "An account with this email already exists." });
       console.error("Error creating agent:", error);
       res.status(500).json({ error: "Failed to create agent" });
+    }
+  });
+
+  app.post("/api/admin/users/:id/invitation", requireAdmin, async (req: any, res) => {
+    try {
+      res.json(await staffAccess.invite(req.params.id, req.user.id));
+    } catch (error) {
+      if (error instanceof AccessError) return res.status(error.status).json({ error: error.message });
+      console.error("Error resending staff invitation:", error);
+      res.status(500).json({ error: "Failed to resend the invitation" });
     }
   });
 
@@ -1946,8 +1981,29 @@ ${message}
         email: staffEmailSchema.optional(),
         role: z.enum(["employee", "manager", "admin"]).optional(),
         status: z.enum(["active", "suspended", "inactive"]).optional(),
+        accountType: z.enum(ACCOUNT_TYPES).optional(),
+        // A date sets the expiration; null removes it.
+        accessExpiresOn: z.string().nullable().optional(),
       });
-      const updates = schema.parse(req.body);
+      const { accessExpiresOn, ...updates } = schema.parse(req.body) as z.infer<typeof schema> & { accessExpiresAt?: Date | null };
+      const current = await storage.getUser(id);
+      if (!current || current.status === "deleted") return res.status(404).json({ error: "Account not found." });
+      if (accessExpiresOn !== undefined && accessExpiresOn !== accessExpiryDate(current.accessExpiresAt)) {
+        try { updates.accessExpiresAt = accessExpiresOn ? accessExpiryFromDate(accessExpiresOn) : null; }
+        catch { return res.status(400).json({ error: "Enter a valid expiration date." }); }
+        if (isAccessExpired(updates.accessExpiresAt)) return res.status(400).json({ error: "The expiration date must be today or later." });
+      }
+      if (id === adminUser.id && (updates.accessExpiresAt !== undefined || (updates.accountType && updates.accountType !== current.accountType))) {
+        return res.status(400).json({ error: "You cannot change your own account type or expiration." });
+      }
+      const expiresAt = updates.accessExpiresAt !== undefined ? updates.accessExpiresAt : current.accessExpiresAt;
+      if (updates.status === "active" && isAccessExpired(expiresAt)) {
+        return res.status(400).json({ error: "This account has expired. Set a new expiration date first." });
+      }
+      // Extending an expired account restores it; a suspension stays in place.
+      if (updates.accessExpiresAt !== undefined && !updates.status && current.status === "inactive" && isAccessExpired(current.accessExpiresAt)) {
+        updates.status = "active";
+      }
       if (updates.email) {
         const existing = await storage.getUserByEmail(updates.email);
         if (existing && existing.id !== id) return res.status(409).json({ error: "An account with this email already exists." });
@@ -1959,6 +2015,10 @@ ${message}
       }
 
       const updatedUser = await storage.updateUserProfile(id, updates as any);
+      // Sign the account out at once, and never leave a link to an old address.
+      if (updatedUser.status !== "active") await revokeStaffAccess(id);
+      else if (updates.email && updates.email !== current.email?.trim().toLowerCase()) await revokeStaffAccess(id);
+      await auditStaffAccount("staff_account_updated", id, adminUser.id, updates);
 
       await storage.createActivity({
         userId: adminUser.id,
@@ -1986,7 +2046,7 @@ ${message}
         return res.status(400).json({ error: "You cannot delete your own account." });
       }
 
-      await storage.deleteUser(id);
+      await removeStaffAccount(id, adminUser.id);
 
       await storage.createActivity({
         userId: adminUser.id,
@@ -1998,6 +2058,7 @@ ${message}
 
       res.json({ success: true });
     } catch (error) {
+      if (error instanceof AccessError) return res.status(error.status).json({ error: error.message });
       console.error("Error deleting user:", error);
       res.status(500).json({ error: "Failed to delete user" });
     }
@@ -5339,7 +5400,7 @@ ${message}
       const payPeriodMs = 14 * 24 * 60 * 60 * 1000;
       const currentPeriodStart = new Date(epoch.getTime() + Math.floor(msSinceEpoch / payPeriodMs) * payPeriodMs);
 
-      const allUsers = await db.select().from(users).orderBy(users.firstName);
+      const allUsers = await db.select().from(users).where(and(eq(users.accountType, "staff"), sql`${users.status} IS DISTINCT FROM 'deleted'`)).orderBy(users.firstName);
       const weekEntries = await db.select().from(timeEntries)
         .where(sql`${timeEntries.clockInTime} >= ${startOfWeek}`);
       const periodEntries = await db.select().from(timeEntries)
@@ -5384,7 +5445,7 @@ ${message}
     try {
       const userId = req.params.id;
       const [agent] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-      if (!agent) return res.status(404).json({ message: "Agent not found" });
+      if (!agent || agent.accountType === "demo") return res.status(404).json({ message: "Agent not found" });
 
       const entries = await db.select().from(timeEntries)
         .where(eq(timeEntries.userId, userId))
@@ -5448,7 +5509,7 @@ ${message}
         ? await db.select().from(users).where(sql`${users.id} IN (${sql.join(userIds.map((id) => sql`${id}`), sql`, `)})`)
         : [];
       const agentMap = Object.fromEntries(agentRows.map((u) => [u.id, u]));
-      const result = live.map((e) => {
+      const result = live.filter((e) => agentMap[e.userId]?.accountType !== "demo" && agentMap[e.userId]?.status !== "deleted").map((e) => {
         const agent = agentMap[e.userId];
         const durationMs = Date.now() - new Date(e.clockInTime).getTime();
         const hours = durationMs / (1000 * 60 * 60);
@@ -9698,7 +9759,7 @@ Trucking Pros Financial Team
       const range = reportDateRange(req.query);
       const requestedUserId = typeof req.query.userId === "string" ? req.query.userId : undefined;
       const actor = req.user;
-      const activeUsers = await db.select().from(users).where(eq(users.status, "active"));
+      const activeUsers = await db.select().from(users).where(and(eq(users.status, "active"), eq(users.accountType, "staff")));
       let visibleUsers = activeUsers;
       if (actor.role === "employee") {
         visibleUsers = activeUsers.filter((user) => user.id === actor.id);
@@ -10410,7 +10471,9 @@ Trucking Pros Financial Team
       const conds: any[] = [];
       if (startDate) conds.push(sql`${invoices.createdAt} >= ${new Date(startDate)}`);
       if (endDate)   conds.push(sql`${invoices.createdAt} <= ${new Date(endDate)}`);
-      if (conds.length) q = q.where(and(...conds));
+      // Unassigned invoices stay; work held by demo accounts is not employee productivity.
+      conds.push(sql`${users.accountType} IS DISTINCT FROM 'demo'`);
+      q = q.where(and(...conds));
 
       const rows = await q;
       const agentMap: Record<string, { agentId: string | null; agentName: string; count: number; totalFunded: number; totalAmount: number; timesToFund: number[] }> = {};
